@@ -512,10 +512,69 @@ function showItem(item, group) {
   }
   if (window.innerWidth <= 760) $("map").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+// Measure to the nearest part of an alert rather than to its map marker.
+function distanceToAlert(item, view) {
+  const origin = L.latLng(view.lat, view.lng);
+  const projection = L.CRS.EPSG3857;
+  const point = projection.project(origin);
+  const project = coordinate => projection.project(L.GeoJSON.coordsToLatLng(coordinate));
+
+  function contains(ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = project(ring[i]);
+      const b = project(ring[j]);
+      if ((a.y > point.y) !== (b.y > point.y) &&
+        point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  }
+
+  function distanceToLine(line) {
+    if (!line.length) return Infinity;
+    let nearest = map.distance(origin, L.GeoJSON.coordsToLatLng(line[0]));
+    for (let i = 1; i < line.length; i++) {
+      const closest = L.LineUtil.closestPointOnSegment(point, project(line[i - 1]), project(line[i]));
+      nearest = Math.min(nearest, map.distance(origin, projection.unproject(closest)));
+    }
+    return nearest;
+  }
+
+  function distanceToPolygon(rings) {
+    if (rings.length && contains(rings[0]) && !rings.slice(1).some(contains)) return 0;
+    return Math.min(...rings.map(distanceToLine));
+  }
+
+  function geometryDistance(geometry) {
+    const coordinates = geometry.coordinates;
+    switch (geometry.type) {
+      case "Point": return distanceToLine([coordinates]);
+      case "MultiPoint": return Math.min(...coordinates.map(coordinate => distanceToLine([coordinate])));
+      case "LineString": return distanceToLine(coordinates);
+      case "MultiLineString": return Math.min(...coordinates.map(distanceToLine));
+      case "Polygon": return distanceToPolygon(coordinates);
+      case "MultiPolygon": return Math.min(...coordinates.map(distanceToPolygon));
+      case "GeometryCollection": return Math.min(...geometry.geometries.map(geometryDistance));
+      default: return Infinity;
+    }
+  }
+
+  return Math.min(...item.features.map(feature => geometryDistance(feature.geometry)));
+}
+
+function formatDistance(meters) {
+  if (!Number.isFinite(meters)) return "";
+  const miles = meters / 1609.344;
+  return miles < .1 ? "<0.1 mi away" : miles.toFixed(1) + " mi away";
+}
+
 function renderList() {
   const cameras = cameraItems.filter(inRoute);
-  // Keep every local alert and weather station accessible, with route matches first.
-  const alerts = [...alertItems].sort((a, b) => Number(inRoute(b)) - Number(inRoute(a)));
+  const sortedBySavedView = activeTab === "alerts" && viewSettings.saved;
+  const alerts = sortedBySavedView
+    ? alertItems.map(item => ({ ...item, distance: distanceToAlert(item, viewSettings.saved) }))
+      .sort((a, b) => a.distance - b.distance)
+    : [...alertItems].sort((a, b) => Number(inRoute(b)) - Number(inRoute(a)));
   const weather = weatherItems;
   $("camera-count").textContent = "(" + cameras.length + ")";
   $("alert-count").textContent = "(" + alerts.length + ")";
@@ -530,12 +589,18 @@ function renderList() {
     list.append(empty);
     return;
   }
+  if (activeTab === "alerts") {
+    const sortNote = document.createElement("p");
+    sortNote.className = "sort-note";
+    sortNote.textContent = sortedBySavedView ? "Nearest your saved view · straight-line distance" : "Selected corridor first · save a view to sort by distance";
+    list.append(sortNote);
+  }
   for (const item of items) {
     const button = document.createElement("button");
     button.className = "list-item";
     button.textContent = item.name;
     const sub = document.createElement("small");
-    sub.textContent = item.source + (item.status ? " · " + item.status : "");
+    sub.textContent = [item.source, item.status, sortedBySavedView ? formatDistance(item.distance) : ""].filter(Boolean).join(" · ");
     button.append(sub);
     button.addEventListener("click", () => showItem(item, activeTab));
     list.append(button);
@@ -669,6 +734,7 @@ $("save-view").addEventListener("click", () => {
   viewSettings.startup = "saved";
   const persisted = saveViewSettings();
   updateViewControls();
+  renderList();
   $("location-status").textContent = persisted ? "Saved. This view will open automatically on this browser." : "View saved for this session. Browser storage is unavailable.";
 });
 $("restore-view").addEventListener("click", restoreView);
