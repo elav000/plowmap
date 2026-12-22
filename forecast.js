@@ -3,8 +3,14 @@
 const weatherForecast = (() => {
   const $forecast = id => document.getElementById(id);
   const defaultLocation = { latitude: 47.67, longitude: -122.02, label: "Redmond area" };
+  const rangeKey = "eastside-winter-roads-forecast-range-v1";
+  const panelKey = "eastside-winter-roads-forecast-panel-v1";
+  const ranges = ["hourly", "1", "5", "10"];
+  const dailyFields = ["precipitation_probability_max", "precipitation_sum", "snowfall_sum", "temperature_2m_max", "temperature_2m_min"];
   let location = null;
   let cached = null;
+  let displayed = null;
+  let range = "hourly";
   let started = false;
   let requestId = 0;
   let locationRequestId = 0;
@@ -21,6 +27,14 @@ const weatherForecast = (() => {
     }).format(new Date(milliseconds));
   }
 
+  function localDateKey(milliseconds) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit"
+    }).formatToParts(milliseconds);
+    const date = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    return `${date.year}-${date.month}-${date.day}`;
+  }
+
   function condition(code) {
     if (code === 0) return "Clear";
     if (code === 1 || code === 2) return "Partly cloudy";
@@ -34,6 +48,7 @@ const weatherForecast = (() => {
   }
 
   function showForecast(record, status, isCached) {
+    displayed = { record, status, isCached };
     const forecast = record.data.forecast;
     const current = forecast.current;
     const hourly = forecast.hourly;
@@ -42,26 +57,85 @@ const weatherForecast = (() => {
     $forecast("forecast-current").textContent = times.length && Number.isFinite(current?.temperature_2m)
       ? Math.round(current.temperature_2m) + "°F" + (isCached ? " · cached" : condition(current.weather_code) ? " · " + condition(current.weather_code) : "")
       : "—";
-    $forecast("forecast-hours").hidden = !times.length;
-    $forecast("forecast-status").textContent = times.length ? status : "Forecast expired · " + status;
+    $forecast("forecast-status").textContent = status;
     const rows = $forecast("forecast-rows");
     rows.replaceChildren();
     const percent = value => Number.isFinite(value) ? Math.round(value) + "%" : "—";
     const inches = value => Number.isFinite(value) ? value > 0 && value < 0.01 ? "<.01″" : value.toFixed(2) + "″" : "—";
-    for (const { time, i } of times) {
-      const row = document.createElement("tr");
-      const values = [
-        localTime(time), percent(hourly.precipitation_probability[i]),
-        inches(hourly.precipitation[i]), inches(hourly.snowfall[i])
-      ];
-      for (const value of values) {
-        const cell = document.createElement("td");
-        cell.textContent = value;
-        row.append(cell);
+    const degrees = value => Number.isFinite(value) ? Math.round(value) + "°" : "—";
+    const daily = forecast.daily;
+    const hourlyView = range === "hourly";
+    $forecast("forecast-caption").textContent = hourlyView ? "Hourly precipitation forecast" : "Daily totals · max chance · high/low °F";
+    $forecast("forecast-by").textContent = hourlyView ? "By" : "Day";
+    const empty = $forecast("forecast-empty");
+    empty.hidden = true;
+    if (hourlyView) {
+      for (const { time, i } of times) {
+        appendRow(rows, [localTime(time), percent(hourly.precipitation_probability[i]),
+          inches(hourly.precipitation[i]), inches(hourly.snowfall[i])]);
       }
-      rows.append(row);
+    } else if (validDailyForecast(forecast)) {
+      const today = localDateKey(Date.now());
+      const dateFormat = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "numeric", day: "numeric" });
+      const days = daily.time.map((time, i) => ({ date: new Date((time + forecast.utc_offset_seconds) * 1000), i }))
+        .filter(period => period.date.toISOString().slice(0, 10) >= today).slice(0, Number(range));
+      for (const { date, i } of days) {
+        const label = date.toISOString().slice(0, 10) === today ? "Today" : dateFormat.format(date);
+        appendRow(rows, [label, percent(daily.precipitation_probability_max[i]),
+          inches(daily.precipitation_sum[i]), inches(daily.snowfall_sum[i])],
+          degrees(daily.temperature_2m_max[i]) + " / " + degrees(daily.temperature_2m_min[i]));
+      }
+    } else {
+      empty.textContent = status.includes("refreshing") ? "Loading daily forecast…" : "Daily forecast unavailable in this cached report. Try Refresh.";
+      empty.hidden = false;
     }
+    $forecast("forecast-hours").hidden = !rows.children.length;
+    if (!rows.children.length && empty.hidden) $forecast("forecast-status").textContent = "Forecast expired · " + status;
   }
+
+  function appendRow(rows, values, temperatures) {
+    const row = document.createElement("tr");
+    for (const value of values) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    }
+    if (temperatures) {
+      const detail = document.createElement("small");
+      detail.textContent = temperatures;
+      row.firstElementChild.append(detail);
+    }
+    rows.append(row);
+  }
+
+  function validDailyForecast(forecast) {
+    const daily = forecast.daily;
+    return Number.isFinite(forecast.utc_offset_seconds) && Array.isArray(daily?.time) &&
+      daily.time.every(Number.isFinite) && dailyFields.every(key => Array.isArray(daily[key]) && daily[key].length === daily.time.length);
+  }
+
+  function selectRange(value, persist = false) {
+    range = ranges.includes(value) ? value : "hourly";
+    document.querySelectorAll("[data-forecast-range]").forEach(button => {
+      button.setAttribute("aria-pressed", String(button.dataset.forecastRange === range));
+    });
+    if (persist) {
+      try { localStorage.setItem(rangeKey, range); } catch { /* The selection still works for this session. */ }
+    }
+    if (displayed) showForecast(displayed.record, displayed.status, displayed.isCached);
+  }
+
+  const forecastPanel = $forecast("forecast-panel");
+  forecastPanel.open = !window.matchMedia("(max-width: 760px)").matches;
+  try {
+    const saved = localStorage.getItem(panelKey);
+    if (saved !== null) forecastPanel.open = saved === "open";
+    selectRange(localStorage.getItem(rangeKey));
+  } catch { selectRange("hourly"); }
+  forecastPanel.addEventListener("toggle", () => {
+    try { localStorage.setItem(panelKey, forecastPanel.open ? "open" : "closed"); } catch { /* Keep the state for this session. */ }
+  });
+  document.querySelectorAll("[data-forecast-range]").forEach(button => button.addEventListener("click", () => selectRange(button.dataset.forecastRange, true)));
 
   function validForecast(record) {
     const hourly = record?.data?.forecast?.hourly;
@@ -77,8 +151,10 @@ const weatherForecast = (() => {
     if (previous) {
       showForecast(previous, "Cached " + reportTime(previous.fetchedAt) + " · refreshing…", true);
     } else {
+      displayed = null;
       $forecast("forecast-current").textContent = "—";
       $forecast("forecast-hours").hidden = true;
+      $forecast("forecast-empty").hidden = true;
       $forecast("forecast-status").textContent = "Checking forecast…";
     }
     try {
@@ -86,7 +162,8 @@ const weatherForecast = (() => {
         latitude: place.latitude, longitude: place.longitude,
         current: "temperature_2m,weather_code",
         hourly: "precipitation_probability,precipitation,snowfall",
-        forecast_hours: "8",
+        daily: dailyFields.join(","),
+        forecast_days: "10",
         temperature_unit: "fahrenheit", precipitation_unit: "inch",
         timezone: "America/Los_Angeles", timeformat: "unixtime"
       });
@@ -94,7 +171,7 @@ const weatherForecast = (() => {
       if (!response.ok) throw new Error("HTTP " + response.status);
       const forecast = await response.json();
       const record = { id: "forecast", fetchedAt: Date.now(), data: { key: place.key, forecast } };
-      if (!validForecast(record)) throw new Error("Invalid forecast response");
+      if (!validForecast(record) || !validDailyForecast(forecast)) throw new Error("Invalid forecast response");
       if (id !== requestId) return;
       cached = record;
       showForecast(record, "Fetched " + reportTime(record.fetchedAt), false);
@@ -143,8 +220,6 @@ const weatherForecast = (() => {
       else setLocation(defaultLocation.latitude, defaultLocation.longitude, defaultLocation.label);
     }
     started = true;
-    // On a phone the headline stays in the corner and the table can be expanded.
-    if (window.matchMedia("(max-width: 760px)").matches) $forecast("forecast-panel").open = false;
     $forecast("forecast-locate").addEventListener("click", locate);
     void refresh();
     setInterval(refresh, 15 * 60000);

@@ -121,8 +121,6 @@
     .sidebar-summary .panel-info { margin-left: auto; font: 11px/1.25 Verdana, Geneva, sans-serif; }
     .sidebar-summary .panel-info { white-space: nowrap; }
     .sidebar-summary .panel-warning { color: var(--cp-stripe); font: bold 11px/1.25 Verdana, Geneva, sans-serif; }
-    .sidebar-toolbar { position: sticky; top: 0; z-index: 10; display: flex; justify-content: flex-end; padding: 5px 8px; background: var(--cp-bg-elevated); border-bottom: 1px solid var(--cp-border); }
-    #sidebar-all { padding: 3px 8px; font-size: 11px; }
     .sidebar-panel[open] > .sidebar-summary .collapsed-only { display: none; }
     .list-item { display: block; width: 100%; text-align: left; font-size: 13px; line-height: 1.35; padding: 10px 12px; }
     .list-item small { display: block; color: var(--cp-text-muted); font-size: 11px; margin-top: 4px; }
@@ -261,8 +259,9 @@
     }
     h1 { font: bold 25px/1.1 "Courier New", Courier, monospace; letter-spacing: -1.3px; }
     #refresh { grid-area: refresh; justify-self: end; }
-    #sidebar-toggle { grid-area: pane; justify-self: start; padding: 3px 8px; background: var(--cp-surface); color: var(--cp-text); font-size: 11px; font-weight: 600; }
-    #sidebar-toggle:hover { background: var(--cp-surface-soft); }
+    .pane-tools { grid-area: pane; justify-self: start; display: flex; align-items: center; gap: 6px; }
+    #sidebar-toggle, #sidebar-all { padding: 3px 8px; font-size: 11px; }
+    body.sidebar-hidden #sidebar-all { display: none; }
     #last-check {
       grid-area: checked; justify-self: end;
       color: var(--cp-chrome-text); text-align: right;
@@ -310,12 +309,19 @@
     #map { border: 2px inset var(--cp-border); }
     .map-legend {
       left: 15px; bottom: 28px; border-radius: 0; border: 2px outset var(--cp-border);
-      box-shadow: 2px 2px 0 var(--cp-border-strong); font: 11px/1.3 Verdana, Geneva, sans-serif;
+      padding: 0; box-shadow: 2px 2px 0 var(--cp-border-strong); font: 11px/1.3 Verdana, Geneva, sans-serif;
     }
+    .legend-body { padding: 8px 10px; }
     .map-legend .legend-row { gap: 5px 7px; }
-    .legend-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
-    .legend-top span { font-weight: 600; font-family: "Courier New", Courier, monospace; font-size: 12px; }
-    #legend-all { padding: 3px 6px; font-size: 10px; }
+    #legend-all { margin-left: auto; padding: 3px 6px; font-size: 10px; }
+    .basemap-picker {
+      position: absolute; bottom: 28px; right: 15px; z-index: 510; width: 142px;
+      background: var(--cp-panel-strong); border: 2px outset var(--cp-border);
+      box-shadow: 2px 2px 0 var(--cp-border-strong); font-size: 11px; font-weight: 600;
+    }
+    #basemap-current { margin-left: auto; font: 10px Verdana, Geneva, sans-serif; }
+    .basemap-options { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 7px; }
+    .basemap-options button { padding: 5px 3px; font-size: 11px; }
     .legend-toggle {
       color: inherit; background: transparent; border: 0; padding: 2px 0; font: inherit;
     }
@@ -345,40 +351,51 @@
     .remember-view input { width: 13px; height: 13px; margin: 0; }
     .forecast-panel {
       position: absolute; top: 15px; right: 15px; z-index: 600; width: 224px;
+      max-height: calc(100% - 80px); overflow: auto;
       background: var(--cp-panel-strong); color: var(--cp-text); border: 2px outset var(--cp-border);
       box-shadow: 2px 2px 0 var(--cp-border-strong); font-size: 11px;
     }
-    .forecast-panel summary { cursor: pointer; padding: 7px 9px; background: var(--cp-chrome); color: var(--cp-chrome-text); font-weight: 600; font-family: "Courier New", Courier, monospace; list-style: none; display: flex; align-items: center; gap: 5px; }
-    .forecast-panel summary::-webkit-details-marker { display: none; }
-    .forecast-panel summary::before { content: "▸"; }
-    .forecast-panel[open] summary::before { content: "▾"; }
+    .forecast-panel > summary, .map-legend > summary, .basemap-picker > summary { cursor: pointer; padding: 7px 9px; background: var(--cp-chrome); color: var(--cp-chrome-text); font-weight: 600; font-family: "Courier New", Courier, monospace; list-style: none; display: flex; align-items: center; gap: 5px; }
+    .forecast-panel > summary { position: sticky; top: 0; z-index: 1; }
+    .forecast-panel > summary::-webkit-details-marker, .map-legend > summary::-webkit-details-marker, .basemap-picker > summary::-webkit-details-marker { display: none; }
+    .forecast-panel > summary::before, .map-legend > summary::before, .basemap-picker > summary::before { content: "▸"; }
+    .forecast-panel[open] > summary::before, .map-legend[open] > summary::before, .basemap-picker[open] > summary::before { content: "▾"; }
     .forecast-panel summary .forecast-current { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10px Verdana, Geneva, sans-serif; }
     .forecast-body { padding: 8px 9px; }
     .forecast-location { margin: 0 0 6px; font-weight: 600; }
     .forecast-caption { margin: 7px 0 3px; color: var(--cp-text-muted); font-size: 10px; }
+    .forecast-ranges { display: flex; gap: 3px; margin-top: 7px; }
+    .forecast-ranges button { flex: 1; padding: 3px 2px; white-space: nowrap; font-size: 10px; }
+    .forecast-ranges button[aria-pressed="true"], .basemap-options button[aria-pressed="true"] { color: var(--cp-accent-fg); background: var(--cp-accent); border-color: var(--cp-accent); }
     .forecast-table { width: 100%; text-align: left; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
     .forecast-table td, .forecast-table th { padding: 3px 2px; border-bottom: 1px solid var(--cp-border); }
     .forecast-table th { color: var(--cp-text-muted); font-size: 10px; font-weight: normal; }
     .forecast-table th:last-child, .forecast-table td:last-child { text-align: right; }
+    .forecast-table td small { display: block; color: var(--cp-text-muted); font-size: 10px; }
     .forecast-note { margin: 7px 0 0; color: var(--cp-text-muted); font-size: 10px; }
     #forecast-locate { font-size: 10px; padding: 4px 7px; margin-top: 7px; }
     .leaflet-popup-content-wrapper, .leaflet-control-zoom { border-radius: 0 !important; border: 2px outset var(--cp-border); }
     .leaflet-popup-content-wrapper { box-shadow: 3px 3px 0 var(--cp-border-strong); }
     .leaflet-popup-content h3 { font-family: "Courier New", Courier, monospace; }
+    @media (max-width: 1050px) {
+      .map-legend { bottom: 76px; }
+    }
     @media (max-width: 760px) {
       body { height: auto; }
       header { padding: 8px 12px 12px; min-height: 68px; gap: 4px 10px; }
       .plow-lane { margin-inline: -12px; }
       .pixel-plow { animation-duration: 9s; }
       h1 { font-size: 19px; letter-spacing: -.8px; }
-      #last-check { grid-column: 1 / -1; font-size: 10px; max-width: 132px; }
-      #sidebar-toggle { padding: 5px 8px; }
+      #last-check { grid-column: 1 / -1; font-size: 10px; max-width: 110px; }
+      .pane-tools { gap: 4px; }
+      #sidebar-toggle, #sidebar-all { padding: 5px 6px; font-size: 10px; }
       body.sidebar-hidden { height: 100dvh; }
       body.sidebar-hidden .map-wrap { height: auto; flex: 1; min-height: 0; }
       .brand-mark { width: 34px; height: 34px; flex-basis: 34px; font-size: 22px; }
       main { height: auto; min-height: 0; display: flex; flex-direction: column; }
       .map-wrap { order: -1; height: 51dvh; min-height: 310px; }
-      .map-legend { bottom: 24px; left: 10px; padding: 7px 9px; font-size: 10px; }
+      .map-legend { bottom: 88px; left: 10px; font-size: 10px; }
+      .basemap-picker { bottom: 44px; right: 12px; }
       .forecast-panel { top: 12px; right: 12px; width: 210px; }
       .forecast-panel:not([open]) { width: 196px; }
       aside { overflow: visible; border-right: 0; }
@@ -397,12 +414,14 @@
     </div>
     <button id="refresh" class="primary">Refresh</button>
     <div class="plow-lane"><button id="pixel-plow" class="pixel-plow" type="button" aria-label="Pause snowplow animation" title="Click to pause the plow"><img src="snowplow.png" width="84" height="36" alt=""></button></div>
-    <button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Hide pane" title="Hide pane"><span id="sidebar-toggle-icon" aria-hidden="true">◀</span> <span id="sidebar-toggle-label">Hide pane</span></button>
+    <div class="pane-tools">
+      <button id="sidebar-toggle" class="primary" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Hide pane" title="Hide pane"><span id="sidebar-toggle-icon" aria-hidden="true">◀</span> <span id="sidebar-toggle-label">Hide pane</span></button>
+      <button id="sidebar-all" type="button">Collapse all</button>
+    </div>
     <span id="last-check" class="status" aria-live="polite">Connecting to public feeds…</span>
   </header>
   <main>
     <aside id="sidebar" aria-label="Map controls">
-      <div class="sidebar-toolbar"><button id="sidebar-all" type="button">Collapse all</button></div>
       <section>
         <details id="location-panel" class="sidebar-panel" open>
           <summary class="sidebar-summary"><span>Location</span><span id="place-summary" class="panel-info collapsed-only">King County</span></summary>
@@ -499,6 +518,9 @@
               <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/AVL_LiGOplowdata/MapServer" target="_blank" rel="noopener">King County plow and sanding tracks</a></li>
               <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/KingCo_Road_Alerts/MapServer" target="_blank" rel="noopener">King County road alerts and cameras</a></li>
               <li><a href="https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer" target="_blank" rel="noopener">King County basemap</a></li>
+              <li><a href="https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_Aerial_2025/MapServer" target="_blank" rel="noopener">King County 2025 aerial imagery</a></li>
+              <li><a href="https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_Aerial_Overlay/MapServer" target="_blank" rel="noopener">King County aerial road labels</a></li>
+              <li><a href="https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_Hillshade/MapServer" target="_blank" rel="noopener">King County terrain hillshade</a></li>
               <li><a href="https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer" target="_blank" rel="noopener">Redmond snow routes and GPS reports</a></li>
               <li><a href="https://gis.redmond.gov/arcgis/rest/services/Traffic/Cameras/MapServer" target="_blank" rel="noopener">Redmond traffic cameras</a></li>
               <li><a href="https://gis.redmond.gov/arcgis/rest/services/Traffic/Alerts/FeatureServer" target="_blank" rel="noopener">Redmond road alerts</a></li>
@@ -521,10 +543,17 @@
         <div class="forecast-body">
           <p id="forecast-location" class="forecast-location">Redmond area</p>
           <p id="forecast-status" class="forecast-note" role="status">Loading forecast…</p>
+          <div class="forecast-ranges" role="group" aria-label="Forecast range">
+            <button type="button" data-forecast-range="hourly" aria-pressed="true">Hourly</button>
+            <button type="button" data-forecast-range="1" aria-pressed="false">1 day</button>
+            <button type="button" data-forecast-range="5" aria-pressed="false">5 days</button>
+            <button type="button" data-forecast-range="10" aria-pressed="false">10 days</button>
+          </div>
+          <p id="forecast-empty" class="forecast-note" hidden></p>
           <div id="forecast-hours" hidden>
-            <p class="forecast-caption">Hourly precipitation forecast</p>
+            <p id="forecast-caption" class="forecast-caption">Hourly precipitation forecast</p>
             <table class="forecast-table">
-              <thead><tr><th>By</th><th>Chance</th><th>Precip.</th><th>Snow</th></tr></thead>
+              <thead><tr><th id="forecast-by">By</th><th>Chance</th><th>Precip.</th><th>Snow</th></tr></thead>
               <tbody id="forecast-rows"></tbody>
             </table>
           </div>
@@ -532,42 +561,54 @@
           <p class="forecast-note">Forecast by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>
         </div>
       </details>
-      <div class="map-legend">
-        <div class="legend-top"><span>Map legend</span><button id="legend-all" type="button">Hide all</button></div>
-        <div class="legend-row" style="margin-bottom:5px">
-          <button type="button" class="legend-item legend-toggle" data-layer="plows" aria-pressed="true"><i class="swatch"></i> Plowed</button>
-          <button type="button" class="legend-item legend-toggle" data-layer="spreaders" aria-pressed="true"><i class="swatch spreader"></i> Treated</button>
-          <button type="button" class="legend-item legend-toggle" data-layer="units" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">🚚</span> Last reported position</button>
-        </div>
-        <div class="legend-row">
-          <button type="button" class="legend-item legend-toggle" data-layer="ageHour" aria-pressed="true"><i class="age-line"></i> Last hour</button>
-          <button type="button" class="legend-item legend-toggle" data-layer="ageRecent" aria-pressed="true"><i class="age-line age-mid"></i> 1–3 hours</button>
-          <button type="button" class="legend-item legend-toggle" data-layer="ageOlder" aria-pressed="true"><i class="age-line age-old"></i> 3–12 hours</button>
-        </div>
-        <div class="legend-row legend-status">
-          <button type="button" class="legend-item legend-toggle" data-layer="closed" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⛔</span><i class="closure-swatch"></i> Closed</button>
-          <button type="button" class="legend-item legend-toggle" data-layer="reopened" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">✅</span> Reopened</button>
-          <button type="button" class="legend-item legend-toggle" data-layer="alerts" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⚠️</span> Alert</button>
-        </div>
-        <div class="legend-row" style="margin-top:5px">
-          <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>
-          <button type="button" class="legend-item legend-toggle" data-layer="weather" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather station</button>
-        </div>
-        <details class="legend-options">
-          <summary>Map options</summary>
-          <div class="marker-size-control">
-            <label for="marker-size">Icon size <output id="marker-size-value" for="marker-size">80%</output></label>
-            <input id="marker-size" type="range" min="60" max="150" step="5" value="80">
+      <details id="legend-panel" class="map-legend" open>
+        <summary>Map legend</summary>
+        <div class="legend-body">
+          <div class="legend-row" style="margin-bottom:5px">
+            <button type="button" class="legend-item legend-toggle" data-layer="plows" aria-pressed="true"><i class="swatch"></i> Plowed</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="spreaders" aria-pressed="true"><i class="swatch spreader"></i> Treated</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="units" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">🚚</span> Last reported position</button>
           </div>
-          <label class="remember-view"><input id="remember-view" type="checkbox"> Restore last map view on reload</label>
-        </details>
-      </div>
+          <div class="legend-row">
+            <button type="button" class="legend-item legend-toggle" data-layer="ageHour" aria-pressed="true"><i class="age-line"></i> Last hour</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="ageRecent" aria-pressed="true"><i class="age-line age-mid"></i> 1–3 hours</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="ageOlder" aria-pressed="true"><i class="age-line age-old"></i> 3–12 hours</button>
+          </div>
+          <div class="legend-row legend-status">
+            <button type="button" class="legend-item legend-toggle" data-layer="closed" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⛔</span><i class="closure-swatch"></i> Closed</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="reopened" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">✅</span> Reopened</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="alerts" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⚠️</span> Alert</button>
+          </div>
+          <div class="legend-row" style="margin-top:5px">
+            <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="weather" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather station</button>
+            <button id="legend-all" type="button">Hide all</button>
+          </div>
+          <details id="legend-options" class="legend-options">
+            <summary>Map options</summary>
+            <div class="marker-size-control">
+              <label for="marker-size">Icon size <output id="marker-size-value" for="marker-size">80%</output></label>
+              <input id="marker-size" type="range" min="60" max="150" step="5" value="80">
+            </div>
+            <label class="remember-view"><input id="remember-view" type="checkbox"> Restore last map view on reload</label>
+          </details>
+        </div>
+      </details>
+      <details id="basemap-panel" class="basemap-picker">
+        <summary><span>Map</span><span id="basemap-current">Street</span></summary>
+        <div class="basemap-options" role="group" aria-label="Map view">
+          <button type="button" data-basemap="street" aria-pressed="true">Street</button>
+          <button type="button" data-basemap="aerial" aria-pressed="false">Aerial</button>
+          <button type="button" data-basemap="hybrid" aria-pressed="false">Hybrid</button>
+          <button type="button" data-basemap="terrain" aria-pressed="false">Terrain</button>
+        </div>
+      </details>
     </div>
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="cache.js" defer></script>
-  <script src="forecast.js" defer></script>
+  <script src="forecast.js?v=2" defer></script>
   <script src="cities.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=2" defer></script>
 </body>
 </html>

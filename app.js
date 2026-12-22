@@ -50,10 +50,52 @@ function updateSidebarVisibility() {
 updateSidebarVisibility();
 
 const map = L.map("map", { zoomControl: true, preferCanvas: true });
-L.tileLayer("https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer/tile/{z}/{y}/{x}", {
-  maxZoom: 19,
-  attribution: 'Basemap &copy; <a href="https://kingcounty.gov/gis">King County</a>'
-}).addTo(map);
+const basemapURL = "https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/";
+const countyAttribution = 'Basemap &copy; <a href="https://kingcounty.gov/gis">King County</a>';
+const aerialAttribution = 'Aerial &copy; <a href="https://kingcounty.gov/gis">King County</a>, EagleView (2025)';
+const basemapTile = (name, attribution, zIndex = 1) => L.tileLayer(basemapURL + name + "/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 19, attribution, zIndex
+});
+const street = basemapTile("KingCo_GenericBase", countyAttribution);
+const aerial = basemapTile("KingCo_Aerial_2025", aerialAttribution);
+const labels = basemapTile("KingCo_Aerial_Overlay", "", 2);
+const terrain = basemapTile("KingCo_Hillshade", countyAttribution);
+const basemaps = { street, aerial, hybrid: L.layerGroup([aerial, labels]), terrain: L.layerGroup([terrain, labels]) };
+const BASEMAP_KEY = "eastside-winter-roads-basemap-v1";
+const basemapButtons = [...document.querySelectorAll("[data-basemap]")];
+let activeBasemap;
+
+function setBasemap(name) {
+  const selected = Object.hasOwn(basemaps, name) ? name : "street";
+  if (activeBasemap) map.removeLayer(activeBasemap);
+  activeBasemap = basemaps[selected];
+  activeBasemap.addTo(map);
+  for (const button of basemapButtons) {
+    const active = button.dataset.basemap === selected;
+    button.setAttribute("aria-pressed", String(active));
+    if (active) $("basemap-current").textContent = button.textContent;
+  }
+}
+
+try { setBasemap(localStorage.getItem(BASEMAP_KEY)); } catch { setBasemap("street"); }
+for (const button of basemapButtons) button.addEventListener("click", () => {
+  setBasemap(button.dataset.basemap);
+  try { localStorage.setItem(BASEMAP_KEY, button.dataset.basemap); } catch { /* Keep the selected view for this session. */ }
+  $("basemap-panel").open = false;
+  $("basemap-panel").querySelector("summary").focus();
+});
+
+const legendDisclosures = { "legend-panel": "eastside-winter-roads-legend-panel-v1", "legend-options": "eastside-winter-roads-legend-options-v1" };
+for (const [id, key] of Object.entries(legendDisclosures)) {
+  const panel = $(id);
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved !== null) panel.open = saved === "open";
+  } catch { /* Use the default disclosure state. */ }
+  panel.addEventListener("toggle", () => {
+    try { localStorage.setItem(key, panel.open ? "open" : "closed"); } catch { /* Keep the state for this session. */ }
+  });
+}
 
 const panes = { cityTracks: 405, tracks: 410, alerts: 440, units: 500, weather: 510, cameras: 520, incidentMarkers: 550 };
 for (const [name, z] of Object.entries(panes)) {
