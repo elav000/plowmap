@@ -118,6 +118,13 @@
     .tab[aria-pressed="true"] { color: var(--cp-accent); background: var(--cp-accent-soft); border-color: var(--cp-accent); }
     .list { display: grid; gap: 7px; }
     .sort-note { margin: 0 0 3px; color: var(--cp-text-muted); font-size: 11px; }
+    .local-data-summary { cursor: pointer; list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: -11px -11px 0; padding: 8px 10px; background: var(--cp-chrome); color: var(--cp-chrome-text); font: bold 14px/1.25 "Courier New", Courier, monospace; }
+    .local-data-summary::-webkit-details-marker { display: none; }
+    .local-data-summary::before { content: "▸"; }
+    #local-data-panel[open] .local-data-summary::before { content: "▾"; }
+    .local-data-summary #local-data-counts { margin-left: auto; font: 11px/1.25 Verdana, Geneva, sans-serif; white-space: nowrap; }
+    #local-data-panel[open] .local-data-summary { margin-bottom: 11px; }
+    #local-data-panel:not([open]) .local-data-summary { margin-bottom: -11px; }
     .list-item { display: block; width: 100%; text-align: left; font-size: 13px; line-height: 1.35; padding: 10px 12px; }
     .list-item small { display: block; color: var(--cp-text-muted); font-size: 11px; margin-top: 4px; }
     .empty { font-size: 13px; color: var(--cp-text-muted); padding: 10px 0; margin: 0; }
@@ -130,7 +137,7 @@
     #feed-issues { color: var(--cp-danger); font-size: 12px; margin: 10px 0 0; }
     #map { min-height: 300px; height: 100%; background: var(--cp-bg); }
     .map-wrap { position: relative; min-height: 0; }
-    .map-legend { position: absolute; z-index: 500; bottom: 26px; left: 14px; max-width: calc(100% - 28px); padding: 10px 13px; background: var(--cp-panel-strong); border: 1px solid var(--cp-border); border-radius: .625rem; font-size: 11px; pointer-events: none; }
+    .map-legend { position: absolute; z-index: 500; bottom: 26px; left: 14px; max-width: calc(100% - 28px); padding: 10px 13px; background: var(--cp-panel-strong); border: 1px solid var(--cp-border); border-radius: .625rem; font-size: 11px; }
     .legend-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
     .legend-item { display: inline-flex; gap: 5px; align-items: center; }
     .age-line { width: 20px; height: 4px; display: inline-block; border-radius: 2px; background: var(--cp-accent); }
@@ -287,7 +294,16 @@
       left: 15px; bottom: 28px; border-radius: 0; border: 2px outset var(--cp-border);
       box-shadow: 2px 2px 0 var(--cp-border-strong); font: 11px/1.3 Verdana, Geneva, sans-serif;
     }
-    .map-legend .legend-row { gap: 8px; }
+    .map-legend .legend-row { gap: 5px 7px; }
+    .legend-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+    .legend-top span { font-weight: 600; font-family: "Courier New", Courier, monospace; font-size: 12px; }
+    #legend-all { padding: 3px 6px; font-size: 10px; }
+    .legend-toggle {
+      color: inherit; background: transparent; border: 0; padding: 2px 0; font: inherit;
+    }
+    .legend-toggle:hover { background: var(--cp-surface-soft); }
+    .legend-toggle[aria-pressed="false"] { opacity: .4; }
+    .legend-toggle:active { border: 0; }
     .legend-status { margin-top: 5px; border-top: 1px solid var(--cp-border); padding-top: 5px; }
     .swatch, .age-line { background: var(--cp-plow-track); border-radius: 0; }
     .spreader { background: var(--cp-spreader-track); }
@@ -302,14 +318,32 @@
     .map-pin.closed-pin, .map-pin.reopened-pin, .map-pin.alert-pin {
       font-size: calc(25px * var(--cp-marker-scale));
     }
-    .marker-size-control {
-      position: absolute; top: 16px; right: 16px; z-index: 600; width: 152px;
-      padding: 7px 9px 5px; background: var(--cp-panel-strong);
-      border: 2px outset var(--cp-border); box-shadow: 2px 2px 0 var(--cp-border-strong);
-      color: var(--cp-text); font-size: 11px;
-    }
+    .legend-options { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--cp-border); }
+    .legend-options summary { cursor: pointer; font-weight: 600; }
+    .marker-size-control { color: var(--cp-text); padding: 6px 0 2px; }
     .marker-size-control label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; }
     .marker-size-control input { display: block; width: 100%; margin: 4px 0 0; accent-color: var(--cp-accent); cursor: pointer; }
+    .remember-view { margin-top: 7px; font-size: 11px; gap: 5px; }
+    .remember-view input { width: 13px; height: 13px; margin: 0; }
+    .forecast-panel {
+      position: absolute; top: 15px; right: 15px; z-index: 600; width: 224px;
+      background: var(--cp-panel-strong); color: var(--cp-text); border: 2px outset var(--cp-border);
+      box-shadow: 2px 2px 0 var(--cp-border-strong); font-size: 11px;
+    }
+    .forecast-panel summary { cursor: pointer; padding: 7px 9px; background: var(--cp-chrome); color: var(--cp-chrome-text); font-weight: 600; font-family: "Courier New", Courier, monospace; list-style: none; display: flex; align-items: center; gap: 5px; }
+    .forecast-panel summary::-webkit-details-marker { display: none; }
+    .forecast-panel summary::before { content: "▸"; }
+    .forecast-panel[open] summary::before { content: "▾"; }
+    .forecast-panel summary .forecast-current { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10px Verdana, Geneva, sans-serif; }
+    .forecast-body { padding: 8px 9px; }
+    .forecast-location { margin: 0 0 6px; font-weight: 600; }
+    .forecast-caption { margin: 7px 0 3px; color: var(--cp-text-muted); font-size: 10px; }
+    .forecast-table { width: 100%; text-align: left; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .forecast-table td, .forecast-table th { padding: 3px 2px; border-bottom: 1px solid var(--cp-border); }
+    .forecast-table th { color: var(--cp-text-muted); font-size: 10px; font-weight: normal; }
+    .forecast-table th:last-child, .forecast-table td:last-child { text-align: right; }
+    .forecast-note { margin: 7px 0 0; color: var(--cp-text-muted); font-size: 10px; }
+    #forecast-locate { font-size: 10px; padding: 4px 7px; margin-top: 7px; }
     .leaflet-popup-content-wrapper, .leaflet-control-zoom { border-radius: 0 !important; border: 2px outset var(--cp-border); }
     .leaflet-popup-content-wrapper { box-shadow: 3px 3px 0 var(--cp-border-strong); }
     .leaflet-popup-content h3 { font-family: "Courier New", Courier, monospace; }
@@ -323,7 +357,8 @@
       main { height: auto; min-height: 0; display: flex; flex-direction: column; }
       .map-wrap { order: -1; height: 51dvh; min-height: 310px; }
       .map-legend { bottom: 24px; left: 10px; padding: 7px 9px; font-size: 10px; }
-      .marker-size-control { top: 12px; right: 12px; width: 134px; }
+      .forecast-panel { top: 12px; right: 12px; width: 210px; }
+      .forecast-panel:not([open]) { width: 196px; }
       aside { overflow: visible; border-right: 0; }
       section { padding: 11px; }
       .routes { grid-template-columns: 1fr 1fr; }
@@ -362,6 +397,7 @@
           </div>
           <label class="startup-control" for="startup-mode">Open map at
             <select id="startup-mode">
+              <option value="last">Last map view</option>
               <option value="commute">Commute area</option>
               <option value="saved" disabled>Saved view</option>
               <option value="location">My location</option>
@@ -374,30 +410,35 @@
         <h2>Winter activity <span class="status">· last 12 hours</span></h2>
         <div class="stats">
           <div class="stat"><strong id="track-count">—</strong><span>countywide tracks</span></div>
-          <div class="stat"><strong id="unit-count">—</strong><span>reporting units</span></div>
+          <div class="stat"><strong id="unit-count">—</strong><span>county reporting units</span></div>
         </div>
         <p class="note" id="plow-time" aria-live="polite">Checking county track data…</p>
+        <p class="note" id="redmond-plow-time" aria-live="polite">Checking Redmond snow routes and GPS…</p>
         <details class="layer-options">
         <summary>Map layers and track details</summary>
         <div class="switches">
           <label><input id="show-plows" type="checkbox" checked><span class="swatch"></span> Plowed roads</label>
           <label><input id="show-spreaders" type="checkbox" checked><span class="swatch spreader"></span> Sanded / treated roads</label>
-          <label><input id="show-units" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🚚</span> Last recorded track endpoints</label>
+          <label><input id="show-units" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🚚</span> Last recorded vehicle locations</label>
           <label><input id="show-cameras" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">📷</span> Traffic cameras</label>
           <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Closures, alerts and reopenings</label>
           <label><input id="show-weather" type="checkbox"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather stations</label>
         </div>
-        <p class="note">Track endpoints are estimates from reported treatment activity. The separate vehicle-position feed is unavailable. Track age is based on the reported end time.</p>
+        <p class="note">County truck markers are estimated from the last treatment track. Redmond markers show the city's last reported GPS positions. City route ages use Redmond’s reported hours since plowing.</p>
         </details>
+        <p id="cache-status" class="note" role="status" hidden></p>
         <p id="feed-issues" role="status" hidden></p>
       </section>
       <section>
-        <div class="tabs" aria-label="Local data">
-          <button class="tab" data-tab="cameras" aria-pressed="true">Cameras <span id="camera-count"></span></button>
-          <button class="tab" data-tab="alerts" aria-pressed="false">Alerts <span id="alert-count"></span></button>
-          <button class="tab" data-tab="weather" aria-pressed="false">Weather <span id="weather-count"></span></button>
-        </div>
-        <div id="details" class="list" aria-live="polite"><p class="empty">Loading local feeds…</p></div>
+        <details id="local-data-panel">
+          <summary class="local-data-summary"><span>Cameras, alerts &amp; weather</span><span id="local-data-counts">—</span></summary>
+          <div class="tabs" aria-label="Local data">
+            <button class="tab" data-tab="cameras" aria-pressed="true">Cameras <span id="camera-count"></span></button>
+            <button class="tab" data-tab="alerts" aria-pressed="false">Alerts <span id="alert-count"></span></button>
+            <button class="tab" data-tab="weather" aria-pressed="false">Weather <span id="weather-count"></span></button>
+          </div>
+          <div id="details" class="list" aria-live="polite"><p class="empty">Loading local feeds…</p></div>
+        </details>
       </section>
       <section id="resources">
         <h2>Resources</h2>
@@ -414,6 +455,13 @@
         <h3 class="resource-heading">City and state travel information</h3>
         <ul class="source-list">
           <li><a href="https://gis.redmond.gov/traffic/" target="_blank" rel="noopener">Redmond traffic cameras and alerts</a></li>
+          <li><a href="https://www.arcgis.com/home/webmap/viewer.html?url=https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer&amp;source=sd" target="_blank" rel="noopener">Redmond snow routes and GPS positions</a></li>
+          <li><a href="https://www.redmond.gov/707/Snow-Ice-Response" target="_blank" rel="noopener">Redmond snow and ice response</a></li>
+          <li><a href="https://www.kirklandwa.gov/snow" target="_blank" rel="noopener">Kirkland live snowplow map</a></li>
+          <li><a href="https://bellevuewa.gov/city-news/winter-response-map" target="_blank" rel="noopener">Bellevue winter response map information</a></li>
+          <li><a href="https://www.issaquahwa.gov/snowplow" target="_blank" rel="noopener">Issaquah snow route status map</a></li>
+          <li><a href="https://snohomishcountywa.gov/2113/Snow-and-Ice-Response" target="_blank" rel="noopener">Snohomish County snow and ice response</a></li>
+          <li><a href="https://apps.wsdot.wa.gov/travel/operations-services/snow-and-ice-plan" target="_blank" rel="noopener">WSDOT snow and ice plan</a></li>
           <li><a href="https://wsdot.com/travel/real-time/cameras/road/202/Redmond/Fall%20City" target="_blank" rel="noopener">SR 202 cameras, Redmond to Fall City</a></li>
           <li><a href="https://wsdot.com/travel/real-time/map/" target="_blank" rel="noopener">WSDOT real-time travel map</a></li>
           <li><a href="https://wsdot.wa.gov/traffic/api/" target="_blank" rel="noopener">WSDOT traveler information API guide</a></li>
@@ -424,11 +472,13 @@
             <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/AVL_LiGOplowdata/MapServer" target="_blank" rel="noopener">King County plow and sanding tracks</a></li>
             <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/KingCo_Road_Alerts/MapServer" target="_blank" rel="noopener">King County road alerts and cameras</a></li>
             <li><a href="https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer" target="_blank" rel="noopener">King County basemap</a></li>
+            <li><a href="https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer" target="_blank" rel="noopener">Redmond snow routes and GPS reports</a></li>
             <li><a href="https://gis.redmond.gov/arcgis/rest/services/Traffic/Cameras/MapServer" target="_blank" rel="noopener">Redmond traffic cameras</a></li>
             <li><a href="https://gis.redmond.gov/arcgis/rest/services/Traffic/Alerts/FeatureServer" target="_blank" rel="noopener">Redmond road alerts</a></li>
             <li><a href="https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoCamerasWeather/FeatureServer" target="_blank" rel="noopener">WSDOT cameras and weather stations</a></li>
             <li><a href="https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer" target="_blank" rel="noopener">WSDOT road alerts</a></li>
             <li><a href="https://wsdot.wa.gov/about/policies/use-travel-information" target="_blank" rel="noopener">WSDOT travel information policy</a></li>
+          <li><a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo hourly weather forecast API</a></li>
           </ul>
         </details>
         <p class="note">Feeds refresh every 5 minutes. Road reports can be delayed or incomplete. Use the official travel sources for current conditions. Data provided by WSDOT.</p>
@@ -436,34 +486,57 @@
     </aside>
     <div class="map-wrap">
       <div id="map" aria-label="Interactive map of winter road activity"></div>
-      <div class="marker-size-control">
-        <label for="marker-size">Icon size <output id="marker-size-value" for="marker-size">80%</output></label>
-        <input id="marker-size" type="range" min="60" max="150" step="5" value="80">
-      </div>
+      <details id="forecast-panel" class="forecast-panel" open>
+        <summary><span>🌦 Weather</span> <span id="forecast-current" class="forecast-current">—</span></summary>
+        <div class="forecast-body">
+          <p id="forecast-location" class="forecast-location">Redmond area</p>
+          <p id="forecast-status" class="forecast-note" role="status">Loading forecast…</p>
+          <div id="forecast-hours" hidden>
+            <p class="forecast-caption">Hourly precipitation forecast</p>
+            <table class="forecast-table">
+              <thead><tr><th>By</th><th>Chance</th><th>Precip.</th><th>Snow</th></tr></thead>
+              <tbody id="forecast-rows"></tbody>
+            </table>
+          </div>
+          <button id="forecast-locate">📍 Use my location</button>
+          <p class="forecast-note">Forecast by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>
+        </div>
+      </details>
       <div class="map-legend">
+        <div class="legend-top"><span>Map legend</span><button id="legend-all" type="button">Hide all</button></div>
         <div class="legend-row" style="margin-bottom:5px">
-          <span class="legend-item"><i class="swatch"></i> Plowed</span>
-          <span class="legend-item"><i class="swatch spreader"></i> Treated</span>
-          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">🚚</span> Last track end</span>
+          <button type="button" class="legend-item legend-toggle" data-layer="plows" aria-pressed="true"><i class="swatch"></i> Plowed</button>
+          <button type="button" class="legend-item legend-toggle" data-layer="spreaders" aria-pressed="true"><i class="swatch spreader"></i> Treated</button>
+          <button type="button" class="legend-item legend-toggle" data-layer="units" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">🚚</span> Last reported position</button>
         </div>
         <div class="legend-row">
-          <span class="legend-item"><i class="age-line"></i> Last hour</span>
-          <span class="legend-item"><i class="age-line age-mid"></i> 1–3 hours</span>
-          <span class="legend-item"><i class="age-line age-old"></i> 3–12 hours</span>
+          <button type="button" class="legend-item legend-toggle" data-layer="ageHour" aria-pressed="true"><i class="age-line"></i> Last hour</button>
+          <button type="button" class="legend-item legend-toggle" data-layer="ageRecent" aria-pressed="true"><i class="age-line age-mid"></i> 1–3 hours</button>
+          <button type="button" class="legend-item legend-toggle" data-layer="ageOlder" aria-pressed="true"><i class="age-line age-old"></i> 3–12 hours</button>
         </div>
         <div class="legend-row legend-status">
-          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">⛔</span><i class="closure-swatch"></i> Closed</span>
-          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">✅</span> Reopened</span>
-          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">⚠️</span> Alert</span>
+          <button type="button" class="legend-item legend-toggle" data-layer="closed" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⛔</span><i class="closure-swatch"></i> Closed</button>
+          <button type="button" class="legend-item legend-toggle" data-layer="reopened" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">✅</span> Reopened</button>
+          <button type="button" class="legend-item legend-toggle" data-layer="alerts" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⚠️</span> Alert</button>
         </div>
         <div class="legend-row" style="margin-top:5px">
-          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</span>
-          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather</span>
+          <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>
+          <button type="button" class="legend-item legend-toggle" data-layer="weather" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather station</button>
         </div>
+        <details class="legend-options">
+          <summary>Map options</summary>
+          <div class="marker-size-control">
+            <label for="marker-size">Icon size <output id="marker-size-value" for="marker-size">80%</output></label>
+            <input id="marker-size" type="range" min="60" max="150" step="5" value="80">
+          </div>
+          <label class="remember-view"><input id="remember-view" type="checkbox"> Restore last map view on reload</label>
+        </details>
       </div>
     </div>
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="cache.js" defer></script>
+  <script src="forecast.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

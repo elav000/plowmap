@@ -2,6 +2,7 @@
 
 const KC = "https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/";
 const REDMOND = "https://gis.redmond.gov/arcgis/rest/services/Traffic/";
+const REDMOND_SNOW = "https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer/";
 const WSDOT = "https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/";
 const localEnvelope = "-122.16,47.56,-121.89,47.76";
 const HOUR = 3600000;
@@ -31,20 +32,118 @@ L.tileLayer("https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo
   attribution: 'Basemap &copy; <a href="https://kingcounty.gov/gis">King County</a>'
 }).addTo(map);
 
-const panes = { tracks: 410, alerts: 440, units: 500, weather: 510, cameras: 520, incidentMarkers: 550 };
+const panes = { cityTracks: 405, tracks: 410, alerts: 440, units: 500, weather: 510, cameras: 520, incidentMarkers: 550 };
 for (const [name, z] of Object.entries(panes)) {
   map.createPane(name);
   map.getPane(name).style.zIndex = z;
 }
-const groups = Object.fromEntries(["plows", "spreaders", "units", "cameras", "alerts", "weather"].map(key => [key, L.layerGroup()]));
-for (const key of Object.keys(groups)) {
-  const input = $("show-" + key);
-  if (input.checked) groups[key].addTo(map);
-  input.addEventListener("change", () => input.checked ? groups[key].addTo(map) : groups[key].remove());
+const defaults = {
+  plows: true, spreaders: true, units: true, cameras: true,
+  closed: true, reopened: true, alerts: true, weather: false,
+  ageHour: true, ageRecent: true, ageOlder: true
+};
+const VISIBILITY_KEY = "eastside-winter-roads-layer-visibility-v1";
+const groups = Object.fromEntries(["plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weather"]
+  .map(key => [key, L.layerGroup()]));
+const ageKeys = ["ageHour", "ageRecent", "ageOlder"];
+const trackAgeGroups = Object.fromEntries(["plows", "spreaders"].map(category => [
+  category, Object.fromEntries(ageKeys.map(key => [key, L.layerGroup()]))
+]));
+const redmondUnits = L.layerGroup();
+const alertCategories = ["closed", "reopened", "alerts"];
+const checkboxKeys = ["plows", "spreaders", "units", "cameras", "weather"];
+
+function loadVisibility() {
+  const initial = { ...defaults };
+  try {
+    const saved = JSON.parse(localStorage.getItem(VISIBILITY_KEY));
+    for (const key of Object.keys(initial)) {
+      if (typeof saved?.[key] === "boolean") initial[key] = saved[key];
+    }
+  } catch {
+    // Visibility controls work even when browser storage is unavailable.
+  }
+  return initial;
+}
+const layerVisibility = loadVisibility();
+
+function applyLayerVisibility(persist = false) {
+  for (const [key, group] of Object.entries(groups)) {
+    if (layerVisibility[key]) group.addTo(map);
+    else group.remove();
+  }
+  for (const [category, ages] of Object.entries(trackAgeGroups)) {
+    for (const [key, group] of Object.entries(ages)) {
+      if (layerVisibility[key]) groups[category].addLayer(group);
+      else groups[category].removeLayer(group);
+    }
+  }
+  for (const key of checkboxKeys) $("show-" + key).checked = layerVisibility[key];
+  const enabledAlerts = alertCategories.filter(key => layerVisibility[key]).length;
+  $("show-alerts").checked = enabledAlerts === alertCategories.length;
+  $("show-alerts").indeterminate = enabledAlerts > 0 && enabledAlerts < alertCategories.length;
+  document.querySelectorAll(".legend-toggle").forEach(button => {
+    button.setAttribute("aria-pressed", String(layerVisibility[button.dataset.layer]));
+  });
+  $("legend-all").textContent = Object.values(layerVisibility).some(Boolean) ? "Hide all" : "Show all";
+  if (persist) {
+    try {
+      localStorage.setItem(VISIBILITY_KEY, JSON.stringify(layerVisibility));
+    } catch {
+      // Keep the current session's settings if storage is blocked.
+    }
+  }
+}
+for (const key of checkboxKeys) {
+  $("show-" + key).addEventListener("change", event => {
+    layerVisibility[key] = event.target.checked;
+    applyLayerVisibility(true);
+  });
+}
+$("show-alerts").addEventListener("change", event => {
+  for (const key of alertCategories) layerVisibility[key] = event.target.checked;
+  applyLayerVisibility(true);
+});
+document.querySelectorAll(".legend-toggle").forEach(button => button.addEventListener("click", () => {
+  const key = button.dataset.layer;
+  layerVisibility[key] = !layerVisibility[key];
+  applyLayerVisibility(true);
+}));
+$("legend-all").addEventListener("click", () => {
+  const visible = !Object.values(layerVisibility).some(Boolean);
+  for (const key of Object.keys(layerVisibility)) layerVisibility[key] = visible;
+  applyLayerVisibility(true);
+});
+applyLayerVisibility();
+
+function ageCategory(hours) {
+  return hours < 1 ? "ageHour" : hours < 3 ? "ageRecent" : "ageOlder";
+}
+
+function clearTrackLayers(category) {
+  for (const group of Object.values(trackAgeGroups[category])) group.clearLayers();
+}
+
+function alertCategory(item) {
+  return item.closed ? "closed" : item.reopened ? "reopened" : "alerts";
 }
 
 let activeRoute = routes[0];
 let activeTab = "cameras";
+const LOCAL_PANEL_KEY = "eastside-winter-roads-local-panel-v1";
+try {
+  $("local-data-panel").open = localStorage.getItem(LOCAL_PANEL_KEY) === "open";
+} catch {
+  // The panel can still be opened in this session.
+}
+$("local-data-panel").addEventListener("toggle", () => {
+  try {
+    localStorage.setItem(LOCAL_PANEL_KEY, $("local-data-panel").open ? "open" : "closed");
+  } catch {
+    // The current panel state remains usable if storage is blocked.
+  }
+  if ($("local-data-panel").open) renderList();
+});
 let tracks = [], cameraItems = [], alertItems = [], weatherItems = [];
 let refreshing = false;
 const MARKER_SIZE_KEY = "eastside-winter-roads-marker-size-v1";
@@ -68,6 +167,7 @@ function applyRouteFilter(route) {
   document.querySelectorAll(".route").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.route === route.name)));
   filterCameraMarkers();
   renderList();
+  rememberLastView();
 }
 
 function selectRoute(route) {
@@ -181,6 +281,17 @@ async function query(layer, fields, options = {}) {
   }
 }
 
+function latestRedmondPositions(features) {
+  const latest = new Map();
+  for (const feature of features) {
+    const p = feature.properties;
+    if (!p.VehicleId || !Number.isFinite(p.ReportTime) || feature.geometry?.type !== "Point") continue;
+    const previous = latest.get(p.VehicleId);
+    if (!previous || p.ReportTime > previous.properties.ReportTime) latest.set(p.VehicleId, feature);
+  }
+  return [...latest.values()];
+}
+
 const countyAlertPrefix = "roads.CurrentClosures_View.";
 const countyAlertFieldNames = ["ClosureID", "ClosureName", "LocationLimits", "StatusID", "ClosureReason", "ActualClosedDate", "ActualOpenDate", "DBModDate", "Comment"];
 const redmondAlertFields = "AlertID,AlertName,LocationDescription,TrafficImpactDescription,AlertStatus,AlertStartDate,AlertEndDate";
@@ -191,6 +302,20 @@ const feeds = [
     id: "tracks", name: "County winter tracks",
     load: async () => (await Promise.all([0, 2, 3, 4].map(id => query(KC + "AVL_LiGOplowdata/MapServer/" + id,
       "OBJECTID,UserID,StartTime,EndTime,Label", { order: "OBJECTID ASC" })))).flat()
+  },
+  {
+    id: "redmondRoutes", name: "Redmond snow routes",
+    load: () => query(REDMOND_SNOW + "1", "OBJECTID,StreetName,HoursSincePlowed,d_Priority,VehicleNickName",
+      { order: "OBJECTID ASC" })
+  },
+  {
+    id: "redmondPositions", name: "Redmond plow positions",
+    load: async () => {
+      const since = new Date(Date.now() - 12 * HOUR).toISOString().slice(0, 19).replace("T", " ");
+      const features = await query(REDMOND_SNOW + "0", "OBJECTID,VehicleId,ReportTime,SpreaderStatus",
+        { where: "ReportTime >= timestamp '" + since + "'", order: "OBJECTID ASC" });
+      return latestRedmondPositions(features);
+    }
   },
   {
     id: "countyCameras", name: "County cameras",
@@ -228,6 +353,7 @@ const feeds = [
   }
 ];
 const data = {};
+const feedFetchedAt = new Map();
 const failures = new Map();
 
 function currentTracks(features) {
@@ -252,9 +378,18 @@ function trackPopup(feature, isUnit = false) {
     isUnit ? "Estimated from the last coordinate of the most recent track for this reporting unit." : ""
   ]);
 }
+function trackStyle(hours, color) {
+  return {
+    color, weight: hours < 1 ? 5 : hours < 3 ? 4 : 3,
+    opacity: hours < 1 ? 1 : hours < 3 ? .9 : .7,
+    dashArray: hours < 1 ? null : hours < 3 ? "10 6" : "3 5",
+    lineCap: "butt"
+  };
+}
+
 function renderTracks() {
-  groups.plows.clearLayers();
-  groups.spreaders.clearLayers();
+  clearTrackLayers("plows");
+  clearTrackLayers("spreaders");
   groups.units.clearLayers();
   tracks = currentTracks(data.tracks || []);
   const units = new Map();
@@ -263,15 +398,9 @@ function renderTracks() {
     const p = feature.properties;
     const type = trackType(feature);
     const hours = (Date.now() - p.EndTime) / HOUR;
-    const style = {
-      color: colors[type], weight: hours < 1 ? 5 : hours < 3 ? 4 : 3,
-      opacity: hours < 1 ? 1 : hours < 3 ? .9 : .7,
-      dashArray: hours < 1 ? null : hours < 3 ? "10 6" : "3 5",
-      lineCap: "butt"
-    };
-    const line = L.geoJSON(feature, { pane: "tracks", style });
+    const line = L.geoJSON(feature, { pane: "tracks", style: trackStyle(hours, colors[type]) });
     line.bindPopup(() => trackPopup(feature));
-    line.addTo(type === "plow" ? groups.plows : groups.spreaders);
+    line.addTo(trackAgeGroups[type === "plow" ? "plows" : "spreaders"][ageCategory(hours)]);
     if (p.UserID !== null && p.UserID !== undefined && p.UserID !== 0) units.set(p.UserID, feature);
   }
   for (const feature of units.values()) {
@@ -288,6 +417,49 @@ function renderTracks() {
     data.tracks ? "No treatment tracks reported in the past 12 hours." : "County track data unavailable.";
 }
 
+function renderRedmondSnow() {
+  redmondUnits.clearLayers();
+  const now = Date.now();
+  const checkedAt = feedFetchedAt.get("redmondRoutes");
+  let routeCount = 0;
+  for (const feature of data.redmondRoutes || []) {
+    const p = feature.properties;
+    if (!Number.isFinite(p.HoursSincePlowed) || p.HoursSincePlowed < 0 || !checkedAt || !lineParts(feature.geometry).length) continue;
+    const hours = p.HoursSincePlowed + Math.max(0, now - checkedAt) / HOUR;
+    if (hours >= 12) continue;
+    routeCount++;
+    L.geoJSON(feature, { pane: "cityTracks", style: trackStyle(hours, colors.plow) })
+      .bindPopup(() => popup(p.StreetName || "Redmond snow route", [
+        "City of Redmond · Plowed route",
+        p.HoursSincePlowed === 0 ? "Reported plowed within the last hour at " + stamp(checkedAt) :
+          "Approx. plowed around " + stamp(Math.floor((checkedAt - p.HoursSincePlowed * HOUR) / HOUR) * HOUR),
+        "Reported " + p.HoursSincePlowed + (p.HoursSincePlowed === 1 ? " hour" : " hours") + " since plowed when checked " + stamp(checkedAt),
+        p.VehicleNickName ? "Last reported plow: " + p.VehicleNickName : "",
+        p.d_Priority ? "Priority " + p.d_Priority : ""
+      ])).addTo(trackAgeGroups.plows[ageCategory(hours)]);
+  }
+  const positions = (data.redmondPositions || []).filter(feature =>
+    feature.properties.ReportTime >= now - 12 * HOUR && feature.properties.ReportTime <= now);
+  for (const feature of positions) {
+    const p = feature.properties;
+    const marker = pointMarker(feature.geometry, "units", "redmond-end", "Redmond last GPS report");
+    if (!marker) continue;
+    marker.setOpacity(now - p.ReportTime < 3 * HOUR ? 1 : .5)
+      .bindPopup(() => popup("Redmond last GPS report", [
+        "City of Redmond · Vehicle " + p.VehicleId,
+        "Reported " + stamp(p.ReportTime) + " (" + age(p.ReportTime) + ")",
+        p.SpreaderStatus ? "Spreader: " + p.SpreaderStatus : "",
+        "Last reported vehicle position."
+      ])).addTo(redmondUnits);
+  }
+  const latest = Math.max(...positions.map(feature => feature.properties.ReportTime));
+  const routesSummary = data.redmondRoutes ? routeCount + " recent city routes" : "City route data unavailable";
+  const positionsSummary = data.redmondPositions ? positions.length + " reporting vehicles" : "GPS data unavailable";
+  $("redmond-plow-time").textContent = "Redmond: " + routesSummary + " · " + positionsSummary +
+    (Number.isFinite(latest) ? " · latest GPS " + stamp(latest) : "");
+  groups.units.addLayer(redmondUnits);
+}
+
 const markerSymbols = {
   "camera-pin": "📷",
   "weather": "🌡️",
@@ -295,7 +467,8 @@ const markerSymbols = {
   "closed-pin": "⛔",
   "reopened-pin": "✅",
   "plow-end": "🚚",
-  "spreader-end": "🚚"
+  "spreader-end": "🚚",
+  "redmond-end": "🚚"
 };
 
 function emojiIcon(className) {
@@ -390,7 +563,7 @@ function filterCameraMarkers() {
 }
 
 function renderAlerts() {
-  groups.alerts.clearLayers();
+  for (const category of alertCategories) groups[category].clearLayers();
   const records = new Map();
   for (const [id, agency] of [["countyAlerts", "King County"], ["redmondAlerts", "City of Redmond"], ["stateAlerts", "WSDOT"]]) {
     for (const feature of data[id] || []) {
@@ -431,6 +604,7 @@ function renderAlerts() {
   }
   alertItems = [];
   for (const item of records.values()) {
+    const alertGroup = groups[alertCategory(item)];
     const alertPopup = () => {
       const content = popup(item.name, [item.source + " · " + item.status, ...item.details.map(cleanText)]);
       content.append(safeLink(item.url, "View official alert"));
@@ -443,7 +617,7 @@ function renderAlerts() {
         L.geoJSON(closedLines, {
           pane: "alerts", interactive: false,
           style: { color, weight, lineCap: "butt", lineJoin: "round" }
-        }).addTo(groups.alerts);
+        }).addTo(alertGroup);
       }
     }
     const layer = L.geoJSON(item.features, {
@@ -454,14 +628,14 @@ function renderAlerts() {
           weight: item.reopened ? 4 : 5, dashArray: item.reopened ? null : "7 5", fillOpacity: .15 },
       pointToLayer: feature => pointMarker(feature.geometry, "incidentMarkers", item.closed ? "closed-pin" : item.reopened ? "reopened-pin" : "alert-pin", item.name)
     });
-    layer.bindPopup(alertPopup).addTo(groups.alerts);
+    layer.bindPopup(alertPopup).addTo(alertGroup);
     if (item.reopened || item.closed) {
       const parts = item.features.flatMap(feature => lineParts(feature.geometry));
       const longest = parts.reduce((best, part) => part.length > best.length ? part : best, []);
       const midpoint = longest[Math.floor(longest.length / 2)];
       if (midpoint) {
         emojiMarker([midpoint[1], midpoint[0]], "incidentMarkers", item.reopened ? "reopened-pin" : "closed-pin",
-          item.status + ": " + item.name).bindPopup(alertPopup).addTo(groups.alerts);
+          item.status + ": " + item.name).bindPopup(alertPopup).addTo(alertGroup);
       }
     }
     alertItems.push({ ...item, layer, popup: alertPopup });
@@ -496,10 +670,10 @@ function inRoute(item) {
 }
 function showItem(item, group) {
   map.closePopup();
-  const input = $("show-" + group);
-  if (!input.checked) {
-    input.checked = true;
-    groups[group].addTo(map);
+  const category = group === "alerts" ? alertCategory(item) : group;
+  if (!layerVisibility[category]) {
+    layerVisibility[category] = true;
+    applyLayerVisibility(true);
   }
   if (item.layer.getLatLng) {
     map.setView(item.layer.getLatLng(), Math.max(14, map.getZoom()), { animate: false });
@@ -579,6 +753,10 @@ function renderList() {
   $("camera-count").textContent = "(" + cameras.length + ")";
   $("alert-count").textContent = "(" + alerts.length + ")";
   $("weather-count").textContent = "(" + weather.length + ")";
+  const counts = $("local-data-counts");
+  counts.textContent = "📷 " + cameras.length + " · ⚠️ " + alerts.length + " · 🌡️ " + weather.length;
+  counts.setAttribute("aria-label", cameras.length + " cameras, " + alerts.length + " alerts, " + weather.length + " weather stations");
+  if (!$("local-data-panel").open) return;
   const items = { cameras, alerts, weather }[activeTab];
   const list = $("details");
   list.replaceChildren();
@@ -610,6 +788,7 @@ function renderList() {
 function renderAll() {
   emojiMarkers.clear();
   renderTracks();
+  renderRedmondSnow();
   renderCameras();
   renderAlerts();
   renderWeather();
@@ -619,29 +798,68 @@ async function refresh() {
   if (refreshing) return;
   refreshing = true;
   $("refresh").disabled = true;
-  $("last-check").textContent = "Checking public feeds…";
+  const previousFetches = [...feedFetchedAt.values()];
+  $("last-check").textContent = previousFetches.length ? "Refreshing · previous reports" : "Checking public feeds…";
+  $("cache-status").hidden = !previousFetches.length;
+  if (previousFetches.length) {
+    $("cache-status").textContent = "Refreshing in the background · oldest displayed report fetched " + stamp(Math.min(...previousFetches));
+  }
   const result = await Promise.allSettled(feeds.map(feed => feed.load()));
+  const records = [];
   result.forEach((entry, index) => {
     const feed = feeds[index];
     if (entry.status === "fulfilled") {
-      data[feed.id] = entry.value;
+      const fetchedAt = Date.now();
+      // Position reports remain valid as last-known observations even if the city's query
+      // temporarily omits a vehicle. Expire any retained report outside the 12-hour window.
+      const value = feed.id === "redmondPositions"
+        ? latestRedmondPositions([...(data[feed.id] || []), ...entry.value])
+          .filter(feature => feature.properties.ReportTime >= fetchedAt - 12 * HOUR && feature.properties.ReportTime <= fetchedAt)
+        : entry.value;
+      data[feed.id] = value;
+      feedFetchedAt.set(feed.id, fetchedAt);
+      records.push({ id: feed.id, data: value, fetchedAt });
       failures.delete(feed.id);
     } else {
-      failures.set(feed.id, feed.name + (data[feed.id] ? " (previous report shown)" : " (unavailable)"));
+      const previous = feedFetchedAt.get(feed.id);
+      failures.set(feed.id, feed.name + (previous ? " (previous report from " + stamp(previous) + ")" : " (unavailable)"));
       console.warn(feed.name, entry.reason);
     }
   });
   refreshing = false;
   $("refresh").disabled = false;
   $("last-check").textContent = (failures.size ? "Partial update · " : "Checked · ") + stamp(Date.now());
+  $("cache-status").hidden = true;
   $("feed-issues").hidden = !failures.size;
   $("feed-issues").textContent = failures.size ? "Feed issue: " + [...failures.values()].join(", ") + "." : "";
   renderAll();
+  void reportCache.write(records);
+}
+
+async function startReports() {
+  $("refresh").disabled = true;
+  const records = await reportCache.readAll();
+  const feedIds = new Set(feeds.map(feed => feed.id));
+  for (const record of records) {
+    if (feedIds.has(record.id) && Array.isArray(record.data) && Number.isFinite(record.fetchedAt)) {
+      data[record.id] = record.data;
+      feedFetchedAt.set(record.id, record.fetchedAt);
+    }
+  }
+  if (feedFetchedAt.size) {
+    $("last-check").textContent = "Cached · " + stamp(Math.min(...feedFetchedAt.values()));
+    renderAll();
+  }
+  weatherForecast.start(records.find(record => record.id === "forecast"), viewSettings.saved, viewSettings.startup);
+  if (viewSettings.startup === "location") locate();
+  void refresh();
+  setInterval(refresh, REFRESH_INTERVAL);
 }
 
 const VIEW_STORAGE_KEY = "eastside-winter-roads-view-v1";
-const startupModes = ["commute", "saved", "location"];
+const startupModes = ["last", "commute", "saved", "location"];
 let locationRequest = 0;
+let recordingView = false;
 
 function validSavedView(view) {
   return view && Number.isFinite(view.lat) && Math.abs(view.lat) <= 85.05 &&
@@ -650,13 +868,14 @@ function validSavedView(view) {
 }
 
 function loadViewSettings() {
-  const defaults = { startup: "commute", saved: null };
+  const defaults = { startup: "last", saved: null, last: null };
   try {
     const parsed = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY));
     if (!parsed || typeof parsed !== "object") return defaults;
     const saved = validSavedView(parsed.saved) ? parsed.saved : null;
-    const startup = startupModes.includes(parsed.startup) && (parsed.startup !== "saved" || saved) ? parsed.startup : "commute";
-    return { startup, saved };
+    const last = validSavedView(parsed.last) ? parsed.last : null;
+    const startup = startupModes.includes(parsed.startup) && (parsed.startup !== "saved" || saved) ? parsed.startup : "last";
+    return { startup, saved, last };
   } catch {
     return defaults;
   }
@@ -677,6 +896,20 @@ function updateViewControls() {
   $("restore-view").disabled = !viewSettings.saved;
   $("startup-mode").querySelector('option[value="saved"]').disabled = !viewSettings.saved;
   $("startup-mode").value = viewSettings.startup;
+  $("remember-view").checked = viewSettings.startup === "last";
+}
+
+function currentView() {
+  const center = map.wrapLatLng(map.getCenter());
+  return { lat: center.lat, lng: center.lng, zoom: map.getZoom(), routeName: activeRoute.name };
+}
+
+function rememberLastView() {
+  if (!recordingView) return;
+  const view = currentView();
+  if (!validSavedView(view)) return;
+  viewSettings.last = view;
+  saveViewSettings();
 }
 
 function cancelLocationRequest() {
@@ -687,13 +920,18 @@ function cancelLocationRequest() {
   }
 }
 
-function restoreView() {
-  if (!viewSettings.saved) return;
+function applyView(view) {
   cancelLocationRequest();
-  const view = viewSettings.saved;
   map.closePopup();
   map.setView([view.lat, view.lng], view.zoom, { animate: false });
   applyRouteFilter(routes.find(route => route.name === view.routeName) || routes[0]);
+}
+
+function restoreView() {
+  if (!viewSettings.saved) return;
+  const view = viewSettings.saved;
+  applyView(view);
+  weatherForecast.setLocation(view.lat, view.lng, "Saved view");
   $("location-status").textContent = "Showing your saved map view.";
 }
 
@@ -713,6 +951,7 @@ function locate() {
     map.closePopup();
     map.setView([latitude, longitude], 14, { animate: false });
     applyRouteFilter(routes[5]);
+    weatherForecast.setLocation(latitude, longitude, "Your location");
     $("location-status").textContent = "Centered on your location" + (Number.isFinite(accuracy) ? " (accuracy about " + Math.round(accuracy) + " m)." : ".");
   }, error => {
     if (request !== locationRequest) return;
@@ -729,25 +968,38 @@ function locate() {
 $("locate").addEventListener("click", locate);
 $("save-view").addEventListener("click", () => {
   cancelLocationRequest();
-  const center = map.wrapLatLng(map.getCenter());
-  viewSettings.saved = { lat: center.lat, lng: center.lng, zoom: map.getZoom(), routeName: activeRoute.name };
+  const view = currentView();
+  viewSettings.saved = view;
   viewSettings.startup = "saved";
   const persisted = saveViewSettings();
   updateViewControls();
   renderList();
+  weatherForecast.setLocation(view.lat, view.lng, "Saved view");
   $("location-status").textContent = persisted ? "Saved. This view will open automatically on this browser." : "View saved for this session. Browser storage is unavailable.";
 });
 $("restore-view").addEventListener("click", restoreView);
 $("startup-mode").addEventListener("change", event => {
   viewSettings.startup = event.target.value;
   const persisted = saveViewSettings();
+  updateViewControls();
   if (viewSettings.startup === "saved") restoreView();
   else if (viewSettings.startup === "location") locate();
-  else {
+  else if (viewSettings.startup === "last") {
+    rememberLastView();
+    $("location-status").textContent = "The last viewed location will open automatically.";
+  } else {
     selectRoute(routes[0]);
     $("location-status").textContent = "The commute area will open by default.";
   }
   if (!persisted) $("location-status").textContent = "Startup choice set for this session. Browser storage is unavailable.";
+});
+
+$("remember-view").addEventListener("change", event => {
+  viewSettings.startup = event.target.checked ? "last" : viewSettings.saved ? "saved" : "commute";
+  updateViewControls();
+  rememberLastView();
+  $("location-status").textContent = event.target.checked ? "The last viewed location will open automatically." :
+    viewSettings.saved ? "Your saved view will open by default." : "The commute area will open by default.";
 });
 
 updateMarkerSize(markerSize);
@@ -755,7 +1007,16 @@ $("marker-size").addEventListener("input", event => updateMarkerSize(event.targe
 selectRoute(activeRoute);
 updateViewControls();
 if (viewSettings.startup === "saved") restoreView();
-else if (viewSettings.startup === "location") locate();
-$("refresh").addEventListener("click", refresh);
-refresh();
-setInterval(refresh, REFRESH_INTERVAL);
+else if (viewSettings.startup === "last" && viewSettings.last) {
+  applyView(viewSettings.last);
+  $("location-status").textContent = "Restored your last map view.";
+}
+recordingView = true;
+rememberLastView();
+map.on("moveend", rememberLastView);
+window.addEventListener("pagehide", rememberLastView);
+$("refresh").addEventListener("click", () => {
+  void refresh();
+  void weatherForecast.refresh();
+});
+void startReports();
