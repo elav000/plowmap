@@ -9,7 +9,7 @@ const REFRESH_INTERVAL = 5 * 60000;
 const $ = id => document.getElementById(id);
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const colors = {
-  plow: css("--cp-plow-track"), spreader: css("--cp-spreader-track"), outline: css("--cp-surface"),
+  plow: css("--cp-plow-track"), spreader: css("--cp-spreader-track"),
   alert: css("--cp-warning"), closure: css("--cp-danger"),
   closureWhite: css("--cp-closure-white"), closureOutline: css("--cp-closure-outline"),
   reopened: css("--cp-success")
@@ -261,10 +261,10 @@ function renderTracks() {
   }
   for (const feature of units.values()) {
     const p = feature.properties;
-    L.circleMarker(endpoint(feature.geometry), {
-      pane: "units", radius: 7, weight: 3, color: colors[trackType(feature)],
-      fillColor: colors.outline, fillOpacity: .95, opacity: Date.now() - p.EndTime < 3 * HOUR ? 1 : .5
-    }).bindPopup(() => trackPopup(feature, true)).addTo(groups.units);
+    emojiMarker(endpoint(feature.geometry), "units", trackType(feature) === "plow" ? "plow-end" : "spreader-end",
+      "Last recorded track endpoint")
+      .setOpacity(Date.now() - p.EndTime < 3 * HOUR ? 1 : .5)
+      .bindPopup(() => trackPopup(feature, true)).addTo(groups.units);
   }
   $("track-count").textContent = data.tracks ? tracks.length.toLocaleString() : "—";
   $("unit-count").textContent = data.tracks ? units.size : "—";
@@ -273,15 +273,29 @@ function renderTracks() {
     data.tracks ? "No treatment tracks reported in the past 12 hours." : "County track data unavailable.";
 }
 
+const markerSymbols = {
+  "camera-pin": "📷",
+  "weather": "🌡️",
+  "alert-pin": "⚠️",
+  "closed-pin": "⛔",
+  "reopened-pin": "✅",
+  "plow-end": "🚚",
+  "spreader-end": "🚚"
+};
+
+function emojiMarker(latlng, pane, className, label) {
+  return L.marker(latlng, {
+    pane, title: label, alt: label, icon: L.divIcon({
+      className: "", html: '<span class="map-pin ' + className + '" aria-hidden="true">' + markerSymbols[className] + "</span>",
+      iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -13]
+    })
+  });
+}
+
 function pointMarker(geometry, pane, className, label) {
   const c = geometry?.coordinates;
   if (geometry?.type !== "Point" || !c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return null;
-  return L.marker([c[1], c[0]], {
-    pane, title: label, icon: L.divIcon({
-      className: "", html: '<span class="map-pin ' + className + '">' + (className === "weather" ? "°" : className === "alert-pin" ? "!" : "▣") + "</span>",
-      iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12]
-    })
-  });
+  return emojiMarker([c[1], c[0]], pane, className, label);
 }
 function cameraPopup(item) {
   const content = popup(item.name, [item.source === "WSDOT" ? "Camera image provided by WSDOT" : "Camera image provided by " + item.source]);
@@ -321,7 +335,7 @@ function renderCameras() {
       const p = feature.properties;
       const image = httpsImage(p[url]);
       if (!image || seen.has(image) || !p[title]) continue;
-      const marker = pointMarker(feature.geometry, "cameras", "", p[title]);
+      const marker = pointMarker(feature.geometry, "cameras", "camera-pin", p[title]);
       if (!marker) continue;
       seen.add(image);
       const item = { name: p[title], source, url: image, layer: marker };
@@ -400,7 +414,7 @@ function renderAlerts() {
         ? { color: colors.closure, weight: 6, dashArray: "10 8", lineCap: "butt", lineJoin: "round" }
         : { color: item.closed ? colors.closure : item.reopened ? colors.reopened : colors.alert,
           weight: item.reopened ? 4 : 5, dashArray: item.reopened ? null : "7 5", fillOpacity: .15 },
-      pointToLayer: feature => pointMarker(feature.geometry, "incidentMarkers", "alert-pin", item.name)
+      pointToLayer: feature => pointMarker(feature.geometry, "incidentMarkers", item.closed ? "closed-pin" : item.reopened ? "reopened-pin" : "alert-pin", item.name)
     });
     layer.bindPopup(alertPopup).addTo(groups.alerts);
     if (item.reopened || item.closed) {
@@ -408,15 +422,8 @@ function renderAlerts() {
       const longest = parts.reduce((best, part) => part.length > best.length ? part : best, []);
       const midpoint = longest[Math.floor(longest.length / 2)];
       if (midpoint) {
-        const iconClass = item.reopened ? "reopened-pin" : "closed-pin";
-        const symbol = item.reopened ? "✓" : "−";
-        L.marker([midpoint[1], midpoint[0]], {
-          pane: "incidentMarkers", title: item.status + ": " + item.name,
-          icon: L.divIcon({
-            className: "", html: '<span class="map-pin ' + iconClass + '">' + symbol + "</span>",
-            iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12]
-          })
-        }).bindPopup(alertPopup).addTo(groups.alerts);
+        emojiMarker([midpoint[1], midpoint[0]], "incidentMarkers", item.reopened ? "reopened-pin" : "closed-pin",
+          item.status + ": " + item.name).bindPopup(alertPopup).addTo(groups.alerts);
       }
     }
     alertItems.push({ ...item, layer, popup: alertPopup });

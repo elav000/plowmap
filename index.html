@@ -113,8 +113,6 @@
     label input { width: 15px; height: 15px; accent-color: var(--cp-accent); }
     .swatch { display: inline-block; width: 19px; height: 4px; flex: 0 0 19px; border-radius: 5px; background: var(--cp-accent); }
     .spreader { background: var(--cp-link); }
-    .alert { background: var(--cp-warning); }
-    .dot { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; border: 2px solid var(--cp-accent); }
     .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
     .tab { flex: 1; padding: 7px; font-size: 12px; font-weight: 600; }
     .tab[aria-pressed="true"] { color: var(--cp-accent); background: var(--cp-accent-soft); border-color: var(--cp-accent); }
@@ -135,9 +133,9 @@
     .legend-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
     .legend-item { display: inline-flex; gap: 5px; align-items: center; }
     .age-line { width: 20px; height: 4px; display: inline-block; border-radius: 2px; background: var(--cp-accent); }
-    .map-pin { display: grid; place-items: center; width: 24px; height: 24px; background: var(--cp-surface); border: 2px solid var(--cp-link); color: var(--cp-link); font-weight: 700; font-size: 13px; border-radius: 50%; box-shadow: 0 1px 3px var(--cp-border-strong); }
-    .map-pin.weather { border-color: var(--cp-text-muted); color: var(--cp-text); font-size: 11px; }
-    .map-pin.alert-pin { border-color: var(--cp-warning); color: var(--cp-text); }
+    .map-pin { display: grid; place-items: center; width: 26px; height: 26px; background: var(--cp-surface); border: 1px solid var(--cp-border-strong); font: 19px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+    .map-pin.weather { border-color: var(--cp-text-muted); }
+    .map-pin.camera-pin { border-color: var(--cp-link); }
     .leaflet-container { font-family: inherit; }
     .leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-control-zoom a, .leaflet-control-attribution { background: var(--cp-surface) !important; color: var(--cp-text) !important; }
     .leaflet-popup-content { margin: 13px 16px; min-width: 195px; max-width: min(320px, 72vw); }
@@ -288,8 +286,6 @@
     .legend-status { margin-top: 5px; border-top: 1px solid var(--cp-border); padding-top: 5px; }
     .swatch, .age-line { background: var(--cp-plow-track); border-radius: 0; }
     .spreader { background: var(--cp-spreader-track); }
-    .alert { background: var(--cp-warning); }
-    .dot { border-color: var(--cp-plow-track); }
     .age-mid { background: repeating-linear-gradient(90deg, var(--cp-plow-track) 0 9px, transparent 9px 14px); }
     .age-old { height: 3px; background: repeating-linear-gradient(90deg, var(--cp-plow-track) 0 3px, transparent 3px 7px); }
     .closure-swatch {
@@ -297,10 +293,14 @@
       border: 1px solid var(--cp-closure-outline);
       background: repeating-linear-gradient(90deg, var(--cp-danger) 0 7px, var(--cp-closure-white) 7px 12px);
     }
-    .reopened-swatch { display: inline-grid; place-items: center; width: 14px; height: 14px; font: bold 11px sans-serif; color: var(--cp-closure-white); background: var(--cp-success); border: 1px solid var(--cp-border-strong); }
-    .map-pin { border-radius: 2px; border-width: 2px; box-shadow: 1px 1px 0 var(--cp-border-strong); }
-    .map-pin.reopened-pin { color: var(--cp-closure-white); border-color: var(--cp-border-strong); background: var(--cp-success); font-size: 18px; }
-    .map-pin.closed-pin { color: var(--cp-closure-white); border-color: var(--cp-closure-outline); background: var(--cp-danger); border-radius: 50%; font-size: 20px; }
+    .legend-emoji { display: inline-block; font: 15px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-align: center; }
+    .map-pin { border-radius: 2px; box-shadow: 1px 1px 0 var(--cp-border-strong); }
+    .map-pin.closed-pin, .map-pin.reopened-pin, .map-pin.alert-pin {
+      font-size: 25px; background: transparent; border: 0; box-shadow: none;
+      filter: drop-shadow(0 1px 1px var(--cp-border-strong));
+    }
+    .map-pin.plow-end { border: 2px solid var(--cp-plow-track); }
+    .map-pin.spreader-end { border: 2px solid var(--cp-spreader-track); }
     .leaflet-popup-content-wrapper, .leaflet-control-zoom { border-radius: 0 !important; border: 2px outset var(--cp-border); }
     .leaflet-popup-content-wrapper { box-shadow: 3px 3px 0 var(--cp-border-strong); }
     .leaflet-popup-content h3 { font-family: "Courier New", Courier, monospace; }
@@ -372,10 +372,10 @@
         <div class="switches">
           <label><input id="show-plows" type="checkbox" checked><span class="swatch"></span> Plowed roads</label>
           <label><input id="show-spreaders" type="checkbox" checked><span class="swatch spreader"></span> Sanded / treated roads</label>
-          <label><input id="show-units" type="checkbox" checked><span class="dot"></span> Last recorded track endpoints</label>
-          <label><input id="show-cameras" type="checkbox" checked> Traffic cameras</label>
+          <label><input id="show-units" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🚚</span> Last recorded track endpoints</label>
+          <label><input id="show-cameras" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">📷</span> Traffic cameras</label>
           <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Closures, alerts and reopenings</label>
-          <label><input id="show-weather" type="checkbox"> Weather stations</label>
+          <label><input id="show-weather" type="checkbox"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather stations</label>
         </div>
         <p class="note">Track endpoints are estimates from reported treatment activity. The separate vehicle-position feed is unavailable. Track age is based on the reported end time.</p>
         </details>
@@ -430,7 +430,7 @@
         <div class="legend-row" style="margin-bottom:5px">
           <span class="legend-item"><i class="swatch"></i> Plowed</span>
           <span class="legend-item"><i class="swatch spreader"></i> Treated</span>
-          <span class="legend-item"><i class="dot"></i> Last track end</span>
+          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">🚚</span> Last track end</span>
         </div>
         <div class="legend-row">
           <span class="legend-item"><i class="age-line"></i> Last hour</span>
@@ -438,9 +438,13 @@
           <span class="legend-item"><i class="age-line age-old"></i> 3–12 hours</span>
         </div>
         <div class="legend-row legend-status">
-          <span class="legend-item"><i class="closure-swatch"></i> Closed</span>
-          <span class="legend-item"><i class="reopened-swatch">✓</i> Reopened</span>
-          <span class="legend-item"><i class="swatch alert"></i> Alert</span>
+          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">⛔</span><i class="closure-swatch"></i> Closed</span>
+          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">✅</span> Reopened</span>
+          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">⚠️</span> Alert</span>
+        </div>
+        <div class="legend-row" style="margin-top:5px">
+          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</span>
+          <span class="legend-item"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather</span>
         </div>
       </div>
     </div>
