@@ -23,6 +23,8 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 - Street, 2025 aerial imagery, hybrid aerial with road labels, and terrain basemaps from King County, with a saved basemap preference.
 - Collapsible sidebar panels, with report counts, expand/collapse-all controls, and a full-width map mode. Panel and sidebar visibility preferences persist in local storage.
 - Local reported road closures with red-and-white striped lines, reopening notices with green check markers, other alerts, and WSDOT weather-station readings.
+- Independent PSE and Tanner Electric power-outage overlays with reported outage areas, customer counts, causes and estimated restoration times when available. The PSE overlay reads a public snapshot archive because PSE's own API restricts cross-origin browser access. Each provider's report timestamp is shown, including when the source is older than 30 minutes.
+- The sidebar remembers its scroll position and selected report tab when the page reloads in the same browser tab.
 - Saved and last-view map center and zoom in browser local storage. Choose whether to open at the last map view, King County overview, fixed saved view, or your browser location.
 - Hourly and 1-, 5- or 10-day weather forecasts from Open-Meteo, using a rounded location from the selected city, saved view or allowed device location, with the Redmond area as the fallback. Daily forecasts include maximum hourly precipitation chance, total precipitation and snowfall, and high/low temperatures. The selected forecast range and weather panel visibility are saved in local storage.
 - Manual refresh and automatic polling every five minutes (weather forecast every 15 minutes). IndexedDB retains the most recent successful reports, including the forecast, across page loads. Cached reports are shown immediately while live updates run in the background; source errors identify the timestamp of a retained response.
@@ -38,6 +40,8 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 | City alerts | [Redmond Alerts](https://gis.redmond.gov/arcgis/rest/services/Traffic/Alerts/FeatureServer) |
 | State cameras and weather | [WSDOT TravelInfoCamerasWeather](https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoCamerasWeather/FeatureServer) (layers 0 and 1) |
 | State road alerts | [WSDOT TravelInfoRoadAlerts](https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer) |
+| PSE power outages | [PSE outage map](https://www.pse.com/en/outage/outage-map/) and [public PSE snapshot archive](https://github.com/richardsondev/pse-outages) |
+| Tanner Electric outages | [Tanner outage map](https://tannerelectric.outagemap.coop/#/) and [public outage feed](https://outagemap-data.cloud.coop/tannerelectric/Hosted_Outage_Map/summary.json) |
 | Local precipitation forecast | [Open-Meteo forecast API](https://open-meteo.com/en/docs) |
 | City map extents | [King County incorporated area boundaries](https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/CITY_KC_AREA_446/FeatureServer/0) |
 | Community lookup | [Open-Meteo geocoding API](https://open-meteo.com/en/docs/geocoding-api) |

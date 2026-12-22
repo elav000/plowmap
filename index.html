@@ -10,6 +10,9 @@
       const param = new URLSearchParams(window.location.search).get("scoutTheme");
       const theme = param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
       document.documentElement.setAttribute("data-theme", theme);
+      // The old Resources shortcut left a fragment that can scroll the sidebar on reload.
+      if (location.hash === "#resources") history.replaceState(history.state, "", location.pathname + location.search);
+      if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     })();
   </script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
@@ -83,7 +86,7 @@
     .primary { color: var(--cp-accent-fg); border-color: var(--cp-accent); background: var(--cp-accent); font-weight: 600; }
     .primary:hover { background: var(--cp-accent-hover); }
     main { display: grid; grid-template-columns: 348px minmax(0, 1fr); height: calc(100dvh - 77px); min-height: 450px; }
-    aside { overflow: auto; border-right: 1px solid var(--cp-border); background: var(--cp-bg-elevated); }
+    aside { overflow: auto; overflow-anchor: none; border-right: 1px solid var(--cp-border); background: var(--cp-bg-elevated); }
     section { padding: 18px 20px; border-bottom: 1px solid var(--cp-border); }
     h2 { font-size: 15px; margin: 0 0 12px; }
     .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -182,6 +185,8 @@
       --cp-spreader-track: #0a9294;
       --cp-closure-white: #ffffff;
       --cp-closure-outline: #8d1a2c;
+      --cp-pse-outage: #8852cf;
+      --cp-tanner-outage: #d34b92;
       --cp-marker-scale: .8;
       --cp-panel-strong: #fffdf3;
     }
@@ -338,6 +343,9 @@
       border: 1px solid var(--cp-closure-outline);
       background: repeating-linear-gradient(90deg, var(--cp-danger) 0 7px, var(--cp-closure-white) 7px 12px);
     }
+    .outage-swatch { display: inline-block; width: 15px; height: 9px; border: 1px solid; flex: 0 0 15px; }
+    .pse-outage-swatch { border-color: var(--cp-pse-outage); background: #8852cf33; }
+    .tanner-outage-swatch { border-color: var(--cp-tanner-outage); background: #d34b9233; }
     .legend-emoji { display: inline-block; font: 15px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-align: center; }
     .map-pin.closed-pin, .map-pin.reopened-pin, .map-pin.alert-pin {
       font-size: calc(25px * var(--cp-marker-scale));
@@ -475,6 +483,18 @@
         </details>
       </section>
       <section>
+        <details id="outages-panel" class="sidebar-panel">
+          <summary class="sidebar-summary"><span>Power outages</span><span id="outages-summary" class="panel-info collapsed-only">—</span></summary>
+          <label><input id="show-pseOutages" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">⚡</span> Puget Sound Energy</label>
+          <p id="pseOutages-summary" class="note">Checking outage feed…</p>
+          <p class="note"><a href="https://www.pse.com/en/outage/outage-map/" target="_blank" rel="noopener">Official PSE outage map</a> · <a href="https://github.com/richardsondev/pse-outages" target="_blank" rel="noopener">Public data mirror</a></p>
+          <hr>
+          <label><input id="show-tannerOutages" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🔌</span> Tanner Electric</label>
+          <p id="tannerOutages-summary" class="note">Checking outage feed…</p>
+          <p class="note"><a href="https://tannerelectric.outagemap.coop/#/" target="_blank" rel="noopener">Official Tanner outage map</a></p>
+        </details>
+      </section>
+      <section>
         <details id="local-data-panel" class="sidebar-panel">
           <summary class="sidebar-summary"><span>Cameras, alerts &amp; weather</span><span id="local-data-counts" class="panel-info">—</span></summary>
           <div class="tabs" aria-label="Local data">
@@ -510,6 +530,8 @@
             <li><a href="https://apps.wsdot.wa.gov/travel/operations-services/snow-and-ice-plan" target="_blank" rel="noopener">WSDOT snow and ice plan</a></li>
             <li><a href="https://wsdot.com/travel/real-time/cameras/road/202/Redmond/Fall%20City" target="_blank" rel="noopener">SR 202 cameras, Redmond to Fall City</a></li>
             <li><a href="https://wsdot.com/travel/real-time/map/" target="_blank" rel="noopener">WSDOT real-time travel map</a></li>
+            <li><a href="https://www.pse.com/en/outage/outage-map/" target="_blank" rel="noopener">PSE power outage map</a></li>
+            <li><a href="https://tannerelectric.outagemap.coop/#/" target="_blank" rel="noopener">Tanner Electric outage map</a></li>
             <li><a href="https://wsdot.wa.gov/traffic/api/" target="_blank" rel="noopener">WSDOT traveler information API guide</a></li>
           </ul>
           <details class="resource-apis" id="resource-api-panel">
@@ -582,6 +604,10 @@
           <div class="legend-row" style="margin-top:5px">
             <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>
             <button type="button" class="legend-item legend-toggle" data-layer="weather" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather station</button>
+          </div>
+          <div class="legend-row" style="margin-top:5px">
+            <button type="button" class="legend-item legend-toggle" data-layer="pseOutages" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⚡</span><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> PSE outages</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="tannerOutages" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">🔌</span><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner outages</button>
             <button id="legend-all" type="button">Hide all</button>
           </div>
           <details id="legend-options" class="legend-options">
@@ -609,6 +635,7 @@
   <script src="cache.js" defer></script>
   <script src="forecast.js?v=2" defer></script>
   <script src="cities.js" defer></script>
-  <script src="app.js?v=2" defer></script>
+  <script src="outages.js" defer></script>
+  <script src="app.js?v=3" defer></script>
 </body>
 </html>

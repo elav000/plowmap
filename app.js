@@ -97,7 +97,7 @@ for (const [id, key] of Object.entries(legendDisclosures)) {
   });
 }
 
-const panes = { cityTracks: 405, tracks: 410, alerts: 440, units: 500, weather: 510, cameras: 520, incidentMarkers: 550 };
+const panes = { outages: 390, cityTracks: 405, tracks: 410, alerts: 440, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
 for (const [name, z] of Object.entries(panes)) {
   map.createPane(name);
   map.getPane(name).style.zIndex = z;
@@ -105,10 +105,11 @@ for (const [name, z] of Object.entries(panes)) {
 const defaults = {
   plows: true, spreaders: true, units: true, cameras: true,
   closed: true, reopened: true, alerts: true, weather: false,
+  pseOutages: true, tannerOutages: true,
   ageHour: true, ageRecent: true, ageOlder: true
 };
 const VISIBILITY_KEY = "eastside-winter-roads-layer-visibility-v1";
-const groups = Object.fromEntries(["plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weather"]
+const groups = Object.fromEntries(["plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weather", "pseOutages", "tannerOutages"]
   .map(key => [key, L.layerGroup()]));
 const ageKeys = ["ageHour", "ageRecent", "ageOlder"];
 const trackAgeGroups = Object.fromEntries(["plows", "spreaders"].map(category => [
@@ -116,7 +117,7 @@ const trackAgeGroups = Object.fromEntries(["plows", "spreaders"].map(category =>
 ]));
 const redmondUnits = L.layerGroup();
 const alertCategories = ["closed", "reopened", "alerts"];
-const checkboxKeys = ["plows", "spreaders", "units", "cameras", "weather"];
+const checkboxKeys = ["plows", "spreaders", "units", "cameras", "weather", "pseOutages", "tannerOutages"];
 
 function loadVisibility() {
   const initial = { ...defaults };
@@ -194,13 +195,34 @@ function alertCategory(item) {
 }
 
 let selectedPlace = "King County";
-let activeTab = "cameras";
+const SIDEBAR_SCROLL_KEY = "eastside-winter-roads-sidebar-scroll-v1";
+let pendingSidebarView = null;
+try { pendingSidebarView = JSON.parse(sessionStorage.getItem(SIDEBAR_SCROLL_KEY)); } catch { /* Start at the top. */ }
+let activeTab = ["cameras", "alerts", "weather"].includes(pendingSidebarView?.tab) ? pendingSidebarView.tab : "cameras";
+function restoreSidebarScroll() {
+  if (!pendingSidebarView) return;
+  $("sidebar").scrollTop = Number(pendingSidebarView.top) || 0;
+  if (window.matchMedia("(max-width: 760px)").matches) window.scrollTo(0, Number(pendingSidebarView.pageY) || 0);
+  pendingSidebarView = null;
+}
+window.addEventListener("pagehide", () => {
+  try {
+    sessionStorage.setItem(SIDEBAR_SCROLL_KEY, JSON.stringify(pendingSidebarView || {
+      tab: activeTab, top: $("sidebar").scrollTop, pageY: window.scrollY
+    }));
+  } catch { /* The sidebar still works without storage. */ }
+});
+// A user interaction takes precedence over a scroll restoration awaiting the first reports.
+for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+  $("sidebar").addEventListener(event, () => { pendingSidebarView = null; }, { passive: true });
+}
 // Preserve the independently selected state of every sidebar disclosure.
 const sidebarPanels = {
   "location-panel": "eastside-winter-roads-location-panel-v1",
   "winter-panel": "eastside-winter-roads-winter-panel-v1",
   "layer-settings": "eastside-winter-roads-layer-settings-panel-v1",
   "local-data-panel": "eastside-winter-roads-local-panel-v1",
+  "outages-panel": "eastside-winter-roads-outages-panel-v1",
   "resources-panel": "eastside-winter-roads-resources-panel-v1",
   "resource-api-panel": "eastside-winter-roads-resource-api-panel-v1"
 };
@@ -347,11 +369,14 @@ async function searchCity(event) {
   }
 }
 $("city-form").addEventListener("submit", searchCity);
-document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => {
-  activeTab = button.dataset.tab;
-  document.querySelectorAll(".tab").forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
-  renderList();
-}));
+document.querySelectorAll(".tab").forEach(button => {
+  button.setAttribute("aria-pressed", String(button.dataset.tab === activeTab));
+  button.addEventListener("click", () => {
+    activeTab = button.dataset.tab;
+    document.querySelectorAll(".tab").forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
+    renderList();
+  });
+});
 
 function stamp(value) {
   if (!Number.isFinite(Number(value)) || value === null || value === "") return "Unknown";
@@ -457,6 +482,8 @@ const redmondAlertFields = "AlertID,AlertName,LocationDescription,TrafficImpactD
 const stateAlertFields = "OBJECTID,Road,HeadlineMessage,LastModifiedDate,RoadClosedFlag";
 
 const feeds = [
+  { id: "pseOutages", name: "PSE outages", load: () => powerOutageFeeds.loadPse(L.latLngBounds(cityViews["King County"])) },
+  { id: "tannerOutages", name: "Tanner Electric outages", load: () => powerOutageFeeds.loadTanner(L.latLngBounds(cityViews["King County"])) },
   {
     id: "tracks", name: "County winter tracks",
     load: async () => (await Promise.all([0, 2, 3, 4].map(id => query(KC + "AVL_LiGOplowdata/MapServer/" + id,
@@ -629,7 +656,9 @@ const markerSymbols = {
   "reopened-pin": "✅",
   "plow-end": "🚚",
   "spreader-end": "🚚",
-  "redmond-end": "🚚"
+  "redmond-end": "🚚",
+  "pse-outage": "⚡",
+  "tanner-outage": "🔌"
 };
 
 function emojiIcon(className) {
@@ -838,6 +867,54 @@ function renderWeather() {
   weatherItems.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function renderPowerOutages() {
+  const providers = [
+    { id: "pseOutages", name: "Puget Sound Energy", short: "PSE", icon: "pse-outage", color: css("--cp-pse-outage"), url: "https://www.pse.com/en/outage/outage-map/" },
+    { id: "tannerOutages", name: "Tanner Electric", short: "Tanner", icon: "tanner-outage", color: css("--cp-tanner-outage"), url: "https://tannerelectric.outagemap.coop/#/" }
+  ];
+  const counts = [];
+  for (const provider of providers) {
+    const group = groups[provider.id];
+    group.clearLayers();
+    const report = data[provider.id]?.[0];
+    const summary = $(provider.id + "-summary");
+    if (!report) {
+      summary.textContent = failures.has(provider.id) ? "Feed unavailable" : "Checking outage feed…";
+      counts.push(provider.short + " —");
+      continue;
+    }
+    const stale = Date.now() - report.updatedAt > 30 * 60000;
+    const reportTime = (stale ? "Older report · " : "Reported ") + stamp(report.updatedAt);
+    const customers = report.outages.reduce((sum, item) => sum + (Number.isFinite(item.customers) ? item.customers : 0), 0);
+    const completeCounts = report.outages.every(item => Number.isFinite(item.customers));
+    counts.push(provider.short + " " + report.outages.length);
+    summary.textContent = report.outages.length.toLocaleString() + " reported outages in region · " +
+      (completeCounts ? customers.toLocaleString() + " customers affected · " : "") + reportTime +
+      (provider.id === "pseOutages" ? " · Public mirror" : "") + (failures.has(provider.id) ? " · Cached" : "");
+    for (const item of report.outages) {
+      const title = provider.id === "pseOutages" ? provider.short + " · " + item.name : item.name;
+      const details = () => {
+        const content = popup(title, [
+          provider.name + " · " + item.status,
+          Number.isFinite(item.customers) ? item.customers.toLocaleString() + " customers affected" : "Customer count unavailable",
+          item.cause ? "Cause: " + item.cause : "", item.comment || "",
+          item.startedAt ? "Started " + stamp(item.startedAt) : item.started ? "Started " + item.started + " (Pacific time)" : "",
+          item.estimatedAt ? "Estimated restoration " + stamp(item.estimatedAt) : item.estimated ? "Estimated restoration: " + item.estimated : "Estimated restoration unavailable",
+          item.updated ? "Outage updated " + item.updated + " (Pacific time)" : "",
+          reportTime + (provider.id === "pseOutages" ? " · Via public PSE archive" : "")
+        ]);
+        content.append(safeLink(provider.url, "View official outage map"));
+        return content;
+      };
+      if (item.boundary.length >= 3) L.polygon(item.boundary, {
+        pane: "outages", color: provider.color, fillColor: provider.color, weight: 2, fillOpacity: .2, opacity: .9
+      }).bindPopup(details).addTo(group);
+      emojiMarker(item.center, "outageMarkers", provider.icon, title).bindPopup(details).addTo(group);
+    }
+  }
+  $("outages-summary").textContent = counts.join(" · ");
+}
+
 function showItem(item, group) {
   map.closePopup();
   const category = group === "alerts" ? alertCategory(item) : group;
@@ -935,13 +1012,15 @@ function renderList() {
   if (activeTab === "weather") weather.sort(byMapDistance);
   const items = { cameras, alerts, weather }[activeTab];
   const list = $("details");
-  list.replaceChildren();
+  const content = document.createDocumentFragment();
+  const scrollTop = $("sidebar").scrollTop;
   if (!items.length) {
     const empty = document.createElement("p");
     empty.className = "empty";
     empty.textContent = refreshing ? "Checking feeds…" : activeTab === "cameras" ? "No cameras in this map view. Try zooming out." :
       activeTab === "weather" ? "No weather stations in this map view. Try zooming out." : "No alerts returned by the regional feeds.";
-    list.append(empty);
+    list.replaceChildren(empty);
+    $("sidebar").scrollTop = scrollTop;
     return;
   }
   const sortNote = document.createElement("p");
@@ -949,7 +1028,7 @@ function renderList() {
   sortNote.textContent = activeTab === "alerts"
     ? (sortedBySavedView ? "Nearest your saved view" : "Nearest map center") + " · straight-line distance"
     : "In the current map view · nearest first";
-  list.append(sortNote);
+  content.append(sortNote);
   for (const item of items) {
     const button = document.createElement("button");
     button.className = "list-item";
@@ -958,8 +1037,10 @@ function renderList() {
     sub.textContent = [item.source, item.status, activeTab === "alerts" ? formatDistance(item.distance) : ""].filter(Boolean).join(" · ");
     button.append(sub);
     button.addEventListener("click", () => showItem(item, activeTab));
-    list.append(button);
+    content.append(button);
   }
+  list.replaceChildren(content);
+  $("sidebar").scrollTop = scrollTop;
 }
 
 function renderAll() {
@@ -969,7 +1050,9 @@ function renderAll() {
   renderCameras();
   renderAlerts();
   renderWeather();
+  renderPowerOutages();
   renderList();
+  restoreSidebarScroll();
 }
 async function refresh() {
   if (refreshing) return;
