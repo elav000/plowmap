@@ -9,6 +9,18 @@ const HOUR = 3600000;
 const REFRESH_INTERVAL = 5 * 60000;
 const $ = id => document.getElementById(id);
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const plowAnimation = $("pixel-plow");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+function pausePixelPlow(paused) {
+  plowAnimation.setAttribute("aria-pressed", String(paused));
+  plowAnimation.title = paused ? "Click to resume the plow" : "Click to pause the plow";
+}
+
+pausePixelPlow(reducedMotion.matches);
+plowAnimation.addEventListener("click", () => pausePixelPlow(plowAnimation.getAttribute("aria-pressed") !== "true"));
+reducedMotion.addEventListener("change", event => pausePixelPlow(event.matches));
+
 const colors = {
   plow: css("--cp-plow-track"), spreader: css("--cp-spreader-track"),
   alert: css("--cp-warning"), closure: css("--cp-danger"),

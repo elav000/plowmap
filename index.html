@@ -224,7 +224,7 @@
     }
     header {
       position: relative; flex: 0 0 auto; min-height: 78px;
-      padding: 12px 18px 46px; color: var(--cp-chrome-text);
+      padding: 41px 18px 17px; color: var(--cp-chrome-text);
       background-color: var(--cp-chrome);
       background-image: radial-gradient(var(--cp-bevel-light) .6px, transparent .8px);
       background-size: 24px 19px;
@@ -236,15 +236,18 @@
       border-top: 1px solid var(--cp-stripe);
     }
     .plow-lane {
-      position: absolute; inset: auto 0 6px; height: 38px; overflow: hidden; pointer-events: none;
+      position: absolute; inset: 0 0 auto; height: 38px; overflow: hidden; pointer-events: none;
       border-bottom: 2px solid #b6d2e8;
       background: repeating-linear-gradient(90deg, #e1effa 0 4px, transparent 4px 13px, #9dbcd7 13px 17px, transparent 17px 32px) bottom / 100% 3px no-repeat;
     }
     .pixel-plow {
       position: absolute; bottom: 0; left: -84px; width: 84px; height: 36px;
-      image-rendering: pixelated;
+      border: 0; padding: 0; background: transparent; pointer-events: auto;
       animation: plow-drive 20s linear -5s infinite;
     }
+    .pixel-plow:hover, .pixel-plow:active { background: transparent; border: 0; }
+    .pixel-plow img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+    .pixel-plow[aria-pressed="true"] { animation-play-state: paused; }
     @keyframes plow-drive {
       from { transform: translateX(0); }
       to { transform: translateX(calc(100vw + 84px)); }
@@ -359,7 +362,7 @@
     .leaflet-popup-content h3 { font-family: "Courier New", Courier, monospace; }
     @media (max-width: 760px) {
       body { height: auto; }
-      header { padding: 10px 12px 46px; min-height: 68px; }
+      header { padding: 40px 12px 16px; min-height: 68px; }
       .pixel-plow { animation-duration: 9s; }
       h1 { font-size: 19px; letter-spacing: -.8px; }
       .header-tools .status { font-size: 10px; }
@@ -377,7 +380,7 @@
       section { padding: 11px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .pixel-plow { animation: none; left: 18px; }
+      .pixel-plow:not([aria-pressed="false"]) { animation: none; left: 18px; }
     }
   </style>
 </head>
@@ -394,7 +397,7 @@
       <button id="refresh" class="primary">Refresh</button>
       <span id="last-check" class="status" aria-live="polite">Connecting to public feeds…</span>
     </div>
-    <div class="plow-lane" aria-hidden="true"><img class="pixel-plow" src="snowplow.png" width="84" height="36" alt=""></div>
+    <div class="plow-lane"><button id="pixel-plow" class="pixel-plow" type="button" aria-label="Pause snowplow animation" title="Click to pause the plow"><img src="snowplow.png" width="84" height="36" alt=""></button></div>
   </header>
   <main>
     <aside id="sidebar" aria-label="Map controls">
