@@ -1,4 +1,4 @@
-# King Kounty Winter Roads
+# King County Winter Roads
 
 A small live winter-road dashboard for King County, Washington.
 
@@ -50,3 +50,16 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 The Resources section links to winter-weather guidance, county snow-route documents, official travel maps and the underlying public services. County tracks cover county-maintained roads across King County, while Redmond route ages and GPS reports cover city-maintained roads. County and Redmond camera and alert queries cover their respective feeds, and WSDOT queries cover a regional bounding box around King County. Camera and weather station lists show reports within the current map view, sorted by distance from the map center. All regional alerts remain accessible, sorted by their nearest straight-line distance from the saved view or current map center.
 
 County track data is collected from service activity and may be delayed. Camera providers can return an unavailable-image placeholder, and the county warns that some closures may be missing from its map feed. Refer to the [official county closures list](https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-closures), [county winter response map](https://winter-response.kingcounty.gov/), [Redmond traffic page](https://gis.redmond.gov/traffic/) and [WSDOT travel map](https://wsdot.com/travel/real-time/map/) for current information. Data provided by WSDOT under its [travel information policy](https://wsdot.wa.gov/about/policies/use-travel-information).
+
+## License and data terms
+
+The original software and pixel-art snowplow are available under the [MIT License](LICENSE). Third-party map tiles, imagery, weather, outage reports, camera images, geographic data, and other provider materials are subject to their respective rights and terms. This repository contains application code and links to public data services. The app is an independent, non-commercial community project and is unaffiliated with the utilities or government agencies whose data it displays.
+
+- King County permits reuse of its own GIS information subject to its [GIS terms](https://kingcounty.gov/en/dept/kcit/data-information-services/gis-center/about/terms-conditions-copyrights), including restrictions on selling that information. City extents are derived from its incorporated-area boundaries. The [2025 aerial imagery](https://www5.kingcounty.gov/sdc?Layer=IMAGE_Ortho2025KCCIR) is also subject to King County's agreement with EagleView Technologies, so permission for third-party public hosting or commercial use should be confirmed with the GIS Center.
+- WSDOT permits informational third-party use subject to its [travel information policy](https://wsdot.wa.gov/about/policies/use-travel-information) and [traveler information disclaimer](https://wsdot.wa.gov/about/policies/travel-information-disclaimer).
+- Forecast data from [Open-Meteo](https://open-meteo.com/) are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and amounts are rounded and forecast periods filtered for display. Community search uses Open-Meteo's geocoding service and GeoNames location data. The Open-Meteo free API is for non-commercial use under its [terms](https://open-meteo.com/en/terms) and [usage limits](https://open-meteo.com/en/pricing).
+- PSE outage data remains subject to [PSE's terms of use](https://www.pse.com/en/pages/terms-of-use). The [public snapshot archive](https://github.com/richardsondev/pse-outages/blob/main/LICENSE.md) grants MIT rights to its scraping code and identifies PSE as the owner of its dataset. PSE restricts automated collection and public display of its service content without permission. Confirm permitted use with PSE before deploying the outage integration publicly. Tanner Electric's outage feed is likewise provider-controlled, and permission for public reuse should be confirmed with Tanner.
+
+Reports are offered for informational purposes. They may be incomplete, delayed, or unavailable. Use the official provider maps and alerts for current travel conditions and outage information.
+
+Map preferences and saved reports are stored locally in the browser. With location access enabled, the app uses the device coordinates to center the map and sends a rounded location to the weather API. Map tiles and other services are requested directly from the respective providers.
