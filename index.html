@@ -88,6 +88,9 @@
     aside { overflow: auto; border-right: 1px solid var(--cp-border); background: var(--cp-bg-elevated); }
     section { padding: 18px 20px; border-bottom: 1px solid var(--cp-border); }
     h2 { font-size: 15px; margin: 0 0 12px; }
+    .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    .section-heading h2 { margin: 0; }
+    .section-heading a { font-size: 12px; }
     .routes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .route { text-align: left; display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; font-size: 13px; }
     .route[aria-pressed="true"] { border-color: var(--cp-accent); color: var(--cp-accent); background: var(--cp-accent-soft); font-weight: 600; }
@@ -100,6 +103,11 @@
     .note { margin: 10px 0 0; font-size: 12px; color: var(--cp-text-muted); }
     .layer-options { margin-top: 12px; }
     .layer-options summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--cp-text); }
+    .view-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 10px; }
+    .view-actions button { font-size: 12px; padding: 7px 4px; }
+    .startup-control { display: flex; justify-content: space-between; margin-top: 10px; }
+    .startup-control select { min-width: 135px; padding: 5px 7px; border: 1px solid var(--cp-border); border-radius: .625rem; background: var(--cp-surface); color: var(--cp-text); font-size: 12px; }
+    #location-status { min-height: 18px; }
     .switches { display: grid; gap: 8px; margin-top: 14px; }
     label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; }
     label input { width: 15px; height: 15px; accent-color: var(--cp-accent); }
@@ -116,6 +124,10 @@
     .empty { font-size: 13px; color: var(--cp-text-muted); padding: 10px 0; margin: 0; }
     .source-list { font-size: 12px; margin: 0; padding-left: 16px; color: var(--cp-text-muted); }
     .source-list li + li { margin-top: 6px; }
+    .resource-heading { margin: 14px 0 8px; font-size: 13px; }
+    .resource-apis { margin-top: 14px; font-size: 13px; }
+    .resource-apis summary { cursor: pointer; font-weight: 600; }
+    .resource-apis .source-list { margin-top: 10px; }
     #feed-issues { color: var(--cp-danger); font-size: 12px; margin: 10px 0 0; }
     #map { min-height: 300px; height: 100%; background: var(--cp-bg); }
     .map-wrap { position: relative; min-height: 0; }
@@ -135,16 +147,175 @@
     .leaflet-popup-content img { display: block; max-width: 100%; width: 320px; height: auto; margin: 9px 0; border-radius: 5px; background: var(--cp-bg); }
     .popup-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .popup-actions button { font-size: 12px; padding: 5px 8px; }
+    /* Classic web weather-station colors and beveled controls. */
+    :root {
+      --cp-bg: #dfe5ed;
+      --cp-bg-elevated: #eef1f6;
+      --cp-surface: #fffdf3;
+      --cp-surface-soft: #e5eaf3;
+      --cp-border: #9aa7bd;
+      --cp-border-strong: #596b86;
+      --cp-text: #182c4a;
+      --cp-text-muted: #4c5b70;
+      --cp-text-soft: #586981;
+      --cp-accent: #21469b;
+      --cp-accent-hover: #172f70;
+      --cp-accent-soft: #dce7fa;
+      --cp-accent-fg: #fffdf3;
+      --cp-link: #154bc4;
+      --cp-danger: #d4142d;
+      --cp-warning: #cb7a05;
+      --cp-success: #217742;
+      --cp-chrome: #192e62;
+      --cp-chrome-text: #fffdf3;
+      --cp-bevel-light: #ffffff;
+      --cp-bevel-dark: #7b8aa4;
+      --cp-stripe: #f6d46a;
+      --cp-stripe-text: #15274b;
+      --cp-plow-track: #0076bf;
+      --cp-spreader-track: #0a9294;
+      --cp-closure-white: #ffffff;
+      --cp-closure-outline: #8d1a2c;
+      --cp-panel-strong: #fffdf3;
+    }
+    html[data-theme="dark"] {
+      --cp-bg: #1e283b;
+      --cp-bg-elevated: #26354c;
+      --cp-surface: #2a3c54;
+      --cp-surface-soft: #344760;
+      --cp-border: #71829d;
+      --cp-border-strong: #9caec5;
+      --cp-text: #f4f1df;
+      --cp-text-muted: #c0cbdd;
+      --cp-text-soft: #cbd7e7;
+      --cp-accent: #6294e9;
+      --cp-accent-hover: #83afff;
+      --cp-accent-soft: #344f76;
+      --cp-accent-fg: #15274b;
+      --cp-link: #a3caff;
+      --cp-success: #51cb7c;
+      --cp-danger: #ef2945;
+      --cp-warning: #ffb848;
+      --cp-chrome: #111d3b;
+      --cp-chrome-text: #fffdf3;
+      --cp-bevel-light: #657c9f;
+      --cp-bevel-dark: #142239;
+      --cp-stripe: #f6d46a;
+      --cp-stripe-text: #15274b;
+      --cp-plow-track: #0076bf;
+      --cp-spreader-track: #0a9294;
+      --cp-closure-white: #ffffff;
+      --cp-closure-outline: #8d1a2c;
+      --cp-panel-strong: #26354c;
+    }
+    body {
+      font-family: Verdana, Geneva, "Segoe UI", sans-serif;
+      display: flex; flex-direction: column; height: 100dvh;
+    }
+    header {
+      position: relative; flex: 0 0 auto; min-height: 78px;
+      padding: 12px 18px 17px; color: var(--cp-chrome-text);
+      background-color: var(--cp-chrome);
+      background-image: radial-gradient(var(--cp-bevel-light) .6px, transparent .8px);
+      background-size: 24px 19px;
+      border: 0;
+    }
+    header::after {
+      content: ""; position: absolute; inset: auto 0 0; height: 6px;
+      background: repeating-conic-gradient(var(--cp-stripe) 0% 25%, var(--cp-chrome) 0% 50%) 0 0 / 12px 12px;
+      border-top: 1px solid var(--cp-stripe);
+    }
+    .brand-mark {
+      background: var(--cp-stripe); color: var(--cp-stripe-text);
+      border-radius: 0; border: 2px outset var(--cp-stripe); box-shadow: 3px 3px 0 var(--cp-bevel-dark);
+    }
+    h1 { font: bold 25px/1.1 "Courier New", Courier, monospace; letter-spacing: -1.3px; }
+    .subtitle { color: var(--cp-chrome-text); font-size: 12px; }
+    .header-tools .status {
+      background: var(--cp-surface); color: var(--cp-text); border: 2px inset var(--cp-border);
+      padding: 6px 9px; font: 11px/1.3 "Courier New", Courier, monospace;
+    }
+    button {
+      border-radius: 0; border: 2px solid var(--cp-bevel-dark);
+      border-left-color: var(--cp-bevel-light); border-top-color: var(--cp-bevel-light);
+      background: var(--cp-surface-soft); font-size: 13px;
+    }
+    button:active {
+      border-color: var(--cp-bevel-light); border-left-color: var(--cp-bevel-dark); border-top-color: var(--cp-bevel-dark);
+    }
+    .primary { background: var(--cp-stripe); color: var(--cp-stripe-text); font-weight: bold; border: 2px outset var(--cp-stripe); }
+    .primary:hover { background: var(--cp-stripe); filter: brightness(1.08); }
+    main { flex: 1; height: auto; min-height: 0; grid-template-columns: 354px minmax(0, 1fr); }
+    aside {
+      background: repeating-linear-gradient(0deg, var(--cp-bg), var(--cp-bg) 3px, var(--cp-bg-elevated) 3px, var(--cp-bg-elevated) 4px);
+      border-right: 3px ridge var(--cp-border);
+    }
+    section {
+      margin: 8px; padding: 11px; background: var(--cp-surface);
+      border: 2px solid var(--cp-bevel-dark);
+      border-top-color: var(--cp-bevel-light); border-left-color: var(--cp-bevel-light);
+      box-shadow: 1px 1px 0 var(--cp-border-strong);
+    }
+    .section-heading, section > h2 {
+      margin: -11px -11px 11px; padding: 7px 10px;
+      background: var(--cp-chrome); color: var(--cp-chrome-text);
+    }
+    h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35px; }
+    .section-heading a { color: var(--cp-stripe); }
+    section > h2 .status { color: var(--cp-chrome-text); font-size: 11px; }
+    .route { padding: 7px 8px; font-size: 12px; }
+    .route[aria-pressed="true"], .tab[aria-pressed="true"] {
+      background: var(--cp-accent); color: var(--cp-accent-fg);
+      border: 2px inset var(--cp-accent);
+    }
+    .stat { border-radius: 0; border: 2px inset var(--cp-border); background: var(--cp-bg-elevated); }
+    .stat strong { font: bold 27px/1 "Courier New", Courier, monospace; color: var(--cp-accent); letter-spacing: -1px; }
+    .startup-control select { border-radius: 0; border: 2px inset var(--cp-border); }
+    .layer-options { padding: 7px; background: var(--cp-bg-elevated); border: 1px solid var(--cp-border); }
+    .layer-options summary { font-size: 12px; }
+    .view-actions button { font-size: 11px; }
+    .note, .status, .source-list { font-size: 11px; }
+    .tab { font-size: 11px; }
+    .list-item { font-size: 12px; background: var(--cp-surface); }
+    .resource-heading { font: bold 14px "Courier New", Courier, monospace; }
+    .map-wrap { background: var(--cp-bg); padding: 5px; }
+    #map { border: 2px inset var(--cp-border); }
+    .map-legend {
+      left: 15px; bottom: 28px; border-radius: 0; border: 2px outset var(--cp-border);
+      box-shadow: 2px 2px 0 var(--cp-border-strong); font: 11px/1.3 Verdana, Geneva, sans-serif;
+    }
+    .map-legend .legend-row { gap: 8px; }
+    .legend-status { margin-top: 5px; border-top: 1px solid var(--cp-border); padding-top: 5px; }
+    .swatch, .age-line { background: var(--cp-plow-track); border-radius: 0; }
+    .spreader { background: var(--cp-spreader-track); }
+    .alert { background: var(--cp-warning); }
+    .dot { border-color: var(--cp-plow-track); }
+    .age-mid { background: repeating-linear-gradient(90deg, var(--cp-plow-track) 0 9px, transparent 9px 14px); }
+    .age-old { height: 3px; background: repeating-linear-gradient(90deg, var(--cp-plow-track) 0 3px, transparent 3px 7px); }
+    .closure-swatch {
+      display: inline-block; width: 23px; height: 8px; flex: 0 0 23px;
+      border: 1px solid var(--cp-closure-outline);
+      background: repeating-linear-gradient(90deg, var(--cp-danger) 0 7px, var(--cp-closure-white) 7px 12px);
+    }
+    .reopened-swatch { display: inline-grid; place-items: center; width: 14px; height: 14px; font: bold 11px sans-serif; color: var(--cp-closure-white); background: var(--cp-success); border: 1px solid var(--cp-border-strong); }
+    .map-pin { border-radius: 2px; border-width: 2px; box-shadow: 1px 1px 0 var(--cp-border-strong); }
+    .map-pin.reopened-pin { color: var(--cp-closure-white); border-color: var(--cp-border-strong); background: var(--cp-success); font-size: 18px; }
+    .map-pin.closed-pin { color: var(--cp-closure-white); border-color: var(--cp-closure-outline); background: var(--cp-danger); border-radius: 50%; font-size: 20px; }
+    .leaflet-popup-content-wrapper, .leaflet-control-zoom { border-radius: 0 !important; border: 2px outset var(--cp-border); }
+    .leaflet-popup-content-wrapper { box-shadow: 3px 3px 0 var(--cp-border-strong); }
+    .leaflet-popup-content h3 { font-family: "Courier New", Courier, monospace; }
     @media (max-width: 760px) {
-      header { padding: 12px; min-height: 68px; }
-      h1 { font-size: 18px; }
+      body { height: auto; }
+      header { padding: 10px 12px 16px; min-height: 68px; }
+      h1 { font-size: 19px; letter-spacing: -.8px; }
       .header-tools .status { display: none; }
       .brand-mark { width: 34px; height: 34px; flex-basis: 34px; font-size: 22px; }
       .subtitle { font-size: 11px; }
       main { height: auto; min-height: 0; display: flex; flex-direction: column; }
-      .map-wrap { order: -1; height: 53dvh; min-height: 310px; }
+      .map-wrap { order: -1; height: 51dvh; min-height: 310px; }
+      .map-legend { bottom: 24px; left: 10px; padding: 7px 9px; font-size: 10px; }
       aside { overflow: visible; border-right: 0; }
-      section { padding: 16px; }
+      section { padding: 11px; }
       .routes { grid-template-columns: 1fr 1fr; }
       .route { padding: 8px; }
     }
@@ -167,8 +338,27 @@
   <main>
     <aside aria-label="Map controls">
       <section>
-        <h2>Commute corridors</h2>
+        <div class="section-heading">
+          <h2>Commute corridors</h2>
+          <a href="#resources">Resources ↓</a>
+        </div>
         <div id="routes" class="routes"></div>
+        <details class="layer-options" id="view-settings" open>
+          <summary>Location &amp; saved view</summary>
+          <div class="view-actions">
+            <button id="locate">Locate me</button>
+            <button id="save-view">Save view</button>
+            <button id="restore-view" disabled>Saved view</button>
+          </div>
+          <label class="startup-control" for="startup-mode">Open map at
+            <select id="startup-mode">
+              <option value="commute">Commute area</option>
+              <option value="saved" disabled>Saved view</option>
+              <option value="location">My location</option>
+            </select>
+          </label>
+          <p id="location-status" class="note" role="status">Pan and zoom, then save the view on this browser.</p>
+        </details>
       </section>
       <section>
         <h2>Winter activity <span class="status">· last 12 hours</span></h2>
@@ -184,7 +374,7 @@
           <label><input id="show-spreaders" type="checkbox" checked><span class="swatch spreader"></span> Sanded / treated roads</label>
           <label><input id="show-units" type="checkbox" checked><span class="dot"></span> Last recorded track endpoints</label>
           <label><input id="show-cameras" type="checkbox" checked> Traffic cameras</label>
-          <label><input id="show-alerts" type="checkbox" checked><span class="swatch alert"></span> Road alerts and closures</label>
+          <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Closures, alerts and reopenings</label>
           <label><input id="show-weather" type="checkbox"> Weather stations</label>
         </div>
         <p class="note">Track endpoints are estimates from reported treatment activity. The separate vehicle-position feed is unavailable. Track age is based on the reported end time.</p>
@@ -199,14 +389,38 @@
         </div>
         <div id="details" class="list" aria-live="polite"><p class="empty">Loading local feeds…</p></div>
       </section>
-      <section>
-        <h2>Official sources</h2>
+      <section id="resources">
+        <h2>Resources</h2>
+        <h3 class="resource-heading">King County winter response</h3>
         <ul class="source-list">
-          <li><a href="https://winter-response.kingcounty.gov/" target="_blank" rel="noopener">King County winter response</a> · <a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/AVL_LiGOplowdata/MapServer" target="_blank" rel="noopener">Track API</a></li>
-          <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-closures" target="_blank" rel="noopener">King County road closures</a></li>
-          <li><a href="https://gis.redmond.gov/traffic/" target="_blank" rel="noopener">Redmond traffic cameras and alerts</a></li>
-          <li><a href="https://wsdot.com/travel/real-time/cameras/road/202/Redmond/Fall%20City" target="_blank" rel="noopener">WSDOT SR 202 cameras</a> · <a href="https://wsdot.com/travel/real-time/map/" target="_blank" rel="noopener">Travel map</a></li>
+          <li><a href="https://winter-response.kingcounty.gov/" target="_blank" rel="noopener">Winter response map</a></li>
+          <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-services/maintenance/winter-weather/" target="_blank" rel="noopener">Winter weather and snow route priorities</a></li>
+          <li><a href="https://cdn.kingcounty.gov/-/media/king-county/depts/local-services/roads/roads-in-ukc/2026-27snowrouteslistpdf.pdf" target="_blank" rel="noopener">2026–27 snow route list (PDF)</a></li>
+          <li><a href="https://cdn.kingcounty.gov/-/media/king-county/depts/local-services/roads/roads-in-ukc/2026-27snowroutesmap.pdf" target="_blank" rel="noopener">2026–27 snow route map (PDF)</a></li>
+          <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-closures" target="_blank" rel="noopener">Official road closures list</a></li>
+          <li><a href="https://gismaps.kingcounty.gov/mycommute/" target="_blank" rel="noopener">My Commute map</a></li>
+          <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/traffic-cameras" target="_blank" rel="noopener">King County traffic cameras</a></li>
         </ul>
+        <h3 class="resource-heading">City and state travel information</h3>
+        <ul class="source-list">
+          <li><a href="https://gis.redmond.gov/traffic/" target="_blank" rel="noopener">Redmond traffic cameras and alerts</a></li>
+          <li><a href="https://wsdot.com/travel/real-time/cameras/road/202/Redmond/Fall%20City" target="_blank" rel="noopener">SR 202 cameras, Redmond to Fall City</a></li>
+          <li><a href="https://wsdot.com/travel/real-time/map/" target="_blank" rel="noopener">WSDOT real-time travel map</a></li>
+          <li><a href="https://wsdot.wa.gov/traffic/api/" target="_blank" rel="noopener">WSDOT traveler information API guide</a></li>
+        </ul>
+        <details class="resource-apis">
+          <summary>Public data services used by this map</summary>
+          <ul class="source-list">
+            <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/AVL_LiGOplowdata/MapServer" target="_blank" rel="noopener">King County plow and sanding tracks</a></li>
+            <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/KingCo_Road_Alerts/MapServer" target="_blank" rel="noopener">King County road alerts and cameras</a></li>
+            <li><a href="https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer" target="_blank" rel="noopener">King County basemap</a></li>
+            <li><a href="https://gis.redmond.gov/arcgis/rest/services/Traffic/Cameras/MapServer" target="_blank" rel="noopener">Redmond traffic cameras</a></li>
+            <li><a href="https://gis.redmond.gov/arcgis/rest/services/Traffic/Alerts/FeatureServer" target="_blank" rel="noopener">Redmond road alerts</a></li>
+            <li><a href="https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoCamerasWeather/FeatureServer" target="_blank" rel="noopener">WSDOT cameras and weather stations</a></li>
+            <li><a href="https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer" target="_blank" rel="noopener">WSDOT road alerts</a></li>
+            <li><a href="https://wsdot.wa.gov/about/policies/use-travel-information" target="_blank" rel="noopener">WSDOT travel information policy</a></li>
+          </ul>
+        </details>
         <p class="note">Feeds refresh every 5 minutes. Road reports can be delayed or incomplete. Use the official travel sources for current conditions. Data provided by WSDOT.</p>
       </section>
     </aside>
@@ -217,14 +431,16 @@
           <span class="legend-item"><i class="swatch"></i> Plowed</span>
           <span class="legend-item"><i class="swatch spreader"></i> Treated</span>
           <span class="legend-item"><i class="dot"></i> Last track end</span>
-          <span class="legend-item"><i class="swatch" style="background:var(--cp-danger)"></i> Closed</span>
-          <span class="legend-item"><i class="swatch alert"></i> Alert</span>
         </div>
         <div class="legend-row">
-          <span>Track age</span>
-          <span class="legend-item"><i class="age-line"></i> Under 1h</span>
-          <span class="legend-item"><i class="age-line" style="opacity:.65"></i> 1–3h</span>
-          <span class="legend-item"><i class="age-line" style="opacity:.3"></i> 3–12h</span>
+          <span class="legend-item"><i class="age-line"></i> Last hour</span>
+          <span class="legend-item"><i class="age-line age-mid"></i> 1–3 hours</span>
+          <span class="legend-item"><i class="age-line age-old"></i> 3–12 hours</span>
+        </div>
+        <div class="legend-row legend-status">
+          <span class="legend-item"><i class="closure-swatch"></i> Closed</span>
+          <span class="legend-item"><i class="reopened-swatch">✓</i> Reopened</span>
+          <span class="legend-item"><i class="swatch alert"></i> Alert</span>
         </div>
       </div>
     </div>

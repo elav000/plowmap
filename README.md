@@ -15,10 +15,11 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 ## Map
 
 - Commute presets for West Snoqualmie Valley Road, Union Hill Road, Novelty Hill Road, and SR 202 / downtown Redmond.
-- Countywide reported plowing and spreading tracks from the past 12 hours, colored by treatment and faded by age.
+- Countywide reported plowing and spreading tracks from the past 12 hours, colored by treatment with solid and dashed age styles.
 - Estimated last track endpoints, grouped by the county feed's reporting-unit ID. These show where treatment activity was last recorded. There is no separate live truck-position feed.
 - Traffic camera snapshots supplied by King County, Redmond, and WSDOT. Click a map marker or camera in the list.
-- Local reported road closures and alerts, plus WSDOT weather-station readings.
+- Local reported road closures with red-and-white striped lines, reopening notices with green check markers, other alerts, and WSDOT weather-station readings.
+- Saved map center and zoom in browser local storage. Choose whether to open at the commute area, a saved view, or your browser location.
 - Manual refresh and automatic polling every five minutes. A failed source is identified and its last successful response is retained during the browser session.
 
 ## Public sources
@@ -33,6 +34,6 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 | State road alerts | [WSDOT TravelInfoRoadAlerts](https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer) |
 | Map tiles | [King County Generic Base](https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer) |
 
-County tracks are available across King County. Camera, weather and closure queries cover the Redmond–Snoqualmie Valley region within a fixed bounding box. Corridor presets adjust map bounds and filter camera names. All local alerts and weather stations remain accessible.
+The Resources section links to winter-weather guidance, county snow-route documents, official travel maps and the underlying public services. County tracks are available across King County. Camera, weather and closure queries cover the Redmond–Snoqualmie Valley region within a fixed bounding box. Corridor presets adjust map bounds and filter camera names. All local alerts and weather stations remain accessible.
 
 County track data is collected from service activity and may be delayed. Camera providers can return an unavailable-image placeholder, and the county warns that some closures may be missing from its map feed. Refer to the [official county closures list](https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-closures), [county winter response map](https://winter-response.kingcounty.gov/), [Redmond traffic page](https://gis.redmond.gov/traffic/) and [WSDOT travel map](https://wsdot.com/travel/real-time/map/) for current information. Data provided by WSDOT under its [travel information policy](https://wsdot.wa.gov/about/policies/use-travel-information).

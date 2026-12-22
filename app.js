@@ -9,8 +9,10 @@ const REFRESH_INTERVAL = 5 * 60000;
 const $ = id => document.getElementById(id);
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const colors = {
-  plow: css("--cp-accent"), spreader: css("--cp-link"), outline: css("--cp-surface"),
-  alert: css("--cp-warning"), closure: css("--cp-danger")
+  plow: css("--cp-plow-track"), spreader: css("--cp-spreader-track"), outline: css("--cp-surface"),
+  alert: css("--cp-warning"), closure: css("--cp-danger"),
+  closureWhite: css("--cp-closure-white"), closureOutline: css("--cp-closure-outline"),
+  reopened: css("--cp-success")
 };
 
 const routes = [
@@ -29,7 +31,7 @@ L.tileLayer("https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo
   attribution: 'Basemap &copy; <a href="https://kingcounty.gov/gis">King County</a>'
 }).addTo(map);
 
-const panes = { tracks: 410, alerts: 440, units: 500, weather: 510, cameras: 520 };
+const panes = { tracks: 410, alerts: 440, units: 500, weather: 510, cameras: 520, incidentMarkers: 550 };
 for (const [name, z] of Object.entries(panes)) {
   map.createPane(name);
   map.getPane(name).style.zIndex = z;
@@ -46,13 +48,18 @@ let activeTab = "cameras";
 let tracks = [], cameraItems = [], alertItems = [], weatherItems = [];
 let refreshing = false;
 
-function selectRoute(route) {
+function applyRouteFilter(route) {
   activeRoute = route;
-  map.closePopup();
   document.querySelectorAll(".route").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.route === route.name)));
-  map.fitBounds(route.bounds, { padding: [18, 18], animate: false });
   filterCameraMarkers();
   renderList();
+}
+
+function selectRoute(route) {
+  cancelLocationRequest();
+  map.closePopup();
+  map.fitBounds(route.bounds, { padding: [18, 18], animate: false });
+  applyRouteFilter(route);
 }
 for (const route of routes) {
   const button = document.createElement("button");
@@ -160,7 +167,7 @@ async function query(layer, fields, options = {}) {
 }
 
 const countyAlertPrefix = "roads.CurrentClosures_View.";
-const countyAlertFieldNames = ["ClosureID", "ClosureName", "LocationLimits", "StatusID", "ClosureReason", "ActualClosedDate", "DBModDate", "Comment"];
+const countyAlertFieldNames = ["ClosureID", "ClosureName", "LocationLimits", "StatusID", "ClosureReason", "ActualClosedDate", "ActualOpenDate", "DBModDate", "Comment"];
 const redmondAlertFields = "AlertID,AlertName,LocationDescription,TrafficImpactDescription,AlertStatus,AlertStartDate,AlertEndDate";
 const stateAlertFields = "OBJECTID,Road,HeadlineMessage,LastModifiedDate,RoadClosedFlag";
 
@@ -187,7 +194,7 @@ const feeds = [
   {
     id: "countyAlerts", name: "County alerts",
     load: () => query(KC + "KingCo_Road_Alerts/MapServer/0", countyAlertFieldNames.map(f => countyAlertPrefix + f).join(","),
-      { local: true, where: countyAlertPrefix + "StatusID IN (1,3)" })
+      { local: true, where: countyAlertPrefix + "StatusID IN (1,2,3)" })
   },
   {
     id: "redmondAlerts", name: "Redmond alerts",
@@ -241,8 +248,13 @@ function renderTracks() {
     const p = feature.properties;
     const type = trackType(feature);
     const hours = (Date.now() - p.EndTime) / HOUR;
-    const opacity = hours < 1 ? 1 : hours < 3 ? .65 : .30;
-    const line = L.geoJSON(feature, { pane: "tracks", style: { color: colors[type], weight: hours < 1 ? 5 : 4, opacity } });
+    const style = {
+      color: colors[type], weight: hours < 1 ? 5 : hours < 3 ? 4 : 3,
+      opacity: hours < 1 ? 1 : hours < 3 ? .9 : .7,
+      dashArray: hours < 1 ? null : hours < 3 ? "10 6" : "3 5",
+      lineCap: "butt"
+    };
+    const line = L.geoJSON(feature, { pane: "tracks", style });
     line.bindPopup(() => trackPopup(feature));
     line.addTo(type === "plow" ? groups.plows : groups.spreaders);
     if (p.UserID !== null && p.UserID !== undefined && p.UserID !== 0) units.set(p.UserID, feature);
@@ -336,10 +348,14 @@ function renderAlerts() {
       if (id === "countyAlerts") {
         const get = field => p[countyAlertPrefix + field];
         const closed = get("StatusID") === 1;
+        const reopened = get("StatusID") === 2;
+        const openedAt = get("ActualOpenDate");
         item = {
-          name: get("ClosureName") || get("LocationLimits"), source: agency, status: closed ? "Reported closed" : "Reported restriction",
-          details: [get("LocationLimits"), get("ClosureReason"), get("Comment"), "Updated " + stamp(get("DBModDate"))],
-          url: "https://gismaps.kingcounty.gov/mycommute/default.aspx?clid=" + get("ClosureID"), closed
+          name: get("ClosureName") || get("LocationLimits"), source: agency,
+          status: closed ? "Reported closed" : reopened ? "Reported open" : "Reported restriction",
+          details: [get("LocationLimits"), get("ClosureReason"), get("Comment"),
+            reopened && openedAt ? "Reopened " + stamp(openedAt) : "", "Updated " + stamp(get("DBModDate"))],
+          url: "https://gismaps.kingcounty.gov/mycommute/default.aspx?clid=" + get("ClosureID"), closed, reopened
         };
         key = id + get("ClosureID");
       } else if (id === "redmondAlerts") {
@@ -368,12 +384,41 @@ function renderAlerts() {
       content.append(safeLink(item.url, "View official alert"));
       return content;
     };
+    const isLine = feature => lineParts(feature.geometry).length > 0;
+    if (item.closed) {
+      const closedLines = item.features.filter(isLine);
+      for (const [color, weight] of [[colors.closureOutline, 8], [colors.closureWhite, 6]]) {
+        L.geoJSON(closedLines, {
+          pane: "alerts", interactive: false,
+          style: { color, weight, lineCap: "butt", lineJoin: "round" }
+        }).addTo(groups.alerts);
+      }
+    }
     const layer = L.geoJSON(item.features, {
       pane: "alerts",
-      style: { color: item.closed ? colors.closure : colors.alert, weight: 5, dashArray: "7 5", fillOpacity: .15 },
-      pointToLayer: feature => pointMarker(feature.geometry, "alerts", "alert-pin", item.name)
+      style: feature => item.closed && isLine(feature)
+        ? { color: colors.closure, weight: 6, dashArray: "10 8", lineCap: "butt", lineJoin: "round" }
+        : { color: item.closed ? colors.closure : item.reopened ? colors.reopened : colors.alert,
+          weight: item.reopened ? 4 : 5, dashArray: item.reopened ? null : "7 5", fillOpacity: .15 },
+      pointToLayer: feature => pointMarker(feature.geometry, "incidentMarkers", "alert-pin", item.name)
     });
     layer.bindPopup(alertPopup).addTo(groups.alerts);
+    if (item.reopened || item.closed) {
+      const parts = item.features.flatMap(feature => lineParts(feature.geometry));
+      const longest = parts.reduce((best, part) => part.length > best.length ? part : best, []);
+      const midpoint = longest[Math.floor(longest.length / 2)];
+      if (midpoint) {
+        const iconClass = item.reopened ? "reopened-pin" : "closed-pin";
+        const symbol = item.reopened ? "✓" : "−";
+        L.marker([midpoint[1], midpoint[0]], {
+          pane: "incidentMarkers", title: item.status + ": " + item.name,
+          icon: L.divIcon({
+            className: "", html: '<span class="map-pin ' + iconClass + '">' + symbol + "</span>",
+            iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12]
+          })
+        }).bindPopup(alertPopup).addTo(groups.alerts);
+      }
+    }
     alertItems.push({ ...item, layer, popup: alertPopup });
   }
   alertItems.sort((a, b) => Number(Boolean(b.closed)) - Number(Boolean(a.closed)) || a.name.localeCompare(b.name));
@@ -483,7 +528,120 @@ async function refresh() {
   renderAll();
 }
 
+const VIEW_STORAGE_KEY = "eastside-winter-roads-view-v1";
+const startupModes = ["commute", "saved", "location"];
+let locationRequest = 0;
+
+function validSavedView(view) {
+  return view && Number.isFinite(view.lat) && Math.abs(view.lat) <= 85.05 &&
+    Number.isFinite(view.lng) && Math.abs(view.lng) <= 180 &&
+    Number.isInteger(view.zoom) && view.zoom >= 0 && view.zoom <= 19;
+}
+
+function loadViewSettings() {
+  const defaults = { startup: "commute", saved: null };
+  try {
+    const parsed = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY));
+    if (!parsed || typeof parsed !== "object") return defaults;
+    const saved = validSavedView(parsed.saved) ? parsed.saved : null;
+    const startup = startupModes.includes(parsed.startup) && (parsed.startup !== "saved" || saved) ? parsed.startup : "commute";
+    return { startup, saved };
+  } catch {
+    return defaults;
+  }
+}
+
+let viewSettings = loadViewSettings();
+
+function saveViewSettings() {
+  try {
+    localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify(viewSettings));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function updateViewControls() {
+  $("restore-view").disabled = !viewSettings.saved;
+  $("startup-mode").querySelector('option[value="saved"]').disabled = !viewSettings.saved;
+  $("startup-mode").value = viewSettings.startup;
+}
+
+function cancelLocationRequest() {
+  locationRequest++;
+  if ($("locate").disabled) {
+    $("locate").disabled = false;
+    $("location-status").textContent = "Location request canceled.";
+  }
+}
+
+function restoreView() {
+  if (!viewSettings.saved) return;
+  cancelLocationRequest();
+  const view = viewSettings.saved;
+  map.closePopup();
+  map.setView([view.lat, view.lng], view.zoom, { animate: false });
+  applyRouteFilter(routes.find(route => route.name === view.routeName) || routes[0]);
+  $("location-status").textContent = "Showing your saved map view.";
+}
+
+function locate() {
+  cancelLocationRequest();
+  if (!navigator.geolocation) {
+    $("location-status").textContent = "This browser does not support location access.";
+    return;
+  }
+  const request = ++locationRequest;
+  $("locate").disabled = true;
+  $("location-status").textContent = "Requesting your location…";
+  navigator.geolocation.getCurrentPosition(position => {
+    if (request !== locationRequest) return;
+    $("locate").disabled = false;
+    const { latitude, longitude, accuracy } = position.coords;
+    map.closePopup();
+    map.setView([latitude, longitude], 14, { animate: false });
+    applyRouteFilter(routes[5]);
+    $("location-status").textContent = "Centered on your location" + (Number.isFinite(accuracy) ? " (accuracy about " + Math.round(accuracy) + " m)." : ".");
+  }, error => {
+    if (request !== locationRequest) return;
+    $("locate").disabled = false;
+    const messages = {
+      1: "Location permission was denied. You can save a map view manually.",
+      2: "Your location is unavailable. You can save a map view manually.",
+      3: "Location lookup timed out. You can try again or save a view."
+    };
+    $("location-status").textContent = messages[error.code] || "Unable to locate you.";
+  }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
+}
+
+$("locate").addEventListener("click", locate);
+$("save-view").addEventListener("click", () => {
+  cancelLocationRequest();
+  const center = map.wrapLatLng(map.getCenter());
+  viewSettings.saved = { lat: center.lat, lng: center.lng, zoom: map.getZoom(), routeName: activeRoute.name };
+  viewSettings.startup = "saved";
+  const persisted = saveViewSettings();
+  updateViewControls();
+  $("location-status").textContent = persisted ? "Saved. This view will open automatically on this browser." : "View saved for this session. Browser storage is unavailable.";
+});
+$("restore-view").addEventListener("click", restoreView);
+$("startup-mode").addEventListener("change", event => {
+  viewSettings.startup = event.target.value;
+  const persisted = saveViewSettings();
+  if (viewSettings.startup === "saved") restoreView();
+  else if (viewSettings.startup === "location") locate();
+  else {
+    selectRoute(routes[0]);
+    $("location-status").textContent = "The commute area will open by default.";
+  }
+  if (!persisted) $("location-status").textContent = "Startup choice set for this session. Browser storage is unavailable.";
+});
+
 selectRoute(activeRoute);
+updateViewControls();
+if (viewSettings.startup === "saved") restoreView();
+else if (viewSettings.startup === "location") locate();
 $("refresh").addEventListener("click", refresh);
 refresh();
 setInterval(refresh, REFRESH_INTERVAL);
