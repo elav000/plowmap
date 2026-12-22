@@ -47,6 +47,21 @@ let activeRoute = routes[0];
 let activeTab = "cameras";
 let tracks = [], cameraItems = [], alertItems = [], weatherItems = [];
 let refreshing = false;
+const MARKER_SIZE_KEY = "eastside-winter-roads-marker-size-v1";
+const DEFAULT_MARKER_SIZE = 80;
+const emojiMarkers = new Map();
+
+function loadMarkerSize() {
+  try {
+    const size = Number(localStorage.getItem(MARKER_SIZE_KEY));
+    if (Number.isFinite(size) && size >= 60 && size <= 150) return Math.round(size);
+  } catch {
+    // Storage may be blocked in some browser contexts.
+  }
+  return DEFAULT_MARKER_SIZE;
+}
+
+let markerSize = loadMarkerSize();
 
 function applyRouteFilter(route) {
   activeRoute = route;
@@ -283,13 +298,36 @@ const markerSymbols = {
   "spreader-end": "🚚"
 };
 
-function emojiMarker(latlng, pane, className, label) {
-  return L.marker(latlng, {
-    pane, title: label, alt: label, icon: L.divIcon({
-      className: "", html: '<span class="map-pin ' + className + '" aria-hidden="true">' + markerSymbols[className] + "</span>",
-      iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -13]
-    })
+function emojiIcon(className) {
+  const size = Math.round(26 * markerSize / 100);
+  return L.divIcon({
+    className: "", html: '<span class="map-pin ' + className + '" aria-hidden="true">' + markerSymbols[className] + "</span>",
+    iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2]
   });
+}
+
+function emojiMarker(latlng, pane, className, label) {
+  const marker = L.marker(latlng, { pane, title: label, alt: label, icon: emojiIcon(className) });
+  emojiMarkers.set(marker, className);
+  return marker;
+}
+
+function updateMarkerSize(size, persist = false) {
+  markerSize = Math.max(60, Math.min(150, Math.round(Number(size) || DEFAULT_MARKER_SIZE)));
+  document.documentElement.style.setProperty("--cp-marker-scale", String(markerSize / 100));
+  $("marker-size").value = markerSize;
+  $("marker-size-value").textContent = markerSize + "%";
+  for (const [marker, className] of emojiMarkers) {
+    marker.setIcon(emojiIcon(className));
+    if (marker.isPopupOpen()) marker.getPopup().update();
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(MARKER_SIZE_KEY, String(markerSize));
+    } catch {
+      // The slider still works without persistent storage.
+    }
+  }
 }
 
 function pointMarker(geometry, pane, className, label) {
@@ -505,6 +543,7 @@ function renderList() {
 }
 
 function renderAll() {
+  emojiMarkers.clear();
   renderTracks();
   renderCameras();
   renderAlerts();
@@ -645,6 +684,8 @@ $("startup-mode").addEventListener("change", event => {
   if (!persisted) $("location-status").textContent = "Startup choice set for this session. Browser storage is unavailable.";
 });
 
+updateMarkerSize(markerSize);
+$("marker-size").addEventListener("input", event => updateMarkerSize(event.target.value, true));
 selectRoute(activeRoute);
 updateViewControls();
 if (viewSettings.startup === "saved") restoreView();

@@ -133,9 +133,12 @@
     .legend-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
     .legend-item { display: inline-flex; gap: 5px; align-items: center; }
     .age-line { width: 20px; height: 4px; display: inline-block; border-radius: 2px; background: var(--cp-accent); }
-    .map-pin { display: grid; place-items: center; width: 26px; height: 26px; background: var(--cp-surface); border: 1px solid var(--cp-border-strong); font: 19px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
-    .map-pin.weather { border-color: var(--cp-text-muted); }
-    .map-pin.camera-pin { border-color: var(--cp-link); }
+    .map-pin {
+      display: grid; place-items: center; width: 100%; height: 100%;
+      font: calc(21px * var(--cp-marker-scale))/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+      background: transparent; border: 0;
+      filter: drop-shadow(0 1px 1px var(--cp-border-strong));
+    }
     .leaflet-container { font-family: inherit; }
     .leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-control-zoom a, .leaflet-control-attribution { background: var(--cp-surface) !important; color: var(--cp-text) !important; }
     .leaflet-popup-content { margin: 13px 16px; min-width: 195px; max-width: min(320px, 72vw); }
@@ -174,6 +177,7 @@
       --cp-spreader-track: #0a9294;
       --cp-closure-white: #ffffff;
       --cp-closure-outline: #8d1a2c;
+      --cp-marker-scale: .8;
       --cp-panel-strong: #fffdf3;
     }
     html[data-theme="dark"] {
@@ -294,13 +298,17 @@
       background: repeating-linear-gradient(90deg, var(--cp-danger) 0 7px, var(--cp-closure-white) 7px 12px);
     }
     .legend-emoji { display: inline-block; font: 15px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-align: center; }
-    .map-pin { border-radius: 2px; box-shadow: 1px 1px 0 var(--cp-border-strong); }
     .map-pin.closed-pin, .map-pin.reopened-pin, .map-pin.alert-pin {
-      font-size: 25px; background: transparent; border: 0; box-shadow: none;
-      filter: drop-shadow(0 1px 1px var(--cp-border-strong));
+      font-size: calc(25px * var(--cp-marker-scale));
     }
-    .map-pin.plow-end { border: 2px solid var(--cp-plow-track); }
-    .map-pin.spreader-end { border: 2px solid var(--cp-spreader-track); }
+    .marker-size-control {
+      position: absolute; top: 16px; right: 16px; z-index: 600; width: 152px;
+      padding: 7px 9px 5px; background: var(--cp-panel-strong);
+      border: 2px outset var(--cp-border); box-shadow: 2px 2px 0 var(--cp-border-strong);
+      color: var(--cp-text); font-size: 11px;
+    }
+    .marker-size-control label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; }
+    .marker-size-control input { display: block; width: 100%; margin: 4px 0 0; accent-color: var(--cp-accent); cursor: pointer; }
     .leaflet-popup-content-wrapper, .leaflet-control-zoom { border-radius: 0 !important; border: 2px outset var(--cp-border); }
     .leaflet-popup-content-wrapper { box-shadow: 3px 3px 0 var(--cp-border-strong); }
     .leaflet-popup-content h3 { font-family: "Courier New", Courier, monospace; }
@@ -314,6 +322,7 @@
       main { height: auto; min-height: 0; display: flex; flex-direction: column; }
       .map-wrap { order: -1; height: 51dvh; min-height: 310px; }
       .map-legend { bottom: 24px; left: 10px; padding: 7px 9px; font-size: 10px; }
+      .marker-size-control { top: 12px; right: 12px; width: 134px; }
       aside { overflow: visible; border-right: 0; }
       section { padding: 11px; }
       .routes { grid-template-columns: 1fr 1fr; }
@@ -426,6 +435,10 @@
     </aside>
     <div class="map-wrap">
       <div id="map" aria-label="Interactive map of winter road activity"></div>
+      <div class="marker-size-control">
+        <label for="marker-size">Icon size <output id="marker-size-value" for="marker-size">80%</output></label>
+        <input id="marker-size" type="range" min="60" max="150" step="5" value="80">
+      </div>
       <div class="map-legend">
         <div class="legend-row" style="margin-bottom:5px">
           <span class="legend-item"><i class="swatch"></i> Plowed</span>
