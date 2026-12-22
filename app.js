@@ -1,0 +1,489 @@
+"use strict";
+
+const KC = "https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/";
+const REDMOND = "https://gis.redmond.gov/arcgis/rest/services/Traffic/";
+const WSDOT = "https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/";
+const localEnvelope = "-122.16,47.56,-121.89,47.76";
+const HOUR = 3600000;
+const REFRESH_INTERVAL = 5 * 60000;
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const colors = {
+  plow: css("--cp-accent"), spreader: css("--cp-link"), outline: css("--cp-surface"),
+  alert: css("--cp-warning"), closure: css("--cp-danger")
+};
+
+const routes = [
+  { name: "All commute roads", bounds: [[47.61, -122.14], [47.73, -121.93]], match: /snoqualmie valley|union hill|novelty hill|ames lake|redmond way|\bSR[- ]?202\b|\b202\b|bear creek|sahalee|avondale/i },
+  { name: "Snoqualmie Valley Rd", bounds: [[47.63, -122.035], [47.747, -121.946]], match: /snoqualmie valley|ames lake|novelty hill.*valley|tolt hill/i },
+  { name: "Union Hill Rd", bounds: [[47.642, -122.12], [47.689, -121.94]], match: /union hill|ames lake|avondale.*union/i },
+  { name: "Novelty Hill Rd", bounds: [[47.673, -122.108], [47.715, -121.985]], match: /novelty hill/i },
+  { name: "SR 202 / Downtown", bounds: [[47.609, -122.145], [47.701, -121.948]], match: /\bSR[- ]?202\b|\b202\b|redmond way|bear creek (pkwy|crossing)|sahalee|leary way/i },
+  { name: "All regional cameras", bounds: [[47.56, -122.16], [47.76, -121.89]], match: /.*/ },
+  { name: "King County overview", bounds: [[47.11, -122.45], [47.79, -121.17]], match: /.*/ }
+];
+
+const map = L.map("map", { zoomControl: true, preferCanvas: true });
+L.tileLayer("https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 19,
+  attribution: 'Basemap &copy; <a href="https://kingcounty.gov/gis">King County</a>'
+}).addTo(map);
+
+const panes = { tracks: 410, alerts: 440, units: 500, weather: 510, cameras: 520 };
+for (const [name, z] of Object.entries(panes)) {
+  map.createPane(name);
+  map.getPane(name).style.zIndex = z;
+}
+const groups = Object.fromEntries(["plows", "spreaders", "units", "cameras", "alerts", "weather"].map(key => [key, L.layerGroup()]));
+for (const key of Object.keys(groups)) {
+  const input = $("show-" + key);
+  if (input.checked) groups[key].addTo(map);
+  input.addEventListener("change", () => input.checked ? groups[key].addTo(map) : groups[key].remove());
+}
+
+let activeRoute = routes[0];
+let activeTab = "cameras";
+let tracks = [], cameraItems = [], alertItems = [], weatherItems = [];
+let refreshing = false;
+
+function selectRoute(route) {
+  activeRoute = route;
+  map.closePopup();
+  document.querySelectorAll(".route").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.route === route.name)));
+  map.fitBounds(route.bounds, { padding: [18, 18], animate: false });
+  filterCameraMarkers();
+  renderList();
+}
+for (const route of routes) {
+  const button = document.createElement("button");
+  button.className = "route";
+  button.dataset.route = route.name;
+  button.textContent = route.name;
+  const arrow = document.createElement("span");
+  arrow.textContent = "›";
+  arrow.setAttribute("aria-hidden", "true");
+  button.append(arrow);
+  button.addEventListener("click", () => selectRoute(route));
+  $("routes").append(button);
+}
+document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => {
+  activeTab = button.dataset.tab;
+  document.querySelectorAll(".tab").forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
+  renderList();
+}));
+
+function stamp(value) {
+  if (!Number.isFinite(Number(value)) || value === null || value === "") return "Unknown";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"
+  }).format(new Date(Number(value)));
+}
+function age(value) {
+  const minutes = Math.max(0, Math.floor((Date.now() - value) / 60000));
+  return minutes < 60 ? minutes + " min ago" : Math.floor(minutes / 60) + "h " + minutes % 60 + "m ago";
+}
+function trackType(feature) {
+  const label = String(feature.properties.Label || "").toLowerCase();
+  if (label.includes("plow")) return "plow";
+  if (label.includes("spread") || label.includes("sand") || label.includes("liquid")) return "spreader";
+  return null;
+}
+function lineParts(geometry) {
+  if (geometry?.type === "LineString") return [geometry.coordinates];
+  if (geometry?.type === "MultiLineString") return geometry.coordinates;
+  return [];
+}
+function endpoint(geometry) {
+  const last = lineParts(geometry).at(-1)?.at(-1);
+  return Array.isArray(last) && Number.isFinite(last[0]) && Number.isFinite(last[1]) ? [last[1], last[0]] : null;
+}
+function cleanText(value) {
+  return String(value ?? "").replace(/<br\s*\/?\s*>/gi, "\n").replace(/<[^>]+>/g, "").trim();
+}
+function popup(title, lines = []) {
+  const div = document.createElement("div");
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  div.append(heading);
+  for (const line of lines.filter(Boolean)) {
+    const p = document.createElement("p");
+    p.textContent = line;
+    div.append(p);
+  }
+  return div;
+}
+function safeLink(url, label) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.textContent = label;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  return a;
+}
+function httpsImage(value) {
+  try {
+    const url = new URL(String(value).trim());
+    if (!["https:", "http:"].includes(url.protocol)) return null;
+    url.protocol = "https:";
+    return url.href;
+  } catch { return null; }
+}
+
+async function query(layer, fields, options = {}) {
+  const features = [];
+  const pageSize = 1000;
+  let offset = 0;
+  while (true) {
+    const params = new URLSearchParams({
+      f: "geojson", where: options.where || "1=1", outFields: fields, outSR: "4326",
+      returnGeometry: "true", resultRecordCount: String(pageSize), resultOffset: String(offset)
+    });
+    if (options.local) {
+      params.set("geometry", localEnvelope);
+      params.set("geometryType", "esriGeometryEnvelope");
+      params.set("inSR", "4326");
+      params.set("spatialRel", "esriSpatialRelIntersects");
+    }
+    if (options.order) params.set("orderByFields", options.order);
+    const response = await fetch(layer + "/query?" + params, {
+      cache: "no-store", signal: AbortSignal.timeout(25000)
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    if (data.error) throw new Error(data.error.message);
+    if (data.type !== "FeatureCollection" || !Array.isArray(data.features)) throw new Error("Unexpected data response");
+    features.push(...data.features);
+    if (data.features.length < pageSize && !data.exceededTransferLimit && !data.properties?.exceededTransferLimit) return features;
+    if (!data.features.length) return features;
+    offset += data.features.length;
+  }
+}
+
+const countyAlertPrefix = "roads.CurrentClosures_View.";
+const countyAlertFieldNames = ["ClosureID", "ClosureName", "LocationLimits", "StatusID", "ClosureReason", "ActualClosedDate", "DBModDate", "Comment"];
+const redmondAlertFields = "AlertID,AlertName,LocationDescription,TrafficImpactDescription,AlertStatus,AlertStartDate,AlertEndDate";
+const stateAlertFields = "OBJECTID,Road,HeadlineMessage,LastModifiedDate,RoadClosedFlag";
+
+const feeds = [
+  {
+    id: "tracks", name: "County winter tracks",
+    load: async () => (await Promise.all([0, 2, 3, 4].map(id => query(KC + "AVL_LiGOplowdata/MapServer/" + id,
+      "OBJECTID,UserID,StartTime,EndTime,Label", { order: "OBJECTID ASC" })))).flat()
+  },
+  {
+    id: "countyCameras", name: "County cameras",
+    load: () => query(KC + "KingCo_Road_Alerts/MapServer/3", "Location,ImageURL,Owner,CurrentStatus,TrafficCameraID",
+      { local: true, where: "CurrentStatus = 'Active' AND Owner = 'King County'" })
+  },
+  {
+    id: "redmondCameras", name: "Redmond cameras",
+    load: () => query(REDMOND + "Cameras/MapServer/0", "Description,ImagePath,d_Jurisdiction,TCID",
+      { local: true, where: "d_Published = 'Yes' AND d_CameraStatus = 'Enabled'" })
+  },
+  {
+    id: "stateCameras", name: "WSDOT cameras",
+    load: () => query(WSDOT + "TravelInfoCamerasWeather/FeatureServer/0", "CameraTitle,ImageURL,CompassDirection", { local: true })
+  },
+  {
+    id: "countyAlerts", name: "County alerts",
+    load: () => query(KC + "KingCo_Road_Alerts/MapServer/0", countyAlertFieldNames.map(f => countyAlertPrefix + f).join(","),
+      { local: true, where: countyAlertPrefix + "StatusID IN (1,3)" })
+  },
+  {
+    id: "redmondAlerts", name: "Redmond alerts",
+    load: async () => (await Promise.all([0, 1, 2].map(id => query(REDMOND + "Alerts/FeatureServer/" + id,
+      redmondAlertFields, { local: true, where: "AlertStatus = 'ACT'" })))).flat()
+  },
+  {
+    id: "stateAlerts", name: "WSDOT alerts",
+    load: async () => (await Promise.all([0, 1, 2].map(id => query(WSDOT + "TravelInfoRoadAlerts/FeatureServer/" + id,
+      stateAlertFields, { local: true })))).flat()
+  },
+  {
+    id: "weather", name: "WSDOT weather",
+    load: () => query(WSDOT + "TravelInfoCamerasWeather/FeatureServer/1",
+      "WeatherStationDescription,WeatherReportDateTime,TemperatureFarhenheit,SurfaceTemperature,WindSpeed,Visibility", { local: true })
+  }
+];
+const data = {};
+const failures = new Map();
+
+function currentTracks(features) {
+  const now = Date.now();
+  const seen = new Set();
+  return features.filter(feature => {
+    const p = feature.properties;
+    const end = p.EndTime;
+    if (!Number.isFinite(end) || end < now - 12 * HOUR || end > now || !trackType(feature) || !endpoint(feature.geometry)) return false;
+    const key = [p.UserID, p.StartTime, end, p.Label, JSON.stringify(feature.geometry)].join("|");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+function trackPopup(feature, isUnit = false) {
+  const p = feature.properties;
+  const type = trackType(feature) === "plow" ? "Plowing" : "Sanding / treatment";
+  return popup(isUnit ? "Last recorded track endpoint" : type, [
+    isUnit ? "Last reported activity · " + type : "King County winter treatment",
+    "Recorded " + stamp(p.EndTime) + " (" + age(p.EndTime) + ")",
+    isUnit ? "Estimated from the last coordinate of the most recent track for this reporting unit." : ""
+  ]);
+}
+function renderTracks() {
+  groups.plows.clearLayers();
+  groups.spreaders.clearLayers();
+  groups.units.clearLayers();
+  tracks = currentTracks(data.tracks || []);
+  const units = new Map();
+  tracks.sort((a, b) => a.properties.EndTime - b.properties.EndTime);
+  for (const feature of tracks) {
+    const p = feature.properties;
+    const type = trackType(feature);
+    const hours = (Date.now() - p.EndTime) / HOUR;
+    const opacity = hours < 1 ? 1 : hours < 3 ? .65 : .30;
+    const line = L.geoJSON(feature, { pane: "tracks", style: { color: colors[type], weight: hours < 1 ? 5 : 4, opacity } });
+    line.bindPopup(() => trackPopup(feature));
+    line.addTo(type === "plow" ? groups.plows : groups.spreaders);
+    if (p.UserID !== null && p.UserID !== undefined && p.UserID !== 0) units.set(p.UserID, feature);
+  }
+  for (const feature of units.values()) {
+    const p = feature.properties;
+    L.circleMarker(endpoint(feature.geometry), {
+      pane: "units", radius: 7, weight: 3, color: colors[trackType(feature)],
+      fillColor: colors.outline, fillOpacity: .95, opacity: Date.now() - p.EndTime < 3 * HOUR ? 1 : .5
+    }).bindPopup(() => trackPopup(feature, true)).addTo(groups.units);
+  }
+  $("track-count").textContent = data.tracks ? tracks.length.toLocaleString() : "—";
+  $("unit-count").textContent = data.tracks ? units.size : "—";
+  const latest = tracks.at(-1)?.properties.EndTime;
+  $("plow-time").textContent = latest ? "Latest reported treatment " + stamp(latest) + " · " + age(latest) :
+    data.tracks ? "No treatment tracks reported in the past 12 hours." : "County track data unavailable.";
+}
+
+function pointMarker(geometry, pane, className, label) {
+  const c = geometry?.coordinates;
+  if (geometry?.type !== "Point" || !c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return null;
+  return L.marker([c[1], c[0]], {
+    pane, title: label, icon: L.divIcon({
+      className: "", html: '<span class="map-pin ' + className + '">' + (className === "weather" ? "°" : className === "alert-pin" ? "!" : "▣") + "</span>",
+      iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12]
+    })
+  });
+}
+function cameraPopup(item) {
+  const content = popup(item.name, [item.source === "WSDOT" ? "Camera image provided by WSDOT" : "Camera image provided by " + item.source]);
+  const image = document.createElement("img");
+  image.alt = "Traffic camera at " + item.name;
+  image.referrerPolicy = "no-referrer";
+  const state = document.createElement("p");
+  state.setAttribute("role", "status");
+  const reload = () => {
+    state.textContent = "Loading camera image…";
+    const url = new URL(item.url);
+    url.searchParams.set("_t", Date.now());
+    image.src = url.href;
+  };
+  image.addEventListener("load", () => { state.textContent = "Image fetched " + stamp(Date.now()) + ". Check any timestamp on the image."; });
+  image.addEventListener("error", () => { state.textContent = "Camera image currently unavailable."; });
+  const buttons = document.createElement("div");
+  buttons.className = "popup-actions";
+  const button = document.createElement("button");
+  button.textContent = "Refresh image";
+  button.addEventListener("click", reload);
+  buttons.append(button, safeLink(item.url, "Open image"));
+  content.append(image, state, buttons);
+  reload();
+  return content;
+}
+function renderCameras() {
+  groups.cameras.clearLayers();
+  const seen = new Set();
+  cameraItems = [];
+  for (const [id, source, title, url] of [
+    ["countyCameras", "King County", "Location", "ImageURL"],
+    ["redmondCameras", "City of Redmond", "Description", "ImagePath"],
+    ["stateCameras", "WSDOT", "CameraTitle", "ImageURL"]
+  ]) {
+    for (const feature of data[id] || []) {
+      const p = feature.properties;
+      const image = httpsImage(p[url]);
+      if (!image || seen.has(image) || !p[title]) continue;
+      const marker = pointMarker(feature.geometry, "cameras", "", p[title]);
+      if (!marker) continue;
+      seen.add(image);
+      const item = { name: p[title], source, url: image, layer: marker };
+      marker.bindPopup(() => cameraPopup(item), { maxWidth: 350, minWidth: 245, autoPanPaddingTopLeft: [48, 24], autoPanPaddingBottomRight: [18, 18] });
+      cameraItems.push(item);
+    }
+  }
+  cameraItems.sort((a, b) => a.name.localeCompare(b.name));
+  filterCameraMarkers();
+}
+function filterCameraMarkers() {
+  groups.cameras.clearLayers();
+  cameraItems.filter(inRoute).forEach(item => item.layer.addTo(groups.cameras));
+}
+
+function renderAlerts() {
+  groups.alerts.clearLayers();
+  const records = new Map();
+  for (const [id, agency] of [["countyAlerts", "King County"], ["redmondAlerts", "City of Redmond"], ["stateAlerts", "WSDOT"]]) {
+    for (const feature of data[id] || []) {
+      if (!feature.geometry) continue;
+      const p = feature.properties;
+      let item, key;
+      if (id === "countyAlerts") {
+        const get = field => p[countyAlertPrefix + field];
+        const closed = get("StatusID") === 1;
+        item = {
+          name: get("ClosureName") || get("LocationLimits"), source: agency, status: closed ? "Reported closed" : "Reported restriction",
+          details: [get("LocationLimits"), get("ClosureReason"), get("Comment"), "Updated " + stamp(get("DBModDate"))],
+          url: "https://gismaps.kingcounty.gov/mycommute/default.aspx?clid=" + get("ClosureID"), closed
+        };
+        key = id + get("ClosureID");
+      } else if (id === "redmondAlerts") {
+        item = { name: p.LocationDescription || p.AlertName, source: agency, status: "Active alert",
+          details: [p.AlertName, p.TrafficImpactDescription, "Effective " + stamp(p.AlertStartDate) + " to " + stamp(p.AlertEndDate)],
+          url: "https://gis.redmond.gov/traffic/" };
+        key = id + p.AlertID;
+      } else {
+        const headline = cleanText(p.HeadlineMessage).replace(/\s+/g, " ");
+        const summary = headline.length > 105 ? headline.slice(0, 102).trimEnd() + "…" : headline;
+        item = { name: p.Road + " · " + summary, source: agency,
+          status: p.RoadClosedFlag === 1 ? "Reported closed" : "Travel alert", closed: p.RoadClosedFlag === 1,
+          details: [p.HeadlineMessage, "Updated " + stamp(p.LastModifiedDate)], url: "https://wsdot.com/travel/real-time/map/" };
+        key = id + p.Road + p.HeadlineMessage;
+      }
+      if (!item.name) continue;
+      const existing = records.get(key);
+      if (existing) existing.features.push(feature);
+      else records.set(key, { ...item, features: [feature] });
+    }
+  }
+  alertItems = [];
+  for (const item of records.values()) {
+    const alertPopup = () => {
+      const content = popup(item.name, [item.source + " · " + item.status, ...item.details.map(cleanText)]);
+      content.append(safeLink(item.url, "View official alert"));
+      return content;
+    };
+    const layer = L.geoJSON(item.features, {
+      pane: "alerts",
+      style: { color: item.closed ? colors.closure : colors.alert, weight: 5, dashArray: "7 5", fillOpacity: .15 },
+      pointToLayer: feature => pointMarker(feature.geometry, "alerts", "alert-pin", item.name)
+    });
+    layer.bindPopup(alertPopup).addTo(groups.alerts);
+    alertItems.push({ ...item, layer, popup: alertPopup });
+  }
+  alertItems.sort((a, b) => Number(Boolean(b.closed)) - Number(Boolean(a.closed)) || a.name.localeCompare(b.name));
+}
+
+function renderWeather() {
+  groups.weather.clearLayers();
+  weatherItems = [];
+  for (const feature of data.weather || []) {
+    const p = feature.properties;
+    const name = p.WeatherStationDescription;
+    const marker = pointMarker(feature.geometry, "weather", "weather", name);
+    if (!marker) continue;
+    const temp = p.TemperatureFarhenheit;
+    const road = p.SurfaceTemperature;
+    const reading = temp && temp !== "N/A" ? temp + "°F air" : "Air temperature unavailable";
+    const item = { name, source: reading + " · WSDOT", layer: marker };
+    marker.bindPopup(() => popup(name, [
+      reading, road && road !== "N/A" ? "Reported surface temperature " + road : "Road surface temperature unavailable",
+      "Wind: " + (p.WindSpeed || "N/A"), "Visibility: " + (p.Visibility || "N/A"),
+      "Report " + stamp(p.WeatherReportDateTime), "Data provided by WSDOT"
+    ])).addTo(groups.weather);
+    weatherItems.push(item);
+  }
+  weatherItems.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function inRoute(item) {
+  return activeRoute.match.test(item.name);
+}
+function showItem(item, group) {
+  map.closePopup();
+  const input = $("show-" + group);
+  if (!input.checked) {
+    input.checked = true;
+    groups[group].addTo(map);
+  }
+  if (item.layer.getLatLng) {
+    map.setView(item.layer.getLatLng(), Math.max(14, map.getZoom()), { animate: false });
+    item.layer.openPopup();
+  } else {
+    const bounds = item.layer.getBounds();
+    if (!bounds.isValid()) return;
+    map.fitBounds(bounds, { padding: [55, 55], maxZoom: 15, animate: false });
+    L.popup().setLatLng(bounds.getCenter()).setContent(item.popup()).openOn(map);
+  }
+  if (window.innerWidth <= 760) $("map").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function renderList() {
+  const cameras = cameraItems.filter(inRoute);
+  // Keep every local alert and weather station accessible, with route matches first.
+  const alerts = [...alertItems].sort((a, b) => Number(inRoute(b)) - Number(inRoute(a)));
+  const weather = weatherItems;
+  $("camera-count").textContent = "(" + cameras.length + ")";
+  $("alert-count").textContent = "(" + alerts.length + ")";
+  $("weather-count").textContent = "(" + weather.length + ")";
+  const items = { cameras, alerts, weather }[activeTab];
+  const list = $("details");
+  list.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = refreshing ? "Checking feeds…" : activeTab === "cameras" ? "No cameras on this corridor. Try All regional cameras." : "No reports returned by the available local feeds.";
+    list.append(empty);
+    return;
+  }
+  for (const item of items) {
+    const button = document.createElement("button");
+    button.className = "list-item";
+    button.textContent = item.name;
+    const sub = document.createElement("small");
+    sub.textContent = item.source + (item.status ? " · " + item.status : "");
+    button.append(sub);
+    button.addEventListener("click", () => showItem(item, activeTab));
+    list.append(button);
+  }
+}
+
+function renderAll() {
+  renderTracks();
+  renderCameras();
+  renderAlerts();
+  renderWeather();
+  renderList();
+}
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  $("refresh").disabled = true;
+  $("last-check").textContent = "Checking public feeds…";
+  const result = await Promise.allSettled(feeds.map(feed => feed.load()));
+  result.forEach((entry, index) => {
+    const feed = feeds[index];
+    if (entry.status === "fulfilled") {
+      data[feed.id] = entry.value;
+      failures.delete(feed.id);
+    } else {
+      failures.set(feed.id, feed.name + (data[feed.id] ? " (previous report shown)" : " (unavailable)"));
+      console.warn(feed.name, entry.reason);
+    }
+  });
+  refreshing = false;
+  $("refresh").disabled = false;
+  $("last-check").textContent = (failures.size ? "Partial update · " : "Checked · ") + stamp(Date.now());
+  $("feed-issues").hidden = !failures.size;
+  $("feed-issues").textContent = failures.size ? "Feed issue: " + [...failures.values()].join(", ") + "." : "";
+  renderAll();
+}
+
+selectRoute(activeRoute);
+$("refresh").addEventListener("click", refresh);
+refresh();
+setInterval(refresh, REFRESH_INTERVAL);

@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eastside Winter Roads</title>
+  <link rel="icon" href="data:,">
+  <script>
+    (() => {
+      const param = new URLSearchParams(window.location.search).get("scoutTheme");
+      const theme = param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root {
+      color-scheme: light;
+      --cp-bg: #f7f4ef;
+      --cp-bg-elevated: #fcfbf8;
+      --cp-surface: #ffffff;
+      --cp-surface-soft: #f5f5f5;
+      --cp-border: #dedede;
+      --cp-border-strong: #919191;
+      --cp-text: #242424;
+      --cp-text-muted: #5c5c5c;
+      --cp-text-soft: #6f6f6f;
+      --cp-accent: #b11f4b;
+      --cp-accent-hover: #9a1a41;
+      --cp-accent-soft: rgba(177, 31, 75, 0.08);
+      --cp-accent-fg: #ffffff;
+      --cp-success: #16a34a;
+      --cp-danger: #dc2626;
+      --cp-warning: #f59e0b;
+      --cp-link: #0078d4;
+      --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+      --cp-overlay: rgba(255, 255, 255, 0.8);
+      --cp-panel: rgba(255, 255, 255, 0.86);
+      --cp-panel-strong: rgba(255, 255, 255, 0.96);
+      --cp-sheen: rgba(255, 255, 255, 0.55);
+      --cp-highlight: rgba(177, 31, 75, 0.12);
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --cp-bg: #3d3b3a;
+      --cp-bg-elevated: #343231;
+      --cp-surface: #292929;
+      --cp-surface-soft: #2e2e2e;
+      --cp-border: #474747;
+      --cp-border-strong: #5f5f5f;
+      --cp-text: #dedede;
+      --cp-text-muted: #919191;
+      --cp-text-soft: #b0b0b0;
+      --cp-accent: #fd8ea1;
+      --cp-accent-hover: #fb7b91;
+      --cp-accent-soft: rgba(253, 142, 161, 0.14);
+      --cp-accent-fg: #1a1a1a;
+      --cp-success: #4ade80;
+      --cp-danger: #f87171;
+      --cp-warning: #fbbf24;
+      --cp-link: #4da6ff;
+      --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+      --cp-overlay: rgba(41, 41, 41, 0.88);
+      --cp-panel: rgba(41, 41, 41, 0.72);
+      --cp-panel-strong: rgba(41, 41, 41, 0.96);
+      --cp-sheen: rgba(255, 255, 255, 0.04);
+      --cp-highlight: rgba(253, 142, 161, 0.12);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--cp-text); background: var(--cp-bg); font: 15px/1.5 "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif; }
+    button, select, input { font: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button { cursor: pointer; color: var(--cp-text); background: var(--cp-surface); border: 1px solid var(--cp-border); border-radius: .625rem; padding: 8px 12px; }
+    button:hover { background: var(--cp-surface-soft); }
+    button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--cp-link); outline-offset: 2px; }
+    button:disabled { cursor: wait; opacity: .65; }
+    a { color: var(--cp-link); }
+    header { min-height: 76px; border-bottom: 1px solid var(--cp-border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--cp-surface); }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark { width: 42px; height: 42px; flex: 0 0 42px; display: grid; place-items: center; font-size: 26px; color: var(--cp-accent); border: 1px solid var(--cp-border); border-radius: 12px; background: var(--cp-accent-soft); }
+    h1 { font-size: 22px; line-height: 1.15; margin: 0; letter-spacing: -.025em; }
+    .subtitle { font-size: 12px; color: var(--cp-text-muted); margin: 4px 0 0; }
+    .header-tools { display: flex; gap: 12px; align-items: center; }
+    .status { font-size: 12px; color: var(--cp-text-muted); }
+    .primary { color: var(--cp-accent-fg); border-color: var(--cp-accent); background: var(--cp-accent); font-weight: 600; }
+    .primary:hover { background: var(--cp-accent-hover); }
+    main { display: grid; grid-template-columns: 348px minmax(0, 1fr); height: calc(100dvh - 77px); min-height: 450px; }
+    aside { overflow: auto; border-right: 1px solid var(--cp-border); background: var(--cp-bg-elevated); }
+    section { padding: 18px 20px; border-bottom: 1px solid var(--cp-border); }
+    h2 { font-size: 15px; margin: 0 0 12px; }
+    .routes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .route { text-align: left; display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; font-size: 13px; }
+    .route[aria-pressed="true"] { border-color: var(--cp-accent); color: var(--cp-accent); background: var(--cp-accent-soft); font-weight: 600; }
+    .route span { font-size: 17px; line-height: 1; margin-left: 4px; }
+    .route:first-child { grid-column: 1 / -1; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat { padding: 12px; border: 1px solid var(--cp-border); border-radius: .625rem; background: var(--cp-surface); }
+    .stat strong { display: block; font-size: 24px; line-height: 1.1; letter-spacing: -.04em; }
+    .stat span { font-size: 11px; color: var(--cp-text-muted); }
+    .note { margin: 10px 0 0; font-size: 12px; color: var(--cp-text-muted); }
+    .layer-options { margin-top: 12px; }
+    .layer-options summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--cp-text); }
+    .switches { display: grid; gap: 8px; margin-top: 14px; }
+    label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; }
+    label input { width: 15px; height: 15px; accent-color: var(--cp-accent); }
+    .swatch { display: inline-block; width: 19px; height: 4px; flex: 0 0 19px; border-radius: 5px; background: var(--cp-accent); }
+    .spreader { background: var(--cp-link); }
+    .alert { background: var(--cp-warning); }
+    .dot { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; border: 2px solid var(--cp-accent); }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+    .tab { flex: 1; padding: 7px; font-size: 12px; font-weight: 600; }
+    .tab[aria-pressed="true"] { color: var(--cp-accent); background: var(--cp-accent-soft); border-color: var(--cp-accent); }
+    .list { display: grid; gap: 7px; }
+    .list-item { display: block; width: 100%; text-align: left; font-size: 13px; line-height: 1.35; padding: 10px 12px; }
+    .list-item small { display: block; color: var(--cp-text-muted); font-size: 11px; margin-top: 4px; }
+    .empty { font-size: 13px; color: var(--cp-text-muted); padding: 10px 0; margin: 0; }
+    .source-list { font-size: 12px; margin: 0; padding-left: 16px; color: var(--cp-text-muted); }
+    .source-list li + li { margin-top: 6px; }
+    #feed-issues { color: var(--cp-danger); font-size: 12px; margin: 10px 0 0; }
+    #map { min-height: 300px; height: 100%; background: var(--cp-bg); }
+    .map-wrap { position: relative; min-height: 0; }
+    .map-legend { position: absolute; z-index: 500; bottom: 26px; left: 14px; max-width: calc(100% - 28px); padding: 10px 13px; background: var(--cp-panel-strong); border: 1px solid var(--cp-border); border-radius: .625rem; font-size: 11px; pointer-events: none; }
+    .legend-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .legend-item { display: inline-flex; gap: 5px; align-items: center; }
+    .age-line { width: 20px; height: 4px; display: inline-block; border-radius: 2px; background: var(--cp-accent); }
+    .map-pin { display: grid; place-items: center; width: 24px; height: 24px; background: var(--cp-surface); border: 2px solid var(--cp-link); color: var(--cp-link); font-weight: 700; font-size: 13px; border-radius: 50%; box-shadow: 0 1px 3px var(--cp-border-strong); }
+    .map-pin.weather { border-color: var(--cp-text-muted); color: var(--cp-text); font-size: 11px; }
+    .map-pin.alert-pin { border-color: var(--cp-warning); color: var(--cp-text); }
+    .leaflet-container { font-family: inherit; }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-control-zoom a, .leaflet-control-attribution { background: var(--cp-surface) !important; color: var(--cp-text) !important; }
+    .leaflet-popup-content { margin: 13px 16px; min-width: 195px; max-width: min(320px, 72vw); }
+    .leaflet-container a { color: var(--cp-link); }
+    .leaflet-popup-content h3 { margin: 0 0 6px; font-size: 14px; line-height: 1.3; }
+    .leaflet-popup-content p { margin: 6px 0; white-space: pre-line; }
+    .leaflet-popup-content img { display: block; max-width: 100%; width: 320px; height: auto; margin: 9px 0; border-radius: 5px; background: var(--cp-bg); }
+    .popup-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .popup-actions button { font-size: 12px; padding: 5px 8px; }
+    @media (max-width: 760px) {
+      header { padding: 12px; min-height: 68px; }
+      h1 { font-size: 18px; }
+      .header-tools .status { display: none; }
+      .brand-mark { width: 34px; height: 34px; flex-basis: 34px; font-size: 22px; }
+      .subtitle { font-size: 11px; }
+      main { height: auto; min-height: 0; display: flex; flex-direction: column; }
+      .map-wrap { order: -1; height: 53dvh; min-height: 310px; }
+      aside { overflow: visible; border-right: 0; }
+      section { padding: 16px; }
+      .routes { grid-template-columns: 1fr 1fr; }
+      .route { padding: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">❄</div>
+      <div>
+        <h1>Eastside Winter Roads</h1>
+        <p class="subtitle">Redmond · Snoqualmie Valley</p>
+      </div>
+    </div>
+    <div class="header-tools">
+      <span id="last-check" class="status" aria-live="polite">Connecting to public feeds…</span>
+      <button id="refresh" class="primary">Refresh</button>
+    </div>
+  </header>
+  <main>
+    <aside aria-label="Map controls">
+      <section>
+        <h2>Commute corridors</h2>
+        <div id="routes" class="routes"></div>
+      </section>
+      <section>
+        <h2>Winter activity <span class="status">· last 12 hours</span></h2>
+        <div class="stats">
+          <div class="stat"><strong id="track-count">—</strong><span>countywide tracks</span></div>
+          <div class="stat"><strong id="unit-count">—</strong><span>reporting units</span></div>
+        </div>
+        <p class="note" id="plow-time" aria-live="polite">Checking county track data…</p>
+        <details class="layer-options">
+        <summary>Map layers and track details</summary>
+        <div class="switches">
+          <label><input id="show-plows" type="checkbox" checked><span class="swatch"></span> Plowed roads</label>
+          <label><input id="show-spreaders" type="checkbox" checked><span class="swatch spreader"></span> Sanded / treated roads</label>
+          <label><input id="show-units" type="checkbox" checked><span class="dot"></span> Last recorded track endpoints</label>
+          <label><input id="show-cameras" type="checkbox" checked> Traffic cameras</label>
+          <label><input id="show-alerts" type="checkbox" checked><span class="swatch alert"></span> Road alerts and closures</label>
+          <label><input id="show-weather" type="checkbox"> Weather stations</label>
+        </div>
+        <p class="note">Track endpoints are estimates from reported treatment activity. The separate vehicle-position feed is unavailable. Track age is based on the reported end time.</p>
+        </details>
+        <p id="feed-issues" role="status" hidden></p>
+      </section>
+      <section>
+        <div class="tabs" aria-label="Local data">
+          <button class="tab" data-tab="cameras" aria-pressed="true">Cameras <span id="camera-count"></span></button>
+          <button class="tab" data-tab="alerts" aria-pressed="false">Alerts <span id="alert-count"></span></button>
+          <button class="tab" data-tab="weather" aria-pressed="false">Weather <span id="weather-count"></span></button>
+        </div>
+        <div id="details" class="list" aria-live="polite"><p class="empty">Loading local feeds…</p></div>
+      </section>
+      <section>
+        <h2>Official sources</h2>
+        <ul class="source-list">
+          <li><a href="https://winter-response.kingcounty.gov/" target="_blank" rel="noopener">King County winter response</a> · <a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/AVL_LiGOplowdata/MapServer" target="_blank" rel="noopener">Track API</a></li>
+          <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-closures" target="_blank" rel="noopener">King County road closures</a></li>
+          <li><a href="https://gis.redmond.gov/traffic/" target="_blank" rel="noopener">Redmond traffic cameras and alerts</a></li>
+          <li><a href="https://wsdot.com/travel/real-time/cameras/road/202/Redmond/Fall%20City" target="_blank" rel="noopener">WSDOT SR 202 cameras</a> · <a href="https://wsdot.com/travel/real-time/map/" target="_blank" rel="noopener">Travel map</a></li>
+        </ul>
+        <p class="note">Feeds refresh every 5 minutes. Road reports can be delayed or incomplete. Use the official travel sources for current conditions. Data provided by WSDOT.</p>
+      </section>
+    </aside>
+    <div class="map-wrap">
+      <div id="map" aria-label="Interactive map of winter road activity"></div>
+      <div class="map-legend">
+        <div class="legend-row" style="margin-bottom:5px">
+          <span class="legend-item"><i class="swatch"></i> Plowed</span>
+          <span class="legend-item"><i class="swatch spreader"></i> Treated</span>
+          <span class="legend-item"><i class="dot"></i> Last track end</span>
+          <span class="legend-item"><i class="swatch" style="background:var(--cp-danger)"></i> Closed</span>
+          <span class="legend-item"><i class="swatch alert"></i> Alert</span>
+        </div>
+        <div class="legend-row">
+          <span>Track age</span>
+          <span class="legend-item"><i class="age-line"></i> Under 1h</span>
+          <span class="legend-item"><i class="age-line" style="opacity:.65"></i> 1–3h</span>
+          <span class="legend-item"><i class="age-line" style="opacity:.3"></i> 3–12h</span>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
