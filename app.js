@@ -367,7 +367,7 @@ function latestRedmondPositions(features) {
 }
 
 const countyAlertPrefix = "roads.CurrentClosures_View.";
-const countyAlertFieldNames = ["ClosureID", "ClosureName", "LocationLimits", "StatusID", "ClosureReason", "ActualClosedDate", "ActualOpenDate", "DBModDate", "Comment"];
+const countyAlertFieldNames = ["ClosureID", "ClosureName", "LocationLimits", "StatusID", "ClosureReason", "StatusOther", "ActualClosedDate", "ActualOpenDate", "PlannedOpenDate", "DBModDate", "Comment"];
 const redmondAlertFields = "AlertID,AlertName,LocationDescription,TrafficImpactDescription,AlertStatus,AlertStartDate,AlertEndDate";
 const stateAlertFields = "OBJECTID,Road,HeadlineMessage,LastModifiedDate,RoadClosedFlag";
 
@@ -651,11 +651,27 @@ function renderAlerts() {
         const closed = get("StatusID") === 1;
         const reopened = get("StatusID") === 2;
         const openedAt = get("ActualOpenDate");
+        const closedAt = get("ActualClosedDate");
+        const plannedOpen = get("PlannedOpenDate");
+        const name = get("ClosureName") || get("LocationLimits");
+        const location = cleanText(get("LocationLimits"));
+        const reason = cleanText(get("ClosureReason"));
+        const description = cleanText(get("StatusOther"));
+        const comment = cleanText(get("Comment"));
+        // My Commute uses StatusOther for the detailed explanation of an "Other" reason,
+        // and as supplemental information when a standard reason is selected.
+        const reasons = [...new Set([reason.toLowerCase() !== "other" ? reason : "", description, comment].filter(Boolean))];
         item = {
-          name: get("ClosureName") || get("LocationLimits"), source: agency,
+          name, source: agency,
           status: closed ? "Reported closed" : reopened ? "Reported open" : "Reported restriction",
-          details: [get("LocationLimits"), get("ClosureReason"), get("Comment"),
-            reopened && openedAt ? "Reopened " + stamp(openedAt) : "", "Updated " + stamp(get("DBModDate"))],
+          details: [
+            location && location !== cleanText(name) ? location : "",
+            reasons.length ? (reopened ? "Original reason: " : "Reason: ") + reasons.join("\n") : "Detailed reason unavailable",
+            closedAt ? (closed || reopened ? "Closed " : "Effective ") + stamp(closedAt) : "",
+            reopened && openedAt ? "Reopened " + stamp(openedAt) : "",
+            !reopened && plannedOpen ? "Expected reopening " + stamp(plannedOpen) : "",
+            "Updated " + stamp(get("DBModDate"))
+          ],
           url: "https://gismaps.kingcounty.gov/mycommute/default.aspx?clid=" + get("ClosureID"), closed, reopened
         };
         key = id + get("ClosureID");
