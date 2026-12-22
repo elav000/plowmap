@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Eastside Winter Roads</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20x%3D%2250%22%20y%3D%2250%22%20dominant-baseline%3D%22central%22%20text-anchor%3D%22middle%22%20font-size%3D%2282%22%3E%E2%9D%84%EF%B8%8F%3C%2Ftext%3E%3C%2Fsvg%3E">
   <script>
     (() => {
       const param = new URLSearchParams(window.location.search).get("scoutTheme");
@@ -88,9 +88,6 @@
     aside { overflow: auto; border-right: 1px solid var(--cp-border); background: var(--cp-bg-elevated); }
     section { padding: 18px 20px; border-bottom: 1px solid var(--cp-border); }
     h2 { font-size: 15px; margin: 0 0 12px; }
-    .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-    .section-heading h2 { margin: 0; }
-    .section-heading a { font-size: 12px; }
     .routes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .route { text-align: left; display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; font-size: 13px; }
     .route[aria-pressed="true"] { border-color: var(--cp-accent); color: var(--cp-accent); background: var(--cp-accent-soft); font-weight: 600; }
@@ -118,13 +115,19 @@
     .tab[aria-pressed="true"] { color: var(--cp-accent); background: var(--cp-accent-soft); border-color: var(--cp-accent); }
     .list { display: grid; gap: 7px; }
     .sort-note { margin: 0 0 3px; color: var(--cp-text-muted); font-size: 11px; }
-    .local-data-summary { cursor: pointer; list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: -11px -11px 0; padding: 8px 10px; background: var(--cp-chrome); color: var(--cp-chrome-text); font: bold 14px/1.25 "Courier New", Courier, monospace; }
-    .local-data-summary::-webkit-details-marker { display: none; }
-    .local-data-summary::before { content: "▸"; }
-    #local-data-panel[open] .local-data-summary::before { content: "▾"; }
-    .local-data-summary #local-data-counts { margin-left: auto; font: 11px/1.25 Verdana, Geneva, sans-serif; white-space: nowrap; }
-    #local-data-panel[open] .local-data-summary { margin-bottom: 11px; }
-    #local-data-panel:not([open]) .local-data-summary { margin-bottom: -11px; }
+    .sidebar-summary { cursor: pointer; list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: -11px -11px 0; padding: 8px 10px; background: var(--cp-chrome); color: var(--cp-chrome-text); font: bold 14px/1.25 "Courier New", Courier, monospace; }
+    .sidebar-summary::-webkit-details-marker { display: none; }
+    .sidebar-summary::before { content: "▸"; }
+    .sidebar-panel[open] > .sidebar-summary::before { content: "▾"; }
+    .sidebar-panel[open] > .sidebar-summary { margin-bottom: 11px; }
+    .sidebar-panel:not([open]) > .sidebar-summary { margin-bottom: -11px; }
+    .sidebar-summary .panel-info, .sidebar-summary .resource-jump { margin-left: auto; font: 11px/1.25 Verdana, Geneva, sans-serif; }
+    .sidebar-summary .resource-jump { color: var(--cp-stripe); }
+    .sidebar-summary .panel-info { white-space: nowrap; }
+    .sidebar-summary .panel-warning { color: var(--cp-stripe); font: bold 11px/1.25 Verdana, Geneva, sans-serif; }
+    .sidebar-toolbar { position: sticky; top: 0; z-index: 10; display: flex; justify-content: flex-end; padding: 5px 8px; background: var(--cp-bg-elevated); border-bottom: 1px solid var(--cp-border); }
+    #sidebar-all { padding: 3px 8px; font-size: 11px; }
+    .sidebar-panel[open] > .sidebar-summary .collapsed-only { display: none; }
     .list-item { display: block; width: 100%; text-align: left; font-size: 13px; line-height: 1.35; padding: 10px 12px; }
     .list-item small { display: block; color: var(--cp-text-muted); font-size: 11px; margin-top: 4px; }
     .empty { font-size: 13px; color: var(--cp-text-muted); padding: 10px 0; margin: 0; }
@@ -241,6 +244,8 @@
     }
     h1 { font: bold 25px/1.1 "Courier New", Courier, monospace; letter-spacing: -1.3px; }
     .subtitle { color: var(--cp-chrome-text); font-size: 12px; }
+    #sidebar-toggle { flex: 0 0 auto; background: var(--cp-surface); color: var(--cp-text); font-weight: 600; }
+    #sidebar-toggle:hover { background: var(--cp-surface-soft); }
     .header-tools .status {
       background: var(--cp-surface); color: var(--cp-text); border: 2px inset var(--cp-border);
       padding: 6px 9px; font: 11px/1.3 "Courier New", Courier, monospace;
@@ -256,6 +261,8 @@
     .primary { background: var(--cp-stripe); color: var(--cp-stripe-text); font-weight: bold; border: 2px outset var(--cp-stripe); }
     .primary:hover { background: var(--cp-stripe); filter: brightness(1.08); }
     main { flex: 1; height: auto; min-height: 0; grid-template-columns: 354px minmax(0, 1fr); }
+    body.sidebar-hidden main { grid-template-columns: minmax(0, 1fr); }
+    #sidebar[hidden] { display: none; }
     aside {
       background: repeating-linear-gradient(0deg, var(--cp-bg), var(--cp-bg) 3px, var(--cp-bg-elevated) 3px, var(--cp-bg-elevated) 4px);
       border-right: 3px ridge var(--cp-border);
@@ -266,13 +273,7 @@
       border-top-color: var(--cp-bevel-light); border-left-color: var(--cp-bevel-light);
       box-shadow: 1px 1px 0 var(--cp-border-strong);
     }
-    .section-heading, section > h2 {
-      margin: -11px -11px 11px; padding: 7px 10px;
-      background: var(--cp-chrome); color: var(--cp-chrome-text);
-    }
     h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35px; }
-    .section-heading a { color: var(--cp-stripe); }
-    section > h2 .status { color: var(--cp-chrome-text); font-size: 11px; }
     .route { padding: 7px 8px; font-size: 12px; }
     .route[aria-pressed="true"], .tab[aria-pressed="true"] {
       background: var(--cp-accent); color: var(--cp-accent-fg);
@@ -352,6 +353,11 @@
       header { padding: 10px 12px 16px; min-height: 68px; }
       h1 { font-size: 19px; letter-spacing: -.8px; }
       .header-tools .status { display: none; }
+      .header-tools { gap: 6px; }
+      #sidebar-toggle { padding: 7px 9px; }
+      #sidebar-toggle-label { display: none; }
+      body.sidebar-hidden { height: 100dvh; }
+      body.sidebar-hidden .map-wrap { height: auto; flex: 1; min-height: 0; }
       .brand-mark { width: 34px; height: 34px; flex-basis: 34px; font-size: 22px; }
       .subtitle { font-size: 11px; }
       main { height: auto; min-height: 0; display: flex; flex-direction: column; }
@@ -377,61 +383,64 @@
     </div>
     <div class="header-tools">
       <span id="last-check" class="status" aria-live="polite">Connecting to public feeds…</span>
+      <button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Hide pane" title="Hide pane"><span id="sidebar-toggle-icon" aria-hidden="true">◀</span> <span id="sidebar-toggle-label">Hide pane</span></button>
       <button id="refresh" class="primary">Refresh</button>
     </div>
   </header>
   <main>
-    <aside aria-label="Map controls">
+    <aside id="sidebar" aria-label="Map controls">
+      <div class="sidebar-toolbar"><button id="sidebar-all" type="button">Collapse all</button></div>
       <section>
-        <div class="section-heading">
-          <h2>Commute corridors</h2>
-          <a href="#resources">Resources ↓</a>
-        </div>
-        <div id="routes" class="routes"></div>
-        <details class="layer-options" id="view-settings" open>
-          <summary>Location &amp; saved view</summary>
-          <div class="view-actions">
-            <button id="locate">Locate me</button>
-            <button id="save-view">Save view</button>
-            <button id="restore-view" disabled>Saved view</button>
+        <details id="commute-panel" class="sidebar-panel" open>
+          <summary class="sidebar-summary"><span>Commute corridors</span><a class="resource-jump" href="#resources">Resources ↓</a><span id="corridor-summary" class="panel-info collapsed-only">All commute roads</span></summary>
+          <div id="routes" class="routes"></div>
+          <details class="layer-options" id="view-settings" open>
+            <summary>Location &amp; saved view</summary>
+            <div class="view-actions">
+              <button id="locate">Locate me</button>
+              <button id="save-view">Save view</button>
+              <button id="restore-view" disabled>Saved view</button>
+            </div>
+            <label class="startup-control" for="startup-mode">Open map at
+              <select id="startup-mode">
+                <option value="last">Last map view</option>
+                <option value="commute">Commute area</option>
+                <option value="saved" disabled>Saved view</option>
+                <option value="location">My location</option>
+              </select>
+            </label>
+            <p id="location-status" class="note" role="status">Pan and zoom, then save the view on this browser.</p>
+          </details>
+        </details>
+      </section>
+      <section>
+        <details id="winter-panel" class="sidebar-panel" open>
+          <summary class="sidebar-summary"><span>Winter activity · 12h</span><span id="winter-summary" class="panel-info collapsed-only">—</span><span id="winter-warning" class="panel-warning" hidden></span></summary>
+          <div class="stats">
+            <div class="stat"><strong id="track-count">—</strong><span>countywide tracks</span></div>
+            <div class="stat"><strong id="unit-count">—</strong><span>county reporting units</span></div>
           </div>
-          <label class="startup-control" for="startup-mode">Open map at
-            <select id="startup-mode">
-              <option value="last">Last map view</option>
-              <option value="commute">Commute area</option>
-              <option value="saved" disabled>Saved view</option>
-              <option value="location">My location</option>
-            </select>
-          </label>
-          <p id="location-status" class="note" role="status">Pan and zoom, then save the view on this browser.</p>
+          <p class="note" id="plow-time" aria-live="polite">Checking county track data…</p>
+          <p class="note" id="redmond-plow-time" aria-live="polite">Checking Redmond snow routes and GPS…</p>
+          <details class="layer-options" id="layer-settings">
+            <summary>Map layers and track details</summary>
+            <div class="switches">
+              <label><input id="show-plows" type="checkbox" checked><span class="swatch"></span> Plowed roads</label>
+              <label><input id="show-spreaders" type="checkbox" checked><span class="swatch spreader"></span> Sanded / treated roads</label>
+              <label><input id="show-units" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🚚</span> Last recorded vehicle locations</label>
+              <label><input id="show-cameras" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">📷</span> Traffic cameras</label>
+              <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Closures, alerts and reopenings</label>
+              <label><input id="show-weather" type="checkbox"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather stations</label>
+            </div>
+            <p class="note">County truck markers are estimated from the last treatment track. Redmond markers show the city's last reported GPS positions. City route ages use Redmond’s reported hours since plowing.</p>
+          </details>
+          <p id="cache-status" class="note" role="status" hidden></p>
+          <p id="feed-issues" role="status" hidden></p>
         </details>
       </section>
       <section>
-        <h2>Winter activity <span class="status">· last 12 hours</span></h2>
-        <div class="stats">
-          <div class="stat"><strong id="track-count">—</strong><span>countywide tracks</span></div>
-          <div class="stat"><strong id="unit-count">—</strong><span>county reporting units</span></div>
-        </div>
-        <p class="note" id="plow-time" aria-live="polite">Checking county track data…</p>
-        <p class="note" id="redmond-plow-time" aria-live="polite">Checking Redmond snow routes and GPS…</p>
-        <details class="layer-options">
-        <summary>Map layers and track details</summary>
-        <div class="switches">
-          <label><input id="show-plows" type="checkbox" checked><span class="swatch"></span> Plowed roads</label>
-          <label><input id="show-spreaders" type="checkbox" checked><span class="swatch spreader"></span> Sanded / treated roads</label>
-          <label><input id="show-units" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🚚</span> Last recorded vehicle locations</label>
-          <label><input id="show-cameras" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">📷</span> Traffic cameras</label>
-          <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Closures, alerts and reopenings</label>
-          <label><input id="show-weather" type="checkbox"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather stations</label>
-        </div>
-        <p class="note">County truck markers are estimated from the last treatment track. Redmond markers show the city's last reported GPS positions. City route ages use Redmond’s reported hours since plowing.</p>
-        </details>
-        <p id="cache-status" class="note" role="status" hidden></p>
-        <p id="feed-issues" role="status" hidden></p>
-      </section>
-      <section>
-        <details id="local-data-panel">
-          <summary class="local-data-summary"><span>Cameras, alerts &amp; weather</span><span id="local-data-counts">—</span></summary>
+        <details id="local-data-panel" class="sidebar-panel">
+          <summary class="sidebar-summary"><span>Cameras, alerts &amp; weather</span><span id="local-data-counts" class="panel-info">—</span></summary>
           <div class="tabs" aria-label="Local data">
             <button class="tab" data-tab="cameras" aria-pressed="true">Cameras <span id="camera-count"></span></button>
             <button class="tab" data-tab="alerts" aria-pressed="false">Alerts <span id="alert-count"></span></button>
@@ -441,47 +450,49 @@
         </details>
       </section>
       <section id="resources">
-        <h2>Resources</h2>
-        <h3 class="resource-heading">King County winter response</h3>
-        <ul class="source-list">
-          <li><a href="https://winter-response.kingcounty.gov/" target="_blank" rel="noopener">Winter response map</a></li>
-          <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-services/maintenance/winter-weather/" target="_blank" rel="noopener">Winter weather and snow route priorities</a></li>
-          <li><a href="https://cdn.kingcounty.gov/-/media/king-county/depts/local-services/roads/roads-in-ukc/2026-27snowrouteslistpdf.pdf" target="_blank" rel="noopener">2026–27 snow route list (PDF)</a></li>
-          <li><a href="https://cdn.kingcounty.gov/-/media/king-county/depts/local-services/roads/roads-in-ukc/2026-27snowroutesmap.pdf" target="_blank" rel="noopener">2026–27 snow route map (PDF)</a></li>
-          <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-closures" target="_blank" rel="noopener">Official road closures list</a></li>
-          <li><a href="https://gismaps.kingcounty.gov/mycommute/" target="_blank" rel="noopener">My Commute map</a></li>
-          <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/traffic-cameras" target="_blank" rel="noopener">King County traffic cameras</a></li>
-        </ul>
-        <h3 class="resource-heading">City and state travel information</h3>
-        <ul class="source-list">
-          <li><a href="https://gis.redmond.gov/traffic/" target="_blank" rel="noopener">Redmond traffic cameras and alerts</a></li>
-          <li><a href="https://www.arcgis.com/home/webmap/viewer.html?url=https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer&amp;source=sd" target="_blank" rel="noopener">Redmond snow routes and GPS positions</a></li>
-          <li><a href="https://www.redmond.gov/707/Snow-Ice-Response" target="_blank" rel="noopener">Redmond snow and ice response</a></li>
-          <li><a href="https://www.kirklandwa.gov/snow" target="_blank" rel="noopener">Kirkland live snowplow map</a></li>
-          <li><a href="https://bellevuewa.gov/city-news/winter-response-map" target="_blank" rel="noopener">Bellevue winter response map information</a></li>
-          <li><a href="https://www.issaquahwa.gov/snowplow" target="_blank" rel="noopener">Issaquah snow route status map</a></li>
-          <li><a href="https://snohomishcountywa.gov/2113/Snow-and-Ice-Response" target="_blank" rel="noopener">Snohomish County snow and ice response</a></li>
-          <li><a href="https://apps.wsdot.wa.gov/travel/operations-services/snow-and-ice-plan" target="_blank" rel="noopener">WSDOT snow and ice plan</a></li>
-          <li><a href="https://wsdot.com/travel/real-time/cameras/road/202/Redmond/Fall%20City" target="_blank" rel="noopener">SR 202 cameras, Redmond to Fall City</a></li>
-          <li><a href="https://wsdot.com/travel/real-time/map/" target="_blank" rel="noopener">WSDOT real-time travel map</a></li>
-          <li><a href="https://wsdot.wa.gov/traffic/api/" target="_blank" rel="noopener">WSDOT traveler information API guide</a></li>
-        </ul>
-        <details class="resource-apis">
-          <summary>Public data services used by this map</summary>
+        <details id="resources-panel" class="sidebar-panel">
+          <summary class="sidebar-summary"><span>Resources</span></summary>
+          <h3 class="resource-heading">King County winter response</h3>
           <ul class="source-list">
-            <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/AVL_LiGOplowdata/MapServer" target="_blank" rel="noopener">King County plow and sanding tracks</a></li>
-            <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/KingCo_Road_Alerts/MapServer" target="_blank" rel="noopener">King County road alerts and cameras</a></li>
-            <li><a href="https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer" target="_blank" rel="noopener">King County basemap</a></li>
-            <li><a href="https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer" target="_blank" rel="noopener">Redmond snow routes and GPS reports</a></li>
-            <li><a href="https://gis.redmond.gov/arcgis/rest/services/Traffic/Cameras/MapServer" target="_blank" rel="noopener">Redmond traffic cameras</a></li>
-            <li><a href="https://gis.redmond.gov/arcgis/rest/services/Traffic/Alerts/FeatureServer" target="_blank" rel="noopener">Redmond road alerts</a></li>
-            <li><a href="https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoCamerasWeather/FeatureServer" target="_blank" rel="noopener">WSDOT cameras and weather stations</a></li>
-            <li><a href="https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer" target="_blank" rel="noopener">WSDOT road alerts</a></li>
-            <li><a href="https://wsdot.wa.gov/about/policies/use-travel-information" target="_blank" rel="noopener">WSDOT travel information policy</a></li>
-          <li><a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo hourly weather forecast API</a></li>
+            <li><a href="https://winter-response.kingcounty.gov/" target="_blank" rel="noopener">Winter response map</a></li>
+            <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-services/maintenance/winter-weather/" target="_blank" rel="noopener">Winter weather and snow route priorities</a></li>
+            <li><a href="https://cdn.kingcounty.gov/-/media/king-county/depts/local-services/roads/roads-in-ukc/2026-27snowrouteslistpdf.pdf" target="_blank" rel="noopener">2026–27 snow route list (PDF)</a></li>
+            <li><a href="https://cdn.kingcounty.gov/-/media/king-county/depts/local-services/roads/roads-in-ukc/2026-27snowroutesmap.pdf" target="_blank" rel="noopener">2026–27 snow route map (PDF)</a></li>
+            <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-closures" target="_blank" rel="noopener">Official road closures list</a></li>
+            <li><a href="https://gismaps.kingcounty.gov/mycommute/" target="_blank" rel="noopener">My Commute map</a></li>
+            <li><a href="https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/traffic-cameras" target="_blank" rel="noopener">King County traffic cameras</a></li>
           </ul>
+          <h3 class="resource-heading">City and state travel information</h3>
+          <ul class="source-list">
+            <li><a href="https://gis.redmond.gov/traffic/" target="_blank" rel="noopener">Redmond traffic cameras and alerts</a></li>
+            <li><a href="https://www.arcgis.com/home/webmap/viewer.html?url=https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer&amp;source=sd" target="_blank" rel="noopener">Redmond snow routes and GPS positions</a></li>
+            <li><a href="https://www.redmond.gov/707/Snow-Ice-Response" target="_blank" rel="noopener">Redmond snow and ice response</a></li>
+            <li><a href="https://www.kirklandwa.gov/snow" target="_blank" rel="noopener">Kirkland live snowplow map</a></li>
+            <li><a href="https://bellevuewa.gov/city-news/winter-response-map" target="_blank" rel="noopener">Bellevue winter response map information</a></li>
+            <li><a href="https://www.issaquahwa.gov/snowplow" target="_blank" rel="noopener">Issaquah snow route status map</a></li>
+            <li><a href="https://snohomishcountywa.gov/2113/Snow-and-Ice-Response" target="_blank" rel="noopener">Snohomish County snow and ice response</a></li>
+            <li><a href="https://apps.wsdot.wa.gov/travel/operations-services/snow-and-ice-plan" target="_blank" rel="noopener">WSDOT snow and ice plan</a></li>
+            <li><a href="https://wsdot.com/travel/real-time/cameras/road/202/Redmond/Fall%20City" target="_blank" rel="noopener">SR 202 cameras, Redmond to Fall City</a></li>
+            <li><a href="https://wsdot.com/travel/real-time/map/" target="_blank" rel="noopener">WSDOT real-time travel map</a></li>
+            <li><a href="https://wsdot.wa.gov/traffic/api/" target="_blank" rel="noopener">WSDOT traveler information API guide</a></li>
+          </ul>
+          <details class="resource-apis" id="resource-api-panel">
+            <summary>Public data services used by this map</summary>
+            <ul class="source-list">
+              <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/AVL_LiGOplowdata/MapServer" target="_blank" rel="noopener">King County plow and sanding tracks</a></li>
+              <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/KingCo_Road_Alerts/MapServer" target="_blank" rel="noopener">King County road alerts and cameras</a></li>
+              <li><a href="https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer" target="_blank" rel="noopener">King County basemap</a></li>
+              <li><a href="https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer" target="_blank" rel="noopener">Redmond snow routes and GPS reports</a></li>
+              <li><a href="https://gis.redmond.gov/arcgis/rest/services/Traffic/Cameras/MapServer" target="_blank" rel="noopener">Redmond traffic cameras</a></li>
+              <li><a href="https://gis.redmond.gov/arcgis/rest/services/Traffic/Alerts/FeatureServer" target="_blank" rel="noopener">Redmond road alerts</a></li>
+              <li><a href="https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoCamerasWeather/FeatureServer" target="_blank" rel="noopener">WSDOT cameras and weather stations</a></li>
+              <li><a href="https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer" target="_blank" rel="noopener">WSDOT road alerts</a></li>
+              <li><a href="https://wsdot.wa.gov/about/policies/use-travel-information" target="_blank" rel="noopener">WSDOT travel information policy</a></li>
+              <li><a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo hourly weather forecast API</a></li>
+            </ul>
+          </details>
+          <p class="note">Feeds refresh every 5 minutes. Road reports can be delayed or incomplete. Use the official travel sources for current conditions. Data provided by WSDOT.</p>
         </details>
-        <p class="note">Feeds refresh every 5 minutes. Road reports can be delayed or incomplete. Use the official travel sources for current conditions. Data provided by WSDOT.</p>
       </section>
     </aside>
     <div class="map-wrap">

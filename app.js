@@ -26,6 +26,27 @@ const routes = [
   { name: "King County overview", bounds: [[47.11, -122.45], [47.79, -121.17]], match: /.*/ }
 ];
 
+const SIDEBAR_VISIBILITY_KEY = "eastside-winter-roads-sidebar-visible-v1";
+let sidebarVisible = true;
+try {
+  sidebarVisible = localStorage.getItem(SIDEBAR_VISIBILITY_KEY) !== "false";
+} catch {
+  // Default to the visible sidebar when storage is unavailable.
+}
+
+function updateSidebarVisibility() {
+  $("sidebar").hidden = !sidebarVisible;
+  document.body.classList.toggle("sidebar-hidden", !sidebarVisible);
+  const toggle = $("sidebar-toggle");
+  const label = sidebarVisible ? "Hide pane" : "Show pane";
+  toggle.setAttribute("aria-expanded", String(sidebarVisible));
+  toggle.setAttribute("aria-label", label);
+  toggle.title = label;
+  $("sidebar-toggle-icon").textContent = sidebarVisible ? "◀" : "▶";
+  $("sidebar-toggle-label").textContent = label;
+}
+updateSidebarVisibility();
+
 const map = L.map("map", { zoomControl: true, preferCanvas: true });
 L.tileLayer("https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer/tile/{z}/{y}/{x}", {
   maxZoom: 19,
@@ -130,19 +151,71 @@ function alertCategory(item) {
 
 let activeRoute = routes[0];
 let activeTab = "cameras";
-const LOCAL_PANEL_KEY = "eastside-winter-roads-local-panel-v1";
-try {
-  $("local-data-panel").open = localStorage.getItem(LOCAL_PANEL_KEY) === "open";
-} catch {
-  // The panel can still be opened in this session.
-}
-$("local-data-panel").addEventListener("toggle", () => {
+// Preserve the independently selected state of every sidebar disclosure.
+const sidebarPanels = {
+  "commute-panel": "eastside-winter-roads-commute-panel-v1",
+  "view-settings": "eastside-winter-roads-view-settings-panel-v1",
+  "winter-panel": "eastside-winter-roads-winter-panel-v1",
+  "layer-settings": "eastside-winter-roads-layer-settings-panel-v1",
+  "local-data-panel": "eastside-winter-roads-local-panel-v1",
+  "resources-panel": "eastside-winter-roads-resources-panel-v1",
+  "resource-api-panel": "eastside-winter-roads-resource-api-panel-v1"
+};
+function savePanelState(id) {
   try {
-    localStorage.setItem(LOCAL_PANEL_KEY, $("local-data-panel").open ? "open" : "closed");
+    localStorage.setItem(sidebarPanels[id], $(id).open ? "open" : "closed");
   } catch {
-    // The current panel state remains usable if storage is blocked.
+    // Keep the current panel state for this session.
   }
-  if ($("local-data-panel").open) renderList();
+}
+
+function updateSidebarAll() {
+  const anyOpen = [...document.querySelectorAll(".sidebar-panel")].some(panel => panel.open);
+  $("sidebar-all").textContent = anyOpen ? "Collapse all" : "Expand all";
+}
+
+for (const [id, key] of Object.entries(sidebarPanels)) {
+  const panel = $(id);
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved !== null) panel.open = saved === "open";
+  } catch {
+    // The panel state is still usable when browser storage is unavailable.
+  }
+  panel.addEventListener("toggle", event => {
+    if (event.target !== panel) return;
+    savePanelState(id);
+    updateSidebarAll();
+    if (id === "local-data-panel" && panel.open) renderList();
+  });
+}
+$("sidebar-toggle").addEventListener("click", () => {
+  const center = map.getCenter();
+  const zoom = map.getZoom();
+  sidebarVisible = !sidebarVisible;
+  updateSidebarVisibility();
+  try {
+    localStorage.setItem(SIDEBAR_VISIBILITY_KEY, String(sidebarVisible));
+  } catch {
+    // Keep the selected pane visibility for this session.
+  }
+  map.invalidateSize({ pan: false, animate: false });
+  map.setView(center, zoom, { animate: false, reset: true });
+});
+$("sidebar-all").addEventListener("click", () => {
+  const expand = ![...document.querySelectorAll(".sidebar-panel")].some(panel => panel.open);
+  for (const id of Object.keys(sidebarPanels)) {
+    $(id).open = expand;
+    savePanelState(id);
+  }
+  updateSidebarAll();
+});
+updateSidebarAll();
+document.querySelector(".resource-jump").addEventListener("click", event => {
+  event.preventDefault();
+  event.stopPropagation();
+  $("resources-panel").open = true;
+  $("resources").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 let tracks = [], cameraItems = [], alertItems = [], weatherItems = [];
 let refreshing = false;
@@ -164,6 +237,7 @@ let markerSize = loadMarkerSize();
 
 function applyRouteFilter(route) {
   activeRoute = route;
+  $("corridor-summary").textContent = route.name;
   document.querySelectorAll(".route").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.route === route.name)));
   filterCameraMarkers();
   renderList();
@@ -457,6 +531,8 @@ function renderRedmondSnow() {
   const positionsSummary = data.redmondPositions ? positions.length + " reporting vehicles" : "GPS data unavailable";
   $("redmond-plow-time").textContent = "Redmond: " + routesSummary + " · " + positionsSummary +
     (Number.isFinite(latest) ? " · latest GPS " + stamp(latest) : "");
+  $("winter-summary").textContent = (data.tracks ? tracks.length.toLocaleString() : "—") + " tracks · " +
+    (data.redmondRoutes ? routeCount : "—") + " city routes";
   groups.units.addLayer(redmondUnits);
 }
 
@@ -801,6 +877,8 @@ async function refresh() {
   const previousFetches = [...feedFetchedAt.values()];
   $("last-check").textContent = previousFetches.length ? "Refreshing · previous reports" : "Checking public feeds…";
   $("cache-status").hidden = !previousFetches.length;
+  $("winter-warning").hidden = false;
+  $("winter-warning").textContent = previousFetches.length ? "Refreshing cached reports" : "Checking feeds";
   if (previousFetches.length) {
     $("cache-status").textContent = "Refreshing in the background · oldest displayed report fetched " + stamp(Math.min(...previousFetches));
   }
@@ -831,6 +909,8 @@ async function refresh() {
   $("last-check").textContent = (failures.size ? "Partial update · " : "Checked · ") + stamp(Date.now());
   $("cache-status").hidden = true;
   $("feed-issues").hidden = !failures.size;
+  $("winter-warning").hidden = !failures.size;
+  $("winter-warning").textContent = failures.size ? "Feed issue" : "";
   $("feed-issues").textContent = failures.size ? "Feed issue: " + [...failures.values()].join(", ") + "." : "";
   renderAll();
   void reportCache.write(records);

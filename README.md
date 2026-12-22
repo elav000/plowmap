@@ -20,7 +20,7 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 - Last reported vehicle markers from Redmond GPS and county treatment-track endpoints. County markers estimate the last location of recorded treatment activity; Redmond markers use the city’s GPS reports.
 - Traffic camera snapshots supplied by King County, Redmond, and WSDOT. Click a map marker or camera in the list.
 - Interactive map legend with independent layer and track-age toggles, Hide all / Show all, and adjustable emoji marker size. Visibility and size preferences are saved in local storage.
-- Collapsible camera, alert, and weather-station panel with report counts.
+- Collapsible sidebar panels, with report counts, expand/collapse-all controls, and a full-width map mode. Panel and sidebar visibility preferences persist in local storage.
 - Local reported road closures with red-and-white striped lines, reopening notices with green check markers, other alerts, and WSDOT weather-station readings.
 - Saved and last-view map center, zoom, and corridor in browser local storage. Choose whether to open at the last map view, commute area, fixed saved view, or your browser location.
 - Hourly precipitation and snowfall forecast from Open-Meteo, using a rounded location from the saved view or allowed device location, with the Redmond area as the fallback.
