@@ -1,6 +1,6 @@
-# Eastside Winter Roads
+# King Kounty Winter Roads
 
-A small live winter-road dashboard for east Redmond, the Snoqualmie Valley, and the drive into downtown Redmond.
+A small live winter-road dashboard for King County, Washington.
 
 ## Run locally
 
@@ -14,7 +14,7 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 
 ## Map
 
-- Commute presets for West Snoqualmie Valley Road, Union Hill Road, Novelty Hill Road, and SR 202 / downtown Redmond.
+- Search for any of King County's 39 incorporated cities or look up unincorporated communities. Selecting a place centers the map and updates the local forecast.
 - Countywide reported plowing and spreading tracks from the past 12 hours, colored by treatment with solid and dashed age styles.
 - Redmond city roads colored using the city’s reported hours since plowing, with the same age styles as county tracks. City route popups include the source and approximate plowing time.
 - Last reported vehicle markers from Redmond GPS and county treatment-track endpoints. County markers estimate the last location of recorded treatment activity; Redmond markers use the city’s GPS reports.
@@ -22,8 +22,8 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 - Interactive map legend with independent layer and track-age toggles, Hide all / Show all, and adjustable emoji marker size. Visibility and size preferences are saved in local storage.
 - Collapsible sidebar panels, with report counts, expand/collapse-all controls, and a full-width map mode. Panel and sidebar visibility preferences persist in local storage.
 - Local reported road closures with red-and-white striped lines, reopening notices with green check markers, other alerts, and WSDOT weather-station readings.
-- Saved and last-view map center, zoom, and corridor in browser local storage. Choose whether to open at the last map view, commute area, fixed saved view, or your browser location.
-- Hourly precipitation and snowfall forecast from Open-Meteo, using a rounded location from the saved view or allowed device location, with the Redmond area as the fallback.
+- Saved and last-view map center and zoom in browser local storage. Choose whether to open at the last map view, King County overview, fixed saved view, or your browser location.
+- Hourly precipitation and snowfall forecast from Open-Meteo, using a rounded location from the selected city, saved view or allowed device location, with the Redmond area as the fallback.
 - Manual refresh and automatic polling every five minutes (weather forecast every 15 minutes). IndexedDB retains the most recent successful reports, including the forecast, across page loads. Cached reports are shown immediately while live updates run in the background; source errors identify the timestamp of a retained response.
 
 ## Public sources
@@ -38,8 +38,10 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 | State cameras and weather | [WSDOT TravelInfoCamerasWeather](https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoCamerasWeather/FeatureServer) (layers 0 and 1) |
 | State road alerts | [WSDOT TravelInfoRoadAlerts](https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer) |
 | Local precipitation forecast | [Open-Meteo forecast API](https://open-meteo.com/en/docs) |
+| City map extents | [King County incorporated area boundaries](https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/CITY_KC_AREA_446/FeatureServer/0) |
+| Community lookup | [Open-Meteo geocoding API](https://open-meteo.com/en/docs/geocoding-api) |
 | Map tiles | [King County Generic Base](https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer) |
 
-The Resources section links to winter-weather guidance, county snow-route documents, official travel maps and the underlying public services. County tracks are available across King County; Redmond route ages and GPS reports cover city-maintained roads. Camera, weather and closure queries cover the Redmond–Snoqualmie Valley region within a fixed bounding box. Corridor presets adjust map bounds and filter camera names. All local alerts and weather stations remain accessible. When a saved map view exists, alerts are sorted by their nearest straight-line distance from its center.
+The Resources section links to winter-weather guidance, county snow-route documents, official travel maps and the underlying public services. County tracks cover county-maintained roads across King County, while Redmond route ages and GPS reports cover city-maintained roads. County and Redmond camera and alert queries cover their respective feeds, and WSDOT queries cover a regional bounding box around King County. Camera and weather station lists show reports within the current map view, sorted by distance from the map center. All regional alerts remain accessible, sorted by their nearest straight-line distance from the saved view or current map center.
 
 County track data is collected from service activity and may be delayed. Camera providers can return an unavailable-image placeholder, and the county warns that some closures may be missing from its map feed. Refer to the [official county closures list](https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-closures), [county winter response map](https://winter-response.kingcounty.gov/), [Redmond traffic page](https://gis.redmond.gov/traffic/) and [WSDOT travel map](https://wsdot.com/travel/real-time/map/) for current information. Data provided by WSDOT under its [travel information policy](https://wsdot.wa.gov/about/policies/use-travel-information).

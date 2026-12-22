@@ -4,7 +4,7 @@ const KC = "https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/";
 const REDMOND = "https://gis.redmond.gov/arcgis/rest/services/Traffic/";
 const REDMOND_SNOW = "https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer/";
 const WSDOT = "https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/";
-const localEnvelope = "-122.16,47.56,-121.89,47.76";
+const regionalEnvelope = "-122.55,47.05,-121.05,47.83";
 const HOUR = 3600000;
 const REFRESH_INTERVAL = 5 * 60000;
 const $ = id => document.getElementById(id);
@@ -15,16 +15,6 @@ const colors = {
   closureWhite: css("--cp-closure-white"), closureOutline: css("--cp-closure-outline"),
   reopened: css("--cp-success")
 };
-
-const routes = [
-  { name: "All commute roads", bounds: [[47.61, -122.14], [47.73, -121.93]], match: /snoqualmie valley|union hill|novelty hill|ames lake|redmond way|\bSR[- ]?202\b|\b202\b|bear creek|sahalee|avondale/i },
-  { name: "Snoqualmie Valley Rd", bounds: [[47.63, -122.035], [47.747, -121.946]], match: /snoqualmie valley|ames lake|novelty hill.*valley|tolt hill/i },
-  { name: "Union Hill Rd", bounds: [[47.642, -122.12], [47.689, -121.94]], match: /union hill|ames lake|avondale.*union/i },
-  { name: "Novelty Hill Rd", bounds: [[47.673, -122.108], [47.715, -121.985]], match: /novelty hill/i },
-  { name: "SR 202 / Downtown", bounds: [[47.609, -122.145], [47.701, -121.948]], match: /\bSR[- ]?202\b|\b202\b|redmond way|bear creek (pkwy|crossing)|sahalee|leary way/i },
-  { name: "All regional cameras", bounds: [[47.56, -122.16], [47.76, -121.89]], match: /.*/ },
-  { name: "King County overview", bounds: [[47.11, -122.45], [47.79, -121.17]], match: /.*/ }
-];
 
 const SIDEBAR_VISIBILITY_KEY = "eastside-winter-roads-sidebar-visible-v1";
 let sidebarVisible = true;
@@ -149,12 +139,11 @@ function alertCategory(item) {
   return item.closed ? "closed" : item.reopened ? "reopened" : "alerts";
 }
 
-let activeRoute = routes[0];
+let selectedPlace = "King County";
 let activeTab = "cameras";
 // Preserve the independently selected state of every sidebar disclosure.
 const sidebarPanels = {
-  "commute-panel": "eastside-winter-roads-commute-panel-v1",
-  "view-settings": "eastside-winter-roads-view-settings-panel-v1",
+  "location-panel": "eastside-winter-roads-location-panel-v1",
   "winter-panel": "eastside-winter-roads-winter-panel-v1",
   "layer-settings": "eastside-winter-roads-layer-settings-panel-v1",
   "local-data-panel": "eastside-winter-roads-local-panel-v1",
@@ -177,7 +166,8 @@ function updateSidebarAll() {
 for (const [id, key] of Object.entries(sidebarPanels)) {
   const panel = $(id);
   try {
-    const saved = localStorage.getItem(key);
+    const saved = localStorage.getItem(key) ?? (id === "location-panel"
+      ? localStorage.getItem("eastside-winter-roads-commute-panel-v1") : null);
     if (saved !== null) panel.open = saved === "open";
   } catch {
     // The panel state is still usable when browser storage is unavailable.
@@ -211,12 +201,6 @@ $("sidebar-all").addEventListener("click", () => {
   updateSidebarAll();
 });
 updateSidebarAll();
-document.querySelector(".resource-jump").addEventListener("click", event => {
-  event.preventDefault();
-  event.stopPropagation();
-  $("resources-panel").open = true;
-  $("resources").scrollIntoView({ behavior: "smooth", block: "start" });
-});
 let tracks = [], cameraItems = [], alertItems = [], weatherItems = [];
 let refreshing = false;
 const MARKER_SIZE_KEY = "eastside-winter-roads-marker-size-v1";
@@ -235,33 +219,80 @@ function loadMarkerSize() {
 
 let markerSize = loadMarkerSize();
 
-function applyRouteFilter(route) {
-  activeRoute = route;
-  $("corridor-summary").textContent = route.name;
-  document.querySelectorAll(".route").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.route === route.name)));
-  filterCameraMarkers();
-  renderList();
+function updatePlace(name, namedPlace = true) {
+  selectedPlace = name;
+  $("place-summary").textContent = name;
+  $("city-input").value = namedPlace ? name : "";
+}
+
+function centerOnCity(name, updateForecast = true) {
+  cancelLocationRequest();
+  updatePlace(name);
+  map.closePopup();
+  map.fitBounds(cityViews[name], { padding: [18, 18], maxZoom: 14, animate: false });
+  if (updateForecast && name !== "King County") {
+    const center = map.getCenter();
+    weatherForecast.setLocation(center.lat, center.lng, name);
+  }
+  $("location-status").textContent = "Centered on " + name + ".";
   rememberLastView();
 }
 
-function selectRoute(route) {
+for (const name of Object.keys(cityViews)) {
+  const option = document.createElement("option");
+  option.value = name;
+  $("city-list").append(option);
+}
+
+async function searchCity(event) {
+  event.preventDefault();
+  const term = $("city-input").value.trim().replace(/,?\s+(?:WA|Washington)$/i, "").trim();
+  if (!term) return;
+  const names = Object.keys(cityViews);
+  const exact = names.find(name => name.toLowerCase() === term.toLowerCase());
+  const matches = names.filter(name => name.toLowerCase().startsWith(term.toLowerCase()));
+  if (exact || matches.length === 1) {
+    centerOnCity(exact || matches[0]);
+    return;
+  }
+  if (matches.length > 1) {
+    $("location-status").textContent = "Choose a matching city from the suggestions.";
+    return;
+  }
   cancelLocationRequest();
-  map.closePopup();
-  map.fitBounds(route.bounds, { padding: [18, 18], animate: false });
-  applyRouteFilter(route);
+  const request = ++locationRequest;
+  $("city-go").disabled = true;
+  $("location-status").textContent = "Looking up " + term + "…";
+  try {
+    const params = new URLSearchParams({ name: term + ", Washington", count: "25", language: "en", countryCode: "US" });
+    const response = await fetch("https://geocoding-api.open-meteo.com/v1/search?" + params, { signal: AbortSignal.timeout(12000) });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const result = await response.json();
+    if (request !== locationRequest) return;
+    const places = (result.results || []).filter(place => place.admin1 === "Washington" &&
+      place.admin2 === "King" && place.feature_code?.startsWith("PPL") &&
+      Number.isFinite(place.latitude) && Number.isFinite(place.longitude));
+    const place = places.find(candidate => candidate.name.toLowerCase() === term.toLowerCase()) ||
+      (places.length === 1 ? places[0] : null);
+    if (!place) {
+      $("location-status").textContent = places.length > 1
+        ? "Enter a more specific city or community name."
+        : "No matching King County city or community found.";
+      return;
+    }
+    map.closePopup();
+    updatePlace(place.name);
+    map.setView([place.latitude, place.longitude], 13, { animate: false });
+    weatherForecast.setLocation(place.latitude, place.longitude, place.name);
+    $("location-status").textContent = "Centered on " + place.name + ".";
+    rememberLastView();
+  } catch {
+    if (request === locationRequest) $("location-status").textContent = "Place lookup unavailable. Try a city from the suggestions.";
+  } finally {
+    if (request === locationRequest) $("city-go").disabled = false;
+  }
 }
-for (const route of routes) {
-  const button = document.createElement("button");
-  button.className = "route";
-  button.dataset.route = route.name;
-  button.textContent = route.name;
-  const arrow = document.createElement("span");
-  arrow.textContent = "›";
-  arrow.setAttribute("aria-hidden", "true");
-  button.append(arrow);
-  button.addEventListener("click", () => selectRoute(route));
-  $("routes").append(button);
-}
+$("city-form").addEventListener("submit", searchCity);
 document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => {
   activeTab = button.dataset.tab;
   document.querySelectorAll(".tab").forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
@@ -334,8 +365,8 @@ async function query(layer, fields, options = {}) {
       f: "geojson", where: options.where || "1=1", outFields: fields, outSR: "4326",
       returnGeometry: "true", resultRecordCount: String(pageSize), resultOffset: String(offset)
     });
-    if (options.local) {
-      params.set("geometry", localEnvelope);
+    if (options.regional) {
+      params.set("geometry", regionalEnvelope);
       params.set("geometryType", "esriGeometryEnvelope");
       params.set("inSR", "4326");
       params.set("spatialRel", "esriSpatialRelIntersects");
@@ -394,36 +425,36 @@ const feeds = [
   {
     id: "countyCameras", name: "County cameras",
     load: () => query(KC + "KingCo_Road_Alerts/MapServer/3", "Location,ImageURL,Owner,CurrentStatus,TrafficCameraID",
-      { local: true, where: "CurrentStatus = 'Active' AND Owner = 'King County'" })
+      { where: "CurrentStatus = 'Active' AND Owner = 'King County'" })
   },
   {
     id: "redmondCameras", name: "Redmond cameras",
     load: () => query(REDMOND + "Cameras/MapServer/0", "Description,ImagePath,d_Jurisdiction,TCID",
-      { local: true, where: "d_Published = 'Yes' AND d_CameraStatus = 'Enabled'" })
+      { where: "d_Published = 'Yes' AND d_CameraStatus = 'Enabled'" })
   },
   {
     id: "stateCameras", name: "WSDOT cameras",
-    load: () => query(WSDOT + "TravelInfoCamerasWeather/FeatureServer/0", "CameraTitle,ImageURL,CompassDirection", { local: true })
+    load: () => query(WSDOT + "TravelInfoCamerasWeather/FeatureServer/0", "CameraTitle,ImageURL,CompassDirection", { regional: true })
   },
   {
     id: "countyAlerts", name: "County alerts",
     load: () => query(KC + "KingCo_Road_Alerts/MapServer/0", countyAlertFieldNames.map(f => countyAlertPrefix + f).join(","),
-      { local: true, where: countyAlertPrefix + "StatusID IN (1,2,3)" })
+      { where: countyAlertPrefix + "StatusID IN (1,2,3)" })
   },
   {
     id: "redmondAlerts", name: "Redmond alerts",
     load: async () => (await Promise.all([0, 1, 2].map(id => query(REDMOND + "Alerts/FeatureServer/" + id,
-      redmondAlertFields, { local: true, where: "AlertStatus = 'ACT'" })))).flat()
+      redmondAlertFields, { where: "AlertStatus = 'ACT'" })))).flat()
   },
   {
     id: "stateAlerts", name: "WSDOT alerts",
     load: async () => (await Promise.all([0, 1, 2].map(id => query(WSDOT + "TravelInfoRoadAlerts/FeatureServer/" + id,
-      stateAlertFields, { local: true })))).flat()
+      stateAlertFields, { regional: true })))).flat()
   },
   {
     id: "weather", name: "WSDOT weather",
     load: () => query(WSDOT + "TravelInfoCamerasWeather/FeatureServer/1",
-      "WeatherStationDescription,WeatherReportDateTime,TemperatureFarhenheit,SurfaceTemperature,WindSpeed,Visibility", { local: true })
+      "WeatherStationDescription,WeatherReportDateTime,TemperatureFarhenheit,SurfaceTemperature,WindSpeed,Visibility", { regional: true })
   }
 ];
 const data = {};
@@ -628,14 +659,10 @@ function renderCameras() {
       const item = { name: p[title], source, url: image, layer: marker };
       marker.bindPopup(() => cameraPopup(item), { maxWidth: 350, minWidth: 245, autoPanPaddingTopLeft: [48, 24], autoPanPaddingBottomRight: [18, 18] });
       cameraItems.push(item);
+      marker.addTo(groups.cameras);
     }
   }
   cameraItems.sort((a, b) => a.name.localeCompare(b.name));
-  filterCameraMarkers();
-}
-function filterCameraMarkers() {
-  groups.cameras.clearLayers();
-  cameraItems.filter(inRoute).forEach(item => item.layer.addTo(groups.cameras));
 }
 
 function renderAlerts() {
@@ -757,9 +784,6 @@ function renderWeather() {
   weatherItems.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function inRoute(item) {
-  return activeRoute.match.test(item.name);
-}
 function showItem(item, group) {
   map.closePopup();
   const category = group === "alerts" ? alertCategory(item) : group;
@@ -835,42 +859,49 @@ function formatDistance(meters) {
 }
 
 function renderList() {
-  const cameras = cameraItems.filter(inRoute);
-  const sortedBySavedView = activeTab === "alerts" && viewSettings.saved;
-  const alerts = sortedBySavedView
-    ? alertItems.map(item => ({ ...item, distance: distanceToAlert(item, viewSettings.saved) }))
-      .sort((a, b) => a.distance - b.distance)
-    : [...alertItems].sort((a, b) => Number(inRoute(b)) - Number(inRoute(a)));
-  const weather = weatherItems;
+  const center = map.getCenter();
+  const bounds = map.getBounds();
+  const inView = item => bounds.contains(item.layer.getLatLng());
+  const byMapDistance = (a, b) => map.distance(center, a.layer.getLatLng()) - map.distance(center, b.layer.getLatLng());
+  const cameras = cameraItems.filter(inView);
+  const weather = weatherItems.filter(inView);
   $("camera-count").textContent = "(" + cameras.length + ")";
-  $("alert-count").textContent = "(" + alerts.length + ")";
+  $("alert-count").textContent = "(" + alertItems.length + ")";
   $("weather-count").textContent = "(" + weather.length + ")";
   const counts = $("local-data-counts");
-  counts.textContent = "📷 " + cameras.length + " · ⚠️ " + alerts.length + " · 🌡️ " + weather.length;
-  counts.setAttribute("aria-label", cameras.length + " cameras, " + alerts.length + " alerts, " + weather.length + " weather stations");
+  counts.textContent = "📷 " + cameras.length + " · ⚠️ " + alertItems.length + " · 🌡️ " + weather.length;
+  counts.setAttribute("aria-label", cameras.length + " cameras in view, " + alertItems.length + " regional alerts, " + weather.length + " weather stations in view");
   if (!$("local-data-panel").open) return;
+  const sortedBySavedView = Boolean(viewSettings.saved);
+  const alerts = activeTab === "alerts"
+    ? alertItems.map(item => ({ ...item, distance: distanceToAlert(item, viewSettings.saved || center) }))
+      .sort((a, b) => a.distance - b.distance)
+    : alertItems;
+  if (activeTab === "cameras") cameras.sort(byMapDistance);
+  if (activeTab === "weather") weather.sort(byMapDistance);
   const items = { cameras, alerts, weather }[activeTab];
   const list = $("details");
   list.replaceChildren();
   if (!items.length) {
     const empty = document.createElement("p");
     empty.className = "empty";
-    empty.textContent = refreshing ? "Checking feeds…" : activeTab === "cameras" ? "No cameras on this corridor. Try All regional cameras." : "No reports returned by the available local feeds.";
+    empty.textContent = refreshing ? "Checking feeds…" : activeTab === "cameras" ? "No cameras in this map view. Try zooming out." :
+      activeTab === "weather" ? "No weather stations in this map view. Try zooming out." : "No alerts returned by the regional feeds.";
     list.append(empty);
     return;
   }
-  if (activeTab === "alerts") {
-    const sortNote = document.createElement("p");
-    sortNote.className = "sort-note";
-    sortNote.textContent = sortedBySavedView ? "Nearest your saved view · straight-line distance" : "Selected corridor first · save a view to sort by distance";
-    list.append(sortNote);
-  }
+  const sortNote = document.createElement("p");
+  sortNote.className = "sort-note";
+  sortNote.textContent = activeTab === "alerts"
+    ? (sortedBySavedView ? "Nearest your saved view" : "Nearest map center") + " · straight-line distance"
+    : "In the current map view · nearest first";
+  list.append(sortNote);
   for (const item of items) {
     const button = document.createElement("button");
     button.className = "list-item";
     button.textContent = item.name;
     const sub = document.createElement("small");
-    sub.textContent = [item.source, item.status, sortedBySavedView ? formatDistance(item.distance) : ""].filter(Boolean).join(" · ");
+    sub.textContent = [item.source, item.status, activeTab === "alerts" ? formatDistance(item.distance) : ""].filter(Boolean).join(" · ");
     button.append(sub);
     button.addEventListener("click", () => showItem(item, activeTab));
     list.append(button);
@@ -953,7 +984,7 @@ async function startReports() {
 }
 
 const VIEW_STORAGE_KEY = "eastside-winter-roads-view-v1";
-const startupModes = ["last", "commute", "saved", "location"];
+const startupModes = ["last", "county", "saved", "location"];
 let locationRequest = 0;
 let recordingView = false;
 
@@ -970,7 +1001,8 @@ function loadViewSettings() {
     if (!parsed || typeof parsed !== "object") return defaults;
     const saved = validSavedView(parsed.saved) ? parsed.saved : null;
     const last = validSavedView(parsed.last) ? parsed.last : null;
-    const startup = startupModes.includes(parsed.startup) && (parsed.startup !== "saved" || saved) ? parsed.startup : "last";
+    const mode = parsed.startup === "commute" ? "county" : parsed.startup;
+    const startup = startupModes.includes(mode) && (mode !== "saved" || saved) ? mode : "last";
     return { startup, saved, last };
   } catch {
     return defaults;
@@ -997,7 +1029,7 @@ function updateViewControls() {
 
 function currentView() {
   const center = map.wrapLatLng(map.getCenter());
-  return { lat: center.lat, lng: center.lng, zoom: map.getZoom(), routeName: activeRoute.name };
+  return { lat: center.lat, lng: center.lng, zoom: map.getZoom(), placeName: selectedPlace };
 }
 
 function rememberLastView() {
@@ -1010,6 +1042,7 @@ function rememberLastView() {
 
 function cancelLocationRequest() {
   locationRequest++;
+  $("city-go").disabled = false;
   if ($("locate").disabled) {
     $("locate").disabled = false;
     $("location-status").textContent = "Location request canceled.";
@@ -1019,8 +1052,9 @@ function cancelLocationRequest() {
 function applyView(view) {
   cancelLocationRequest();
   map.closePopup();
+  const place = typeof view.placeName === "string" && view.placeName.length <= 100 ? view.placeName : "Map view";
+  updatePlace(place, !["Map view", "My location", "Saved view"].includes(place));
   map.setView([view.lat, view.lng], view.zoom, { animate: false });
-  applyRouteFilter(routes.find(route => route.name === view.routeName) || routes[0]);
 }
 
 function restoreView() {
@@ -1045,8 +1079,8 @@ function locate() {
     $("locate").disabled = false;
     const { latitude, longitude, accuracy } = position.coords;
     map.closePopup();
+    updatePlace("My location", false);
     map.setView([latitude, longitude], 14, { animate: false });
-    applyRouteFilter(routes[5]);
     weatherForecast.setLocation(latitude, longitude, "Your location");
     $("location-status").textContent = "Centered on your location" + (Number.isFinite(accuracy) ? " (accuracy about " + Math.round(accuracy) + " m)." : ".");
   }, error => {
@@ -1084,32 +1118,40 @@ $("startup-mode").addEventListener("change", event => {
     rememberLastView();
     $("location-status").textContent = "The last viewed location will open automatically.";
   } else {
-    selectRoute(routes[0]);
-    $("location-status").textContent = "The commute area will open by default.";
+    centerOnCity("King County", false);
+    $("location-status").textContent = "King County will open by default.";
   }
   if (!persisted) $("location-status").textContent = "Startup choice set for this session. Browser storage is unavailable.";
 });
 
 $("remember-view").addEventListener("change", event => {
-  viewSettings.startup = event.target.checked ? "last" : viewSettings.saved ? "saved" : "commute";
+  viewSettings.startup = event.target.checked ? "last" : viewSettings.saved ? "saved" : "county";
   updateViewControls();
   rememberLastView();
   $("location-status").textContent = event.target.checked ? "The last viewed location will open automatically." :
-    viewSettings.saved ? "Your saved view will open by default." : "The commute area will open by default.";
+    viewSettings.saved ? "Your saved view will open by default." : "King County will open by default.";
 });
 
 updateMarkerSize(markerSize);
 $("marker-size").addEventListener("input", event => updateMarkerSize(event.target.value, true));
-selectRoute(activeRoute);
+centerOnCity("King County", false);
 updateViewControls();
 if (viewSettings.startup === "saved") restoreView();
 else if (viewSettings.startup === "last" && viewSettings.last) {
   applyView(viewSettings.last);
+  const view = viewSettings.last;
+  if (view.placeName && !["Map view", "My location", "Saved view", "King County"].includes(view.placeName)) {
+    const center = cityViews[view.placeName] ? L.latLngBounds(cityViews[view.placeName]).getCenter() : view;
+    weatherForecast.setLocation(center.lat, center.lng, view.placeName);
+  }
   $("location-status").textContent = "Restored your last map view.";
 }
 recordingView = true;
 rememberLastView();
-map.on("moveend", rememberLastView);
+map.on("moveend", () => {
+  rememberLastView();
+  renderList();
+});
 window.addEventListener("pagehide", rememberLastView);
 $("refresh").addEventListener("click", () => {
   void refresh();
