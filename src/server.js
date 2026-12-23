@@ -8,7 +8,7 @@ const files = new Map([
   ["src/styles.css", "text/css"], ["index.html", "text/html"], ["snowplow.png", "image/png"],
   ["vendor/leaflet/leaflet.js", "text/javascript"], ["vendor/leaflet/leaflet.css", "text/css"],
   ...["layers-2x", "layers", "marker-icon-2x", "marker-icon", "marker-shadow"].map(name => ["vendor/leaflet/images/" + name + ".png", "image/png"]),
-  ...["app", "plow", "rail", "trains", "cache", "cities", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
+  ...["app", "plow", "rail", "trains", "link-stops", "cache", "cities", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
     .map(name => ["src/" + name + ".js", "text/javascript"])
 ]);
 

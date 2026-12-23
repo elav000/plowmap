@@ -583,3 +583,42 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   font: bold 13px/1 sans-serif;
 }
 .link-train.line-2 { background: #1751aa; }
+
+.link-train::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  border: 6px solid transparent;
+  border-top: 10px solid white;
+  filter: drop-shadow(0 1px 1px #0008);
+}
+.link-station {
+  display: grid;
+  place-items: center;
+}
+.link-station::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  background: white;
+  border: 3px solid #482470;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px white, 0 1px 4px #0009;
+}
+.rail-overview .link-station::before { width: 6px; height: 6px; border-width: 2px; }
+.link-station span {
+  display: none;
+  position: absolute;
+  left: 100%;
+  width: max-content;
+  max-width: 140px;
+  padding: 2px 5px;
+  background: #fffcf2f2;
+  color: #341954;
+  border: 1px solid #482470;
+  font: bold 12px/1.25 sans-serif;
+  pointer-events: none;
+}
+.rail-close .link-station span, .link-station:is(:hover, :focus) span { display: block; }
+.link-train span { font: bold 17px/1 sans-serif; }
+.link-train i { font-style: normal; }

@@ -122,3 +122,19 @@ test('Link markers use the latest recent position per train on lines 1 and 2', a
   ] }, 1000000);
   assert.deepEqual([...trains.values()].map(t => [t.line, t.time]), [[1, 990000], [2, 980000]]);
 });
+
+test('Link arrows change at the junction on arrival and stay steady through bends', async () => {
+  const { trainDirection } = await import('../src/trains.js');
+  const arrow = (direction, stop, stopped = false, line = 2) =>
+    trainDirection({ line, direction, stop, stopped }).arrow;
+  assert.equal(arrow(0, '623'), '↓');
+  assert.equal(arrow(0, '623', true), '→');
+  assert.equal(arrow(1, '621'), '←');
+  assert.equal(arrow(1, '621', true), '↑');
+  assert.equal(arrow(0, 'E09-T2', true), '→');
+  assert.equal(arrow(1, 'E11-T1'), '←');
+  assert.equal(arrow(0, '623', true, 1), '↓');
+  assert.equal(arrow(1, '99240', false, 1), '↑');
+  assert.equal(arrow(0, 'E31-T1', true), undefined);
+  assert.equal(arrow(1, 'unknown'), undefined);
+});

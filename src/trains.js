@@ -1,9 +1,32 @@
+import { junction, linkStops } from "./link-stops.js";
 import { $, popup } from "./ui.js";
 
 const lifetime = 120000;
 const clock = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Los_Angeles", timeStyle: "medium"
 });
+
+export function trainDirection({ line, direction, stop, stopped }) {
+  const stops = linkStops[line];
+  const index = stops.findIndex(([a, b]) => stop === a || stop === b);
+  const step = direction === 0 ? 1 : direction === 1 ? -1 : 0;
+  const info = {};
+  if (index >= 0) info.station = (stopped ? "At " : "Approaching ") + stops[index][2];
+  if (!step || (index < 0 && line === 2)) return info;
+  if (stopped && index >= 0) {
+    const next = stops[index + step];
+    if (!next) return info;
+    info.next = "Next stop · " + next[2];
+  }
+
+  // In transit the feed identifies the upcoming stop. At a stop show the departing leg.
+  const other = index + (stopped ? step : -step);
+  const eastside = line === 2 && Math.max(index, other) > junction;
+  const outbound = step === 1;
+  info.arrow = eastside ? (outbound ? "→" : "←") : (outbound ? "↓" : "↑");
+  info.description = eastside ? (outbound ? "Eastbound" : "Westbound") : (outbound ? "Southbound" : "Northbound");
+  return info;
+}
 
 export function linkTrains(data, now = Date.now()) {
   if (!Array.isArray(data?.entity)) throw new Error("Missing vehicle positions");
@@ -19,6 +42,7 @@ export function linkTrains(data, now = Date.now()) {
         latitude < 47 || latitude > 48 || longitude < -123 || longitude > -121 ||
         trains.get(id)?.time >= time) continue;
     trains.set(id, { line, time, point: [latitude, longitude], label: vehicle.vehicle?.label,
+      stop: vehicle.stop_id, direction: vehicle.trip.direction_id,
       stopped: vehicle.current_status === "STOPPED_AT" });
   }
   return trains;
@@ -27,6 +51,7 @@ export function linkTrains(data, now = Date.now()) {
 export function createTrainLayer(map, rail) {
   const status = $("train-status");
   const markers = new Map();
+  let ready = false;
   let enabled = false;
   let request, timer, expiry;
 
@@ -39,17 +64,25 @@ export function createTrainLayer(map, rail) {
       }
     }
     for (const [id, train] of trains) {
+      const travel = trainDirection(train);
       const title = train.line + " Line train";
       let marker = markers.get(id);
       if (!marker || marker.options.title !== title) {
         marker?.remove();
         const icon = L.divIcon({ className: "link-train line-" + train.line,
-          html: "🚆" + train.line, iconSize: [32, 23] });
+          html: "<i></i>" + train.line + "<span></span>", iconSize: [46, 23], iconAnchor: [23, 33], popupAnchor: [0, -32] });
         marker = L.marker(train.point, { icon, title, pane: "trains" }).addTo(map);
         markers.set(id, marker);
       } else marker.setLatLng(train.point);
+      const badge = marker.getElement();
+      const emoji = badge.querySelector("i");
+      emoji.textContent = travel.arrow === "←" || travel.arrow === "→" ? "🚄" : "🚆";
+      emoji.style.transform = travel.arrow === "→" ? "scaleX(-1)" : "";
+      badge.querySelector("span").textContent = travel.arrow || "";
+      badge.title = [title, travel.description, travel.station].filter(Boolean).join(" · ");
       const content = popup(title, [
-        train.label && "Train " + train.label, train.stopped && "Stopped at station",
+        train.label && "Train " + train.label, travel.description,
+        travel.station || (train.stopped && "Stopped at station"), travel.next,
         "Sound Transit · Position at " + clock.format(train.time) + " PT"
       ]);
       if (marker.getPopup()) marker.setPopupContent(content);
@@ -90,13 +123,16 @@ export function createTrainLayer(map, rail) {
   }
 
   function sync() {
+    const active = ready && enabled && map.hasLayer(rail) && !document.hidden && navigator.onLine;
+    if (active && request) return;
     clearTimeout(timer);
     request?.abort();
     request = null;
-    if (!enabled || !map.hasLayer(rail) || document.hidden || !navigator.onLine) {
+    if (!active) {
       draw(new Map(), !enabled ? "Live trains off" : !navigator.onLine ? "Train positions offline" : "Live trains paused");
     } else void poll();
   }
+  map.whenReady(() => { ready = true; sync(); });
   rail.on("add remove", () => queueMicrotask(sync));
   document.addEventListener("visibilitychange", sync);
   window.addEventListener("online", sync);

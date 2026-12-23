@@ -21,6 +21,14 @@ export function createRailLayer(map, group, reports, feedData) {
   const lineButtons = document.querySelectorAll("[data-rail-line]");
   let displayed;
 
+  const stopPane = map.getPane("railStops");
+  function sizeStations() {
+    stopPane.classList.toggle("rail-close", map.getZoom() >= 14);
+    stopPane.classList.toggle("rail-overview", map.getZoom() < 11);
+  }
+  map.on("zoomend", sizeStations);
+  sizeStations();
+
   function draw(features) {
     group.clearLayers();
     stations.clear();
@@ -33,12 +41,13 @@ export function createRailLayer(map, group, reports, feedData) {
         const lines = stationLines(properties.LINK_TYPE, name);
         linesByStation.set(name, lines);
         const point = L.GeoJSON.coordsToLatLng(geometry.coordinates);
-        const marker = L.circleMarker(point, {
-          pane: "railStops", radius: 5, color: "#482470", weight: 2, fillColor: "#fff", fillOpacity: 1
-        });
         const label = document.createElement("span");
         label.textContent = name;
-        marker.bindTooltip(label).bindPopup(() => {
+        const marker = L.marker(point, {
+          pane: "railStops", title: name + " Station", riseOnHover: true,
+          icon: L.divIcon({ className: "link-station", html: label, iconSize: [22, 22], popupAnchor: [0, -9] })
+        });
+        marker.bindPopup(() => {
           const content = popup(name + " Station", ["Link light rail"]);
           for (const line of lines) {
             const row = document.createElement("p");

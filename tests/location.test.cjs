@@ -12,7 +12,7 @@ const staticFiles = new Map([
   ['vendor/leaflet/leaflet.css', 'text/css'],
   ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
   ['src/styles.css', 'text/css'],
-  ...['app', 'plow', 'rail', 'trains', 'cache', 'cities', 'forecast', 'outages', 'feeds', 'reports', 'runtime-config',
+  ...['app', 'plow', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'feeds', 'reports', 'runtime-config',
     'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => ['src/' + name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
@@ -987,8 +987,13 @@ test('Link shows shared stations, filters expired and unrelated alerts, and supp
   assert.equal(await page.locator('#rail-notices summary').allTextContents().then(items => items.join()), '1 Line · Example change');
   await page.click('[data-layer="rail"]');
   assert.equal(await page.isChecked('#show-rail'), false);
+  assert.equal(await page.locator('.link-station').count(), 0);
   await page.click('[data-rail-line="2"]');
   assert.equal(await page.isChecked('#show-rail'), true);
+  const station = page.locator('.link-station[title="Westlake Station"]');
+  await station.waitFor();
   await page.selectOption('#rail-station', 'Westlake');
+  await station.locator('span').waitFor();
+  assert.equal(await station.textContent(), 'Westlake');
   assert.equal(await page.locator('.leaflet-popup-content a').count(), 2);
 });
