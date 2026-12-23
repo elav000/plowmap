@@ -1026,6 +1026,11 @@ test('hidden rail and outage feeds pause independently of low data, and train ba
   await train.waitFor();
   assert.equal(await train.locator('b').textContent(), '↓');
   assert.equal(await page.locator('.link-train.line-2 b').textContent(), '');
+  assert.doesNotMatch(await train.textContent(), /[12]/);
+  assert.match(await train.getAttribute('aria-label'), /1 Line train/);
+  await page.locator('#train-1-color').evaluate(el => { el.value = '#bb2211'; el.dispatchEvent(new Event('input')); });
+  assert.equal(await train.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(187, 34, 17)');
+  assert.equal(await page.locator('#train-2-color').inputValue(), '#1751aa');
   const before = await train.boundingBox();
   await page.locator('#marker-size').evaluate(el => { el.value = 150; el.dispatchEvent(new Event('input')); });
   const after = await train.boundingBox();
@@ -1045,4 +1050,8 @@ test('hidden rail and outage feeds pause independently of low data, and train ba
   await page.click('#low-data-toggle');
   await idle();
   assert.ok(urls.some(url => url.includes('outagemap-data')));
+  await page.reload();
+  assert.equal(await page.locator('#train-1-color').inputValue(), '#bb2211');
+  await page.locator('#reset-train-colors').evaluate(el => el.click());
+  assert.equal(await page.locator('#train-1-color').inputValue(), '#007655');
 });

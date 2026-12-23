@@ -4,6 +4,37 @@ import { createRailLayer } from "./rail.js";
 import { HOUR, countyAlertPrefix } from "./feeds.js?v=2";
 import { disabledOutageFeeds, disabledBasemaps } from "./runtime-config.js?v=2";
 
+function setupColors(key, controls, resetId, onChange) {
+  const colors = {};
+  const defaults = {};
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* Use theme defaults. */ }
+
+  function apply(id, color) {
+    const { property, input } = controls[id];
+    colors[id] = typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : defaults[id];
+    document.documentElement.style.setProperty(property, colors[id]);
+    $(input).value = colors[id];
+    onChange?.(id, colors[id]);
+  }
+  function save() {
+    try { localStorage.setItem(key, JSON.stringify(colors)); } catch { /* Keep session colors. */ }
+  }
+  for (const [id, control] of Object.entries(controls)) {
+    defaults[id] = css(control.property);
+    apply(id, saved?.[id]);
+    $(control.input).addEventListener("input", event => {
+      apply(id, event.target.value);
+      save();
+    });
+  }
+  $(resetId).addEventListener("click", () => {
+    for (const id of Object.keys(controls)) apply(id, defaults[id]);
+    save();
+  });
+  return colors;
+}
+
 export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
   const { data, feedFetchedAt, failures } = reports;
   function feedData(id) {
@@ -78,37 +109,15 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
     pseOutages: { property: "--cp-pse-outage", input: "pse-outage-color" },
     tannerOutages: { property: "--cp-tanner-outage", input: "tanner-outage-color" }
   };
-  const defaultOutageColors = Object.fromEntries(Object.entries(outageColorControls).map(([id, control]) => [id, css(control.property)]));
-  const outageColors = { ...defaultOutageColors };
-  let savedOutageColors;
-  try { savedOutageColors = JSON.parse(localStorage.getItem(OUTAGE_COLORS_KEY)); } catch { /* Use the defaults. */ }
-
-  function setOutageColor(id, color) {
-    if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) color = defaultOutageColors[id];
-    outageColors[id] = color.toLowerCase();
-    const control = outageColorControls[id];
-    document.documentElement.style.setProperty(control.property, outageColors[id]);
-    $(control.input).value = outageColors[id];
+  const outageColors = setupColors(OUTAGE_COLORS_KEY, outageColorControls, "reset-outage-colors", (id, color) => {
     groups[id].eachLayer(layer => {
-      if (layer instanceof L.Polygon) layer.setStyle({ color: outageColors[id], fillColor: outageColors[id] });
+      if (layer instanceof L.Polygon) layer.setStyle({ color, fillColor: color });
     });
-  }
-
-  function saveOutageColors() {
-    try { localStorage.setItem(OUTAGE_COLORS_KEY, JSON.stringify(outageColors)); } catch { /* Keep these colors for this session. */ }
-  }
-
-  for (const [id, control] of Object.entries(outageColorControls)) {
-    setOutageColor(id, savedOutageColors?.[id]);
-    $(control.input).addEventListener("input", event => {
-      setOutageColor(id, event.target.value);
-      saveOutageColors();
-    });
-  }
-  $("reset-outage-colors").addEventListener("click", () => {
-    for (const id of Object.keys(outageColorControls)) setOutageColor(id, defaultOutageColors[id]);
-    saveOutageColors();
   });
+  setupColors("eastside-winter-roads-train-colors-v1", {
+    line1: { property: "--cp-train-1", input: "train-1-color" },
+    line2: { property: "--cp-train-2", input: "train-2-color" }
+  }, "reset-train-colors");
   const ageKeys = ["ageHour", "ageRecent", "ageOlder"];
   const trackAgeGroups = Object.fromEntries(["plows", "spreaders"].map(category => [
     category, Object.fromEntries(ageKeys.map(key => [key, L.layerGroup()]))

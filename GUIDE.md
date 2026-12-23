@@ -114,7 +114,7 @@ Map preferences and saved reports are stored locally in the browser. With locati
 
 Hiding Link in the legend pauses station, route, alert and train requests. Hiding either outage provider pauses its requests separately. Showing a layer again reuses fresh reports and refreshes stale ones. Low data uses its own provider choices regardless of map visibility.
 
-The full map requests `./api/link-positions.json` every 20 seconds while the Link layer is visible and the browser is online. Green markers show the 1 Line and blue markers show the 2 Line. Positions expire after two minutes. A missing marker does not establish whether a train is running.
+The full map requests `./api/link-positions.json` every 20 seconds while the Link layer is visible and the browser is online. The 1 Line defaults to green and the 2 Line to blue. Change either badge color under **Legend → Map options**. The browser remembers both colors. **Reset train colors** preserves outage colors. Positions expire after two minutes. A missing marker does not establish whether a train is running.
 
 `npm start` serves this endpoint with a 15-second in-memory cache. For static hosting, configure a same-origin GET proxy at that path for [Sound Transit vehicle positions](https://feeds.soundtransit.org/vehicle_positions.json). Return the original GTFS Realtime JSON. Restrict the destination to this one URL, verify upstream TLS, and omit browser cookies and authorization headers. Without a proxy, disable live trains in **Providers** to skip the request.
 

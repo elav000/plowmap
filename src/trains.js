@@ -70,12 +70,12 @@ export function createTrainLayer(map, rail, resizableMarker, getScale) {
       if (!marker || marker.options.line !== train.line) {
         marker?.remove();
         const face = document.createElement("span");
-        face.innerHTML = "<i></i><b></b>" + train.line;
+        face.innerHTML = "<i></i><b></b>";
         const makeIcon = () => {
           const scale = getScale();
           return L.divIcon({
             className: "link-train line-" + train.line, html: face,
-            iconSize: [40 * scale, 28 * scale], iconAnchor: [20 * scale, 28 * scale + 10],
+            iconSize: [30 * scale, 28 * scale], iconAnchor: [15 * scale, 28 * scale + 10],
             popupAnchor: [0, -28 * scale - 10]
           });
         };

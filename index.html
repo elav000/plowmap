@@ -273,10 +273,15 @@
               <input id="marker-size" type="range" min="60" max="150" step="5" value="80">
             </div>
             <label class="remember-view"><input id="remember-view" type="checkbox"> Restore last map view on reload</label>
-            <div class="outage-color-controls">
+            <div class="map-color-controls">
+              <label for="train-1-color">1 Line train color <input id="train-1-color" type="color" value="#007655"></label>
+              <label for="train-2-color">2 Line train color <input id="train-2-color" type="color" value="#1751aa"></label>
+              <button id="reset-train-colors" type="button">Reset train colors</button>
+            </div>
+            <div class="map-color-controls outage-color-controls">
               <label for="pse-outage-color">PSE outage color <input id="pse-outage-color" type="color" value="#783ac7"></label>
               <label for="tanner-outage-color">Tanner outage color <input id="tanner-outage-color" type="color" value="#eba522"></label>
-              <button id="reset-outage-colors" type="button">Reset colors</button>
+              <button id="reset-outage-colors" type="button">Reset outage colors</button>
             </div>
           </details>
         </div>
