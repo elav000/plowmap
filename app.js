@@ -97,11 +97,13 @@ for (const [id, key] of Object.entries(legendDisclosures)) {
   });
 }
 
-const panes = { outages: 390, cityTracks: 405, tracks: 410, alerts: 440, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
+const panes = { cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
 for (const [name, z] of Object.entries(panes)) {
   map.createPane(name);
   map.getPane(name).style.zIndex = z;
 }
+// Individual SVG paths allow polygon hover targets to pass through the spaces between them.
+const outageRenderer = L.svg({ pane: "outages" });
 const defaults = {
   plows: true, spreaders: true, units: true, cameras: true,
   closed: true, reopened: true, alerts: true, weather: false,
@@ -720,13 +722,85 @@ function outageCountLabel(count) {
   return count < 1000 ? String(Math.round(count)) : compactCustomerCount.format(count).replace(/K$/, "k");
 }
 
-function outagePointIcon(providerId) {
-  const span = document.createElement("span");
-  span.className = "outage-point";
-  span.dataset.provider = providerId;
-  span.setAttribute("aria-hidden", "true");
-  const size = Math.round(26 * markerSize / 100);
-  return L.divIcon({ className: "", html: span, iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] });
+function outageFootprint(item) {
+  const origin = map.project(item.center, 0);
+  const points = item.boundary.map(point => map.project(point, 0).subtract(origin));
+  const fallback = { center: item.center, area: 0, clearance: 0 };
+  if (points.length < 3) return fallback;
+
+  // Measure the polygon in zoom-zero map pixels and scale it for the current zoom.
+  let doubleArea = 0, centroidX = 0, centroidY = 0;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[j], b = points[i];
+    const cross = a.x * b.y - b.x * a.y;
+    doubleArea += cross;
+    centroidX += (a.x + b.x) * cross;
+    centroidY += (a.y + b.y) * cross;
+  }
+  if (!Number.isFinite(doubleArea) || Math.abs(doubleArea) < 1e-15) return fallback;
+
+  function clearance(point) {
+    let inside = false, nearest = Infinity;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const a = points[i], b = points[j];
+      if ((a.y > point.y) !== (b.y > point.y) && point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+      nearest = Math.min(nearest, L.LineUtil.pointToSegmentDistance(point, a, b));
+    }
+    return inside ? nearest : 0;
+  }
+
+  const centroid = L.point(centroidX / (3 * doubleArea), centroidY / (3 * doubleArea));
+  const reported = L.point(0, 0);
+  const reportedClearance = clearance(reported);
+  const centroidClearance = clearance(centroid);
+  const best = centroidClearance > reportedClearance ? centroid : reported;
+  return {
+    center: map.unproject(origin.add(best), 0),
+    area: Math.abs(doubleArea) / 2,
+    clearance: Math.max(reportedClearance, centroidClearance)
+  };
+}
+
+function makeOutageIcon(footprint, providerId, countLabel) {
+  let previousKey, previousIcon;
+  return () => {
+    const zoomScale = map.getZoomScale(map.getZoom(), 0);
+    const sizeScale = markerSize / 100;
+    const labelWidth = Math.ceil((countLabel.length * 10 + 8) * sizeScale);
+    const labelHeight = Math.ceil(22 * sizeScale);
+    // The label's entire bounding box must fit inside the affected area.
+    const showCount = countLabel !== "?" && footprint.clearance * zoomScale >= Math.hypot(labelWidth, labelHeight) / 2 + 2;
+    const polygonOnly = footprint.area > 0 && !showCount;
+    const diameter = Math.round(3 * sizeScale * 2) / 2;
+    const hitSize = Math.max(11, Math.ceil(diameter + 6));
+    const width = showCount ? labelWidth : hitSize;
+    const height = showCount ? labelHeight : hitSize;
+    const key = polygonOnly ? "polygon-only" : showCount ? `label-${width}-${height}` : `dot-${diameter}-${hitSize}`;
+    if (key === previousKey) return previousIcon;
+    if (polygonOnly) {
+      // A small polygon is its own interactive target. Hide the marker until a count fits.
+      previousKey = key;
+      previousIcon = L.divIcon({ className: "outage-marker-hidden", html: "", iconSize: [0, 0], iconAnchor: [0, 0] });
+      return previousIcon;
+    }
+
+    const span = document.createElement("span");
+    span.className = "outage-marker " + (showCount ? "outage-count" : "outage-point");
+    span.dataset.provider = providerId;
+    span.setAttribute("aria-hidden", "true");
+    if (showCount) span.textContent = countLabel;
+    else span.style.setProperty("--outage-dot-size", diameter + "px");
+    previousKey = key;
+    previousIcon = L.divIcon({ className: "", html: span, iconSize: [width, height], iconAnchor: [width / 2, height / 2], popupAnchor: [0, -height / 2] });
+    return previousIcon;
+  };
+}
+
+function updateResizableMarker(marker, makeIcon) {
+  const icon = makeIcon();
+  if (marker.options.icon === icon) return;
+  marker.setIcon(icon);
+  if (marker.isPopupOpen()) marker.getPopup().update();
 }
 
 function updateMarkerSize(size, persist = false) {
@@ -735,8 +809,7 @@ function updateMarkerSize(size, persist = false) {
   $("marker-size").value = markerSize;
   $("marker-size-value").textContent = markerSize + "%";
   for (const [marker, makeIcon] of resizableMarkers) {
-    marker.setIcon(makeIcon());
-    if (marker.isPopupOpen()) marker.getPopup().update();
+    updateResizableMarker(marker, makeIcon);
   }
   if (persist) {
     try {
@@ -962,11 +1035,12 @@ function renderPowerOutages() {
       };
       const tooltip = outageCountLabel(item.customers);
       const tooltipClass = "outage-tooltip " + provider.id;
-      if (item.boundary.length >= 3) L.polygon(item.boundary, {
-        pane: "outages", color: outageColors[provider.id], fillColor: outageColors[provider.id], weight: 2, fillOpacity: .2, opacity: .85
+      const footprint = outageFootprint(item);
+      if (footprint.area > 0) L.polygon(item.boundary, {
+        pane: "outages", renderer: outageRenderer, color: outageColors[provider.id], fillColor: outageColors[provider.id], weight: 2, fillOpacity: .2, opacity: .85
       }).bindTooltip(tooltip, { sticky: true, className: tooltipClass }).bindPopup(details).addTo(group);
       const label = title + " · " + (Number.isFinite(item.customers) ? item.customers.toLocaleString() + " customers affected" : "Customer count unavailable");
-      resizableMarker(item.center, "outageMarkers", label, () => outagePointIcon(provider.id))
+      resizableMarker(footprint.center, "outageMarkers", label, makeOutageIcon(footprint, provider.id, tooltip))
         .bindTooltip(tooltip, { direction: "top", className: tooltipClass }).bindPopup(details).addTo(group);
     }
   }
@@ -1346,6 +1420,11 @@ rememberLastView();
 map.on("moveend", () => {
   rememberLastView();
   renderList();
+});
+map.on("zoomend", () => {
+  for (const [marker, makeIcon] of resizableMarkers) {
+    if (marker.options.pane === "outageMarkers") updateResizableMarker(marker, makeIcon);
+  }
 });
 window.addEventListener("pagehide", rememberLastView);
 $("refresh").addEventListener("click", () => {

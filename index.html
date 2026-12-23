@@ -344,13 +344,19 @@
       border: 1px solid var(--cp-closure-outline);
       background: repeating-linear-gradient(90deg, var(--cp-danger) 0 7px, var(--cp-closure-white) 7px 12px);
     }
-    .pse-outage-swatch, .outage-point[data-provider="pseOutages"], .outage-tooltip.pseOutages { --outage-color: var(--cp-pse-outage); }
-    .tanner-outage-swatch, .outage-point[data-provider="tannerOutages"], .outage-tooltip.tannerOutages { --outage-color: var(--cp-tanner-outage); }
+    .pse-outage-swatch, .outage-marker[data-provider="pseOutages"], .outage-tooltip.pseOutages { --outage-color: var(--cp-pse-outage); }
+    .tanner-outage-swatch, .outage-marker[data-provider="tannerOutages"], .outage-tooltip.tannerOutages { --outage-color: var(--cp-tanner-outage); }
     .outage-swatch { display: inline-block; width: 15px; height: 9px; flex: 0 0 15px; border: 1px solid var(--outage-color); background: color-mix(in srgb, var(--outage-color) 28%, transparent); }
-    .outage-point { display: grid; place-items: center; width: 100%; height: 100%; }
+    .outage-marker { display: grid; place-items: center; width: 100%; height: 100%; }
+    .outage-marker-hidden { display: none !important; }
     .outage-point::before {
-      content: ""; width: calc(9px * var(--cp-marker-scale)); height: calc(9px * var(--cp-marker-scale)); border-radius: 50%;
-      background: var(--outage-color); border: 1px solid #fff; box-shadow: 0 0 1px #15213a;
+      content: ""; width: var(--outage-dot-size); height: var(--outage-dot-size); border-radius: 50%;
+      background: var(--outage-color); box-shadow: 0 0 0 .5px #fff, 0 0 1px #15213a;
+    }
+    .outage-count {
+      color: color-mix(in srgb, var(--outage-color) 65%, #15213a);
+      font: bold calc(15px * var(--cp-marker-scale))/1 Verdana, Geneva, sans-serif; white-space: nowrap;
+      text-shadow: -1px -1px #fff, 1px -1px #fff, -1px 1px #fff, 1px 1px #fff, 0 0 3px #fff;
     }
     .leaflet-tooltip.outage-tooltip {
       background: var(--cp-surface); border: 1px solid var(--outage-color); border-radius: 0;
@@ -657,6 +663,6 @@
   <script src="forecast.js?v=2" defer></script>
   <script src="cities.js" defer></script>
   <script src="outages.js" defer></script>
-  <script src="app.js?v=5" defer></script>
+  <script src="app.js?v=7" defer></script>
 </body>
 </html>
