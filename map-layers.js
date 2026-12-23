@@ -23,10 +23,10 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
   const basemaps = { street, aerial, hybrid: L.layerGroup([aerial, labels]), terrain: L.layerGroup([terrain, labels]) };
   for (const name of disabledBasemaps) delete basemaps[name];
   const BASEMAP_KEY = "eastside-winter-roads-basemap-v1";
-  const basemapButtons = [...document.querySelectorAll("[data-basemap]")].filter(button => {
-    button.hidden = disabledBasemaps.includes(button.dataset.basemap);
-    return !button.hidden;
-  });
+  const basemapSelect = $("basemap-select");
+  for (const option of [...basemapSelect.options]) {
+    if (!Object.hasOwn(basemaps, option.value)) option.remove();
+  }
   let activeBasemap;
 
   function setBasemap(name) {
@@ -34,19 +34,14 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     if (activeBasemap) map.removeLayer(activeBasemap);
     activeBasemap = basemaps[selected];
     activeBasemap.addTo(map);
-    for (const button of basemapButtons) {
-      const active = button.dataset.basemap === selected;
-      button.setAttribute("aria-pressed", String(active));
-      if (active) $("basemap-current").textContent = button.textContent;
-    }
+    basemapSelect.value = selected;
   }
 
   try { setBasemap(localStorage.getItem(BASEMAP_KEY)); } catch { setBasemap("street"); }
-  for (const button of basemapButtons) button.addEventListener("click", () => {
-    setBasemap(button.dataset.basemap);
-    try { localStorage.setItem(BASEMAP_KEY, button.dataset.basemap); } catch { /* Keep the selected view for this session. */ }
-    $("basemap-panel").open = false;
-    $("basemap-panel").querySelector("summary").focus();
+  basemapSelect.addEventListener("change", () => {
+    setBasemap(basemapSelect.value);
+    try { localStorage.setItem(BASEMAP_KEY, basemapSelect.value); }
+    catch { /* Keep the selected view for this session. */ }
   });
 
   const panes = { cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };

@@ -286,7 +286,7 @@
     body.sidebar-hidden main { grid-template-columns: minmax(0, 1fr); }
     #sidebar[hidden] { display: none; }
     .mobile-reports-menu, .mobile-report-back { display: none; }
-    .legend-item[hidden], .basemap-options button[hidden], .outage-color-controls[hidden],
+    .legend-item[hidden], .outage-color-controls[hidden],
     .outage-color-controls label[hidden] { display: none; }
     aside {
       background: repeating-linear-gradient(0deg, var(--cp-bg), var(--cp-bg) 3px, var(--cp-bg-elevated) 3px, var(--cp-bg-elevated) 4px);
@@ -333,13 +333,19 @@
     .map-legend .legend-row { gap: 5px 7px; }
     #legend-all { margin-left: auto; padding: 3px 6px; font-size: 10px; }
     .basemap-picker {
-      position: absolute; bottom: 28px; right: var(--map-control-inset); z-index: 510; width: 142px;
-      background: var(--cp-panel-strong); border: 2px outset var(--cp-border);
-      box-shadow: 2px 2px 0 var(--cp-border-strong); font-size: 11px; font-weight: 600;
+      position: absolute; bottom: 28px; right: var(--map-control-inset); z-index: 510;
+      width: 116px; height: 35px; cursor: pointer; appearance: none;
+      background: var(--cp-chrome);
+      background-image: linear-gradient(45deg, transparent 50%, var(--cp-chrome-text) 50%),
+        linear-gradient(135deg, var(--cp-chrome-text) 50%, transparent 50%);
+      background-position: right 13px center, right 8px center;
+      background-size: 5px 5px; background-repeat: no-repeat;
+      color: var(--cp-chrome-text); border: 2px outset var(--cp-border); border-radius: 0;
+      box-shadow: 2px 2px 0 var(--cp-border-strong); padding: 6px 25px 6px 10px;
+      font: 600 12px/1.3 "Courier New", Courier, monospace;
     }
-    #basemap-current { margin-left: auto; font: 10px Verdana, Geneva, sans-serif; }
-    .basemap-options { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 7px; }
-    .basemap-options button { padding: 5px 3px; font-size: 11px; }
+    .basemap-picker:focus-visible { outline: 2px solid var(--cp-link); outline-offset: 2px; }
+    .basemap-picker option { background: var(--cp-surface); color: var(--cp-text); }
     .legend-toggle {
       color: inherit; background: transparent; border: 0; padding: 2px 0; font: inherit;
     }
@@ -397,18 +403,18 @@
       background: var(--cp-panel-strong); color: var(--cp-text); border: 2px outset var(--cp-border);
       box-shadow: 2px 2px 0 var(--cp-border-strong); font-size: 11px;
     }
-    .forecast-panel > summary, .map-legend > summary, .basemap-picker > summary { cursor: pointer; padding: 7px 9px; background: var(--cp-chrome); color: var(--cp-chrome-text); font-weight: 600; font-family: "Courier New", Courier, monospace; list-style: none; display: flex; align-items: center; gap: 5px; }
+    .forecast-panel > summary, .map-legend > summary { cursor: pointer; padding: 7px 9px; background: var(--cp-chrome); color: var(--cp-chrome-text); font-weight: 600; font-family: "Courier New", Courier, monospace; list-style: none; display: flex; align-items: center; gap: 5px; }
     .forecast-panel > summary, .map-legend > summary { position: sticky; top: 0; z-index: 1; }
-    .forecast-panel > summary::-webkit-details-marker, .map-legend > summary::-webkit-details-marker, .basemap-picker > summary::-webkit-details-marker { display: none; }
-    .forecast-panel > summary::before, .map-legend > summary::before, .basemap-picker > summary::before { content: "▸"; }
-    .forecast-panel[open] > summary::before, .map-legend[open] > summary::before, .basemap-picker[open] > summary::before { content: "▾"; }
+    .forecast-panel > summary::-webkit-details-marker, .map-legend > summary::-webkit-details-marker { display: none; }
+    .forecast-panel > summary::before, .map-legend > summary::before { content: "▸"; }
+    .forecast-panel[open] > summary::before, .map-legend[open] > summary::before { content: "▾"; }
     .forecast-panel summary .forecast-current { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10px Verdana, Geneva, sans-serif; }
     .forecast-body { padding: 8px 9px; }
     .forecast-location { margin: 0 0 6px; font-weight: 600; }
     .forecast-caption { margin: 7px 0 3px; color: var(--cp-text-muted); font-size: 10px; }
     .forecast-ranges { display: flex; gap: 3px; margin-top: 7px; }
     .forecast-ranges button { flex: 1; padding: 3px 2px; white-space: nowrap; font-size: 10px; }
-    .forecast-ranges button[aria-pressed="true"], .basemap-options button[aria-pressed="true"] { color: var(--cp-accent-fg); background: var(--cp-accent); border-color: var(--cp-accent); }
+    .forecast-ranges button[aria-pressed="true"] { color: var(--cp-accent-fg); background: var(--cp-accent); border-color: var(--cp-accent); }
     .forecast-table { width: 100%; text-align: left; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
     .forecast-table td, .forecast-table th { padding: 3px 2px; border-bottom: 1px solid var(--cp-border); }
     .forecast-table th { color: var(--cp-text-muted); font-size: 10px; font-weight: normal; }
@@ -473,14 +479,13 @@
       .switches label, .layer-options summary { min-height: 36px; }
       .switches input, .remember-view input { width: 19px; height: 19px; }
       .map-legend {
-        bottom: 26px; max-width: calc(100% - 163px);
+        bottom: 26px; max-width: calc(100% - 136px);
         max-height: calc(100% - 50px); font-size: 12px;
       }
       .map-legend[open] {
         right: var(--map-control-inset); max-width: none; z-index: 700;
       }
-      .basemap-picker { bottom: 26px; width: 142px; }
-      .basemap-picker[open] { z-index: 700; width: 172px; }
+      .basemap-picker { bottom: 26px; height: 46px; }
       .forecast-panel { width: max-content; max-width: calc(100% - 70px); }
       .forecast-panel:not([open]) .forecast-label-text {
         position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -489,11 +494,11 @@
       .forecast-panel[open] {
         left: var(--map-control-inset); width: auto; max-width: none; max-height: calc(100% - 54px); z-index: 700;
       }
-      .forecast-panel > summary, .map-legend > summary, .basemap-picker > summary {
+      .forecast-panel > summary, .map-legend > summary {
         min-height: 42px; padding: 7px 9px; font-size: 12px;
       }
       .forecast-panel summary .forecast-current { font-size: 11px; }
-      .forecast-ranges button, .basemap-options button, #forecast-locate { min-height: 40px; font-size: 12px; }
+      .forecast-ranges button, #forecast-locate { min-height: 40px; font-size: 12px; }
       .forecast-table, .forecast-note, .forecast-caption { font-size: 12px; }
       .forecast-table th, .forecast-table td small { font-size: 11px; }
       .legend-toggle { min-height: 34px; padding-inline: 4px; }
@@ -510,7 +515,8 @@
       .plow-lane { height: 20px; }
       .pixel-plow { width: 46px; height: 20px; }
       #refresh, #sidebar-toggle { min-height: 34px; }
-      .forecast-panel > summary, .map-legend > summary, .basemap-picker > summary { min-height: 34px; }
+      .forecast-panel > summary, .map-legend > summary { min-height: 34px; }
+      .basemap-picker { height: 38px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .pixel-plow:not([aria-pressed="false"]) { animation: none; left: 18px; }
@@ -696,7 +702,7 @@
         </div>
       </details>
       <details id="legend-panel" class="map-legend" open>
-        <summary>Map legend</summary>
+        <summary>Legend</summary>
         <div class="legend-body">
           <div class="legend-row" style="margin-bottom:5px">
             <button type="button" class="legend-item legend-toggle" data-layer="plows" aria-pressed="true"><i class="swatch"></i> Plowed</button>
@@ -737,18 +743,15 @@
           </details>
         </div>
       </details>
-      <details id="basemap-panel" class="basemap-picker">
-        <summary><span>Map</span><span id="basemap-current">Street</span></summary>
-        <div class="basemap-options" role="group" aria-label="Map view">
-          <button type="button" data-basemap="street" aria-pressed="true">Street</button>
-          <button type="button" data-basemap="aerial" aria-pressed="false">Aerial</button>
-          <button type="button" data-basemap="hybrid" aria-pressed="false">Hybrid</button>
-          <button type="button" data-basemap="terrain" aria-pressed="false">Terrain</button>
-        </div>
-      </details>
+      <select id="basemap-select" class="basemap-picker" aria-label="Map style" title="Map style">
+        <option value="street">Street</option>
+        <option value="aerial">Aerial</option>
+        <option value="hybrid">Hybrid</option>
+        <option value="terrain">Terrain</option>
+      </select>
     </div>
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=13"></script>
+  <script type="module" src="app.js?v=14"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
 import { weatherForecast } from "./forecast.js?v=6";
-import { createMapLayers } from "./map-layers.js?v=4";
+import { createMapLayers } from "./map-layers.js?v=5";
 import { createLocationControls } from "./location.js?v=3";
 import { createReportStore } from "./reports.js?v=3";
 
@@ -55,7 +55,7 @@ const mapDisclosures = {
   "forecast-panel": { key: "eastside-winter-roads-forecast-panel-v1", desktopOpen: true },
   "legend-options": { key: "eastside-winter-roads-legend-options-v1", desktopOpen: false }
 };
-const mapPanels = ["legend-panel", "forecast-panel", "basemap-panel"];
+const mapPanels = ["legend-panel", "forecast-panel"];
 function restoreMapDisclosures() {
   let opened = false;
   for (const [id, { key, desktopOpen }] of Object.entries(mapDisclosures)) {
@@ -70,7 +70,6 @@ function restoreMapDisclosures() {
     }
     $(id).open = open;
   }
-  $("basemap-panel").open = false;
 }
 restoreMapDisclosures();
 for (const [id, { key }] of Object.entries(mapDisclosures)) {

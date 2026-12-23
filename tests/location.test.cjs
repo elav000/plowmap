@@ -289,9 +289,11 @@ test('the Pages configuration works at a repository subpath with public-use rest
   });
   await page.goto(origin + '/plowmap/', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked'));
-  assert.equal(await page.locator('#basemap-current').textContent(), 'Street');
-  assert.equal(await page.locator('[data-basemap="aerial"]').evaluate(button => button.hidden), true);
-  assert.equal(await page.locator('[data-basemap="hybrid"]').evaluate(button => button.hidden), true);
+  const basemapPicker = page.getByRole('combobox', { name: 'Map style' });
+  assert.equal(await basemapPicker.inputValue(), 'street');
+  assert.deepEqual(await basemapPicker.locator('option').evaluateAll(options => options.map(option => option.value)), ['street', 'terrain']);
+  await basemapPicker.selectOption('terrain');
+  assert.equal(await basemapPicker.inputValue(), 'terrain');
   assert.equal(await page.locator('#show-pseOutages').isDisabled(), true);
   assert.equal(await page.locator('#show-tannerOutages').isDisabled(), true);
   assert.equal(await page.locator('#outages-summary').textContent(), 'Official maps');
@@ -604,7 +606,7 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   const metrics = await page.evaluate(() => {
     const map = document.querySelector('#map').getBoundingClientRect();
     const legend = document.querySelector('#legend-panel').getBoundingClientRect();
-    const basemap = document.querySelector('#basemap-panel').getBoundingClientRect();
+    const basemap = document.querySelector('#basemap-select').getBoundingClientRect();
     const zoom = document.querySelector('.leaflet-control-zoom').getBoundingClientRect();
     const forecast = document.querySelector('#forecast-panel').getBoundingClientRect();
     const weatherLabel = document.querySelector('.forecast-label-text').getBoundingClientRect();
@@ -625,6 +627,15 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   assert.ok(Math.abs(metrics.forecastRight - metrics.basemapRight) <= 1);
   assert.equal(metrics.weatherLabelWidth, 1);
   assert.ok(metrics.forecastWidth < 248);
+  assert.equal(await page.locator('#legend-panel > summary').textContent(), 'Legend');
+  const basemapPicker = page.getByRole('combobox', { name: 'Map style' });
+  assert.deepEqual(await basemapPicker.locator('option').evaluateAll(options => options.map(option => option.value)), ['street', 'aerial', 'hybrid', 'terrain']);
+  const pickerBounds = await basemapPicker.boundingBox();
+  for (const value of ['aerial', 'hybrid', 'terrain']) {
+    await basemapPicker.selectOption(value);
+    assert.equal(await basemapPicker.inputValue(), value);
+    assert.deepEqual(await basemapPicker.boundingBox(), pickerBounds);
+  }
 
   await page.locator('#forecast-panel > summary').click();
   assert.ok(await page.locator('.forecast-label-text').evaluate(label => label.getBoundingClientRect().width > 1));
@@ -659,6 +670,7 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   await page.reload({ waitUntil: 'domcontentloaded' });
   assert.equal(await page.locator('#resources-panel').isVisible(), true);
   await page.locator('#sidebar-toggle').click();
+  assert.equal(await basemapPicker.inputValue(), 'terrain');
 
   await page.setViewportSize({ width: 320, height: 568 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
@@ -679,5 +691,8 @@ test('phone layout opens reports and map controls as separate, usable panels', {
     return { left: Math.abs(zoom.left - legend.left), top: Math.abs(zoom.top - forecast.top) };
   });
   assert.ok(desktopSpacing.left <= 1 && desktopSpacing.top <= 1, JSON.stringify(desktopSpacing));
+  const desktopPickerBounds = await basemapPicker.boundingBox();
+  await basemapPicker.selectOption('street');
+  assert.deepEqual(await basemapPicker.boundingBox(), desktopPickerBounds);
   assert.deepEqual(errors, []);
 });
