@@ -483,6 +483,45 @@ test('winter tracks, closures, and outage footprints render real-shaped provider
   await page.locator('[data-layer="closed"]').click();
   assert.equal(await page.locator('.closed-pin').count(), 0);
   assert.equal(await page.locator('.reopened-pin').count(), 1);
+
+  await page.setViewportSize({ width: 390, height: 720 });
+  const tooltipChecks = await page.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    map.closePopup();
+    map.invalidateSize();
+    const target = L.latLng(47.60, -122.04);
+    const zoom = 14;
+    let outage;
+    map.eachLayer(layer => {
+      if (layer instanceof L.Polygon && layer.options.pane === 'outages' &&
+          layer.getBounds().contains(target)) outage = layer;
+    });
+    const size = map.getSize();
+    const checks = [];
+    for (const corner of [L.point(5, 5), size.subtract([5, 5])]) {
+      const center = map.unproject(map.project(target, zoom).subtract(corner).add(size.divideBy(2)), zoom);
+      map.setView(center, zoom, { animate: false });
+      outage.openTooltip(target);
+      const tooltip = outage.getTooltip().getElement();
+      const frame = map.getContainer().getBoundingClientRect();
+      const box = tooltip.getBoundingClientRect();
+      const title = tooltip.querySelector('.outage-tooltip-title').getBoundingClientRect();
+      const count = tooltip.querySelector('.outage-tooltip-count').getBoundingClientRect();
+      checks.push({
+        text: tooltip.textContent,
+        wrapped: count.top >= title.bottom - 1,
+        contained: box.left >= frame.left && box.right <= frame.right &&
+          box.top >= frame.top && box.bottom <= frame.bottom
+      });
+      outage.closeTooltip();
+    }
+    return checks;
+  });
+  for (const check of tooltipChecks) {
+    assert.match(check.text, /Tanner Electric outage · 40 customers affected/);
+    assert.equal(check.wrapped, true);
+    assert.equal(check.contained, true);
+  }
   assert.deepEqual(errors, []);
 });
 
@@ -644,7 +683,15 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   assert.match(await page.locator('#forecast-caption').textContent(), /Daily totals/);
   assert.equal(await page.evaluate(() => Boolean(document.elementFromPoint(30, document.querySelector('#forecast-panel').getBoundingClientRect().top + 20).closest('#forecast-panel'))), true);
   await page.locator('#forecast-panel > summary').click();
-  await page.locator('#legend-panel > summary').click();
+  const legendToggle = page.locator('#legend-panel > summary');
+  const closedLegend = await legendToggle.boundingBox();
+  await legendToggle.click();
+  const openedLegend = await legendToggle.boundingBox();
+  assert.equal(openedLegend.x, closedLegend.x);
+  assert.equal(openedLegend.y, closedLegend.y);
+  await page.locator('#legend-options > summary').click();
+  assert.equal((await legendToggle.boundingBox()).y, closedLegend.y);
+  await page.locator('#legend-options > summary').click();
   assert.equal(await page.locator('#forecast-panel').evaluate(panel => panel.open), false);
   await page.locator('[data-layer="cameras"]').click();
   assert.equal(await page.locator('[data-layer="cameras"]').getAttribute('aria-pressed'), 'false');

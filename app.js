@@ -1,7 +1,7 @@
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
 import { weatherForecast } from "./forecast.js?v=6";
-import { createMapLayers } from "./map-layers.js?v=5";
+import { createMapLayers } from "./map-layers.js?v=6";
 import { createLocationControls } from "./location.js?v=3";
 import { createReportStore } from "./reports.js?v=3";
 

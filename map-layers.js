@@ -680,10 +680,18 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
           return content;
         };
         const countLabel = outageCountLabel(item.customers);
-        const label = title + " · " + (Number.isFinite(item.customers) ? item.customers.toLocaleString() + " customers affected" : "Customer count unavailable");
+        const customersLabel = Number.isFinite(item.customers) ? item.customers.toLocaleString() + " customers affected" : "Customer count unavailable";
+        const label = title + " · " + customersLabel;
         const tooltip = () => {
           const content = document.createElement("span");
-          content.textContent = label;
+          for (const [className, text] of [
+            ["outage-tooltip-title", title], ["outage-tooltip-separator", " · "], ["outage-tooltip-count", customersLabel]
+          ]) {
+            const part = document.createElement("span");
+            part.className = className;
+            part.textContent = text;
+            content.append(part);
+          }
           return content;
         };
         const tooltipClass = "outage-tooltip " + provider.id;
@@ -697,6 +705,30 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     }
     $("outages-summary").textContent = counts.join(" · ");
   }
+
+  const compactTooltip = window.matchMedia("(max-width: 760px)");
+  let activeOutageTooltip;
+  function keepOutageTooltipInView() {
+    const element = activeOutageTooltip?.getElement();
+    if (!element) return;
+    element.style.removeProperty("translate");
+    if (!compactTooltip.matches) return;
+    const frame = map.getContainer().getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    const inset = 6;
+    const x = Math.max(0, frame.left + inset - box.left) - Math.max(0, box.right - frame.right + inset);
+    const y = Math.max(0, frame.top + inset - box.top) - Math.max(0, box.bottom - frame.bottom + inset);
+    if (x || y) element.style.translate = x + "px " + y + "px";
+  }
+  map.on("tooltipopen", event => {
+    if (!event.tooltip.getElement()?.classList.contains("outage-tooltip")) return;
+    activeOutageTooltip = event.tooltip;
+    keepOutageTooltipInView();
+  });
+  map.on("tooltipclose", event => {
+    if (activeOutageTooltip === event.tooltip) activeOutageTooltip = null;
+  });
+  map.on("mousemove resize moveend", keepOutageTooltipInView);
 
   function showItem(item, group) {
     map.closePopup();

@@ -38,11 +38,11 @@ npm test
 
 Set `PLOWMAP_BROWSER` to the path of an installed Chromium-based browser executable to use that browser instead. The dependencies are for development only.
 
-## Public website
+## Hosting and continuous integration
 
-[King County Winter Roads on GitHub Pages](https://elav000.github.io/plowmap/) is published automatically by GitHub Actions after the test suite passes on pushes to `main`, including merged pull requests. Pull requests also run the test suite. The deployed artifact contains only the static application files, with no Node server or shared caching service.
+GitHub Actions runs the test suite on pushes and pull requests to `main`. The project is intended for local use, and automatic GitHub Pages publishing has been disabled.
 
-The hosted version uses `pages-config.js` as its runtime configuration. It links to the official utility outage maps and provides street and terrain basemaps while the public-use rights for the outage overlays and licensed aerial imagery are being confirmed. The local version uses `runtime-config.js`.
+The example `pages-config.js` restricts public hosting to official utility outage links and street and terrain basemaps while public-use rights for the outage overlays and licensed aerial imagery are being confirmed. The local version uses `runtime-config.js`.
 
 ## Optional shared feed cache
 
