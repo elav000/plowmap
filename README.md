@@ -16,7 +16,19 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 
 `cities.js` defines the coverage region, city bounds, and default place. The map owns the startup location and hands its selected center to `forecast.js`. The forecast panel can intentionally request a device location independently.
 
-The optional browser regression test uses Node.js 20 or later. It serves the static files on a temporary local port, supplies the pinned Leaflet files locally, and mocks public data services, so its result is independent of live provider availability.
+The app uses native JavaScript modules and requires no build step.
+
+| Module | Responsibility |
+| --- | --- |
+| `app.js` | Dashboard layout, sidebar and application wiring |
+| `cities.js`, `location.js` | Coverage, default location, city search and saved views |
+| `feeds.js`, `outages.js` | Provider requests, pagination, normalization and validation |
+| `reports.js`, `cache.js` | Independent feed refreshes, failure recovery and IndexedDB |
+| `map-layers.js` | Basemap, overlays, markers and popup rendering |
+| `forecast.js` | Location-specific weather forecast |
+| `server.js`, `runtime-config.js` | Optional shared cache for permitted regional feeds |
+
+The regression tests use Node.js 20 or later. Browser tests serve the static files on a temporary local port, supply the pinned Leaflet files locally, and mock public data services. They check location consistency, independent feed updates, retained reports and cross-tab reuse. Server tests check shared request coalescing, expired reports, failure recovery and feed allowlisting.
 
 ```sh
 npm ci
@@ -25,6 +37,18 @@ npm test
 ```
 
 Set `PLOWMAP_BROWSER` to the path of an installed Chromium-based browser executable to use that browser instead. The dependencies are for development only.
+
+## Optional shared feed cache
+
+Static hosting remains supported. Browser tabs on the same origin coordinate feed requests using Web Locks where available and reuse successful IndexedDB reports for five minutes. Background tabs pause automatic polling and resume when visible.
+
+For a larger audience, the dependency-free Node server can share a regional feed cache across visitors. Enable only provider feeds whose terms permit this use. For example, the WSDOT regional feeds are informational data covered by its linked travel information policy.
+
+```sh
+PLOWMAP_SHARED_FEEDS=stateCameras,stateAlerts,weather npm start
+```
+
+The server listens on `127.0.0.1:8765` by default. Set `PLOWMAP_PORT` or `PLOWMAP_HOST` if needed. With no enabled feeds it serves the same static app. The browser discovers the enabled feeds automatically. Each enabled feed has a five-minute in-memory cache, concurrent visitors share one upstream request, and a failed refresh retains the previous report with its original timestamp, with a 30-second retry cooldown. The cache is per server process and starts empty on restart. Feed IDs must match the fixed list in `feeds.js`. Location-specific forecasts, tiles and camera images still go directly to their providers. Confirm rights for server-side caching and public distribution before opting additional providers in.
 
 ## Map
 
@@ -41,7 +65,7 @@ Set `PLOWMAP_BROWSER` to the path of an installed Chromium-based browser executa
 - The sidebar remembers its scroll position and selected report tab when the page reloads in the same browser tab.
 - Saved and last-view map center and zoom in browser local storage. Choose whether to open at the last map view, King County overview, fixed saved view, or your browser location.
 - Hourly and 1-, 5- or 10-day weather forecasts from Open-Meteo. The forecast uses the same initial location as the map, defaulting to the King County overview's center, and follows selected cities, saved views and explicit map location requests. The Weather panel also offers an explicit device-location override. Daily forecasts include maximum hourly precipitation chance, total precipitation and snowfall, and high/low temperatures. The selected forecast range and weather panel visibility are saved in local storage.
-- Manual refresh and automatic polling every five minutes (weather forecast every 15 minutes). IndexedDB retains the most recent successful reports, including the forecast, across page loads. Cached reports are shown immediately while live updates run in the background; source errors identify the timestamp of a retained response.
+- Manual refresh and automatic polling in visible tabs every five minutes (weather forecast every 15 minutes). IndexedDB retains the most recent successful reports, including the forecast, across page loads. Cached reports are shown immediately while live updates run in the background; source errors identify the timestamp of a retained response.
 
 ## Public sources
 

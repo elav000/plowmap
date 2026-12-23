@@ -1,0 +1,79 @@
+import { createServer as createHttpServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import { feeds, fetchFeedRecord, REFRESH_INTERVAL } from "./feeds.js";
+
+const files = new Map([
+  ["index.html", "text/html"], ["snowplow.png", "image/png"],
+  ...["app", "cache", "cities", "feeds", "forecast", "location", "map-layers", "outages", "reports", "ui"]
+    .map(name => [name + ".js", "text/javascript"])
+]);
+
+export function createSharedFeedCache(enabledFeeds, {
+  load = fetchFeedRecord, now = Date.now, ttl = REFRESH_INTERVAL, retryDelay = 30000
+} = {}) {
+  const entries = new Map(enabledFeeds.map(feed => [feed.id, { feed }]));
+
+  async function get(id) {
+    const entry = entries.get(id);
+    if (!entry) return null;
+    if (entry.pending) return entry.pending;
+    if (entry.error && now() < entry.retryAt) return { record: entry.record, error: entry.error };
+    if (!entry.error && entry.record && now() - entry.record.fetchedAt < ttl) return { record: entry.record };
+    entry.pending = Promise.resolve().then(async () => {
+      try {
+        entry.record = await load(entry.feed, entry.record);
+        entry.error = undefined;
+      } catch (error) {
+        console.warn(entry.feed.name, error);
+        entry.error = "Provider refresh failed";
+        entry.retryAt = now() + retryDelay;
+      }
+      return { record: entry.record, error: entry.error };
+    }).finally(() => { entry.pending = null; });
+    return entry.pending;
+  }
+
+  return { get };
+}
+
+export function createServer({ feedIds = [], load, now } = {}) {
+  const enabledFeeds = feeds.filter(feed => feedIds.includes(feed.id));
+  if (feedIds.some(id => !enabledFeeds.some(feed => feed.id === id))) throw new Error("Unknown shared feed ID");
+  const cache = createSharedFeedCache(enabledFeeds, { load, now });
+  return createHttpServer(async (request, response) => {
+    if (request.method !== "GET") return response.writeHead(405, { Allow: "GET" }).end();
+    const pathname = new URL(request.url, "http://localhost").pathname;
+    if (pathname === "/runtime-config.js") {
+      return response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" })
+        .end("export const sharedFeedIds = " + JSON.stringify(enabledFeeds.map(feed => feed.id)) + ";");
+    }
+    if (pathname.startsWith("/api/reports/")) {
+      const result = await cache.get(pathname.slice("/api/reports/".length));
+      if (!result) return response.writeHead(404).end();
+      return response.writeHead(result.record ? 200 : 503, {
+        "Content-Type": "application/json", "Cache-Control": "no-store"
+      }).end(JSON.stringify(result));
+    }
+    const filename = pathname === "/" ? "index.html" : pathname.slice(1);
+    if (!files.has(filename)) return response.writeHead(404).end();
+    try {
+      const body = await readFile(new URL(filename, import.meta.url));
+      response.writeHead(200, {
+        "Content-Type": files.get(filename), "Cache-Control": "no-cache"
+      }).end(body);
+    } catch {
+      response.writeHead(500).end();
+    }
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const feedIds = (process.env.PLOWMAP_SHARED_FEEDS || "").split(",").map(id => id.trim()).filter(Boolean);
+  const host = process.env.PLOWMAP_HOST || "127.0.0.1";
+  const port = Number(process.env.PLOWMAP_PORT || 8765);
+  createServer({ feedIds }).listen(port, host, () => {
+    console.log("King County Winter Roads listening at http://" + host + ":" + port);
+    console.log("Shared feeds:", feedIds.join(", ") || "disabled");
+  });
+}

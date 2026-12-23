@@ -1,6 +1,8 @@
+import { reportCache } from "./cache.js?v=2";
+
 "use strict";
 
-const weatherForecast = (() => {
+export const weatherForecast = (() => {
   const $forecast = id => document.getElementById(id);
   const rangeKey = "eastside-winter-roads-forecast-range-v1";
   const panelKey = "eastside-winter-roads-forecast-panel-v1";
@@ -142,9 +144,12 @@ const weatherForecast = (() => {
       hourly && ["time", "precipitation_probability", "precipitation", "snowfall"].every(key => Array.isArray(hourly[key]));
   }
 
+  let activeRequest;
   async function refresh() {
     if (!started || !location) return;
     const id = ++requestId;
+    activeRequest?.abort();
+    activeRequest = new AbortController();
     const place = location;
     const previous = cached?.data.key === place.key ? cached : null;
     if (previous) {
@@ -166,7 +171,7 @@ const weatherForecast = (() => {
         temperature_unit: "fahrenheit", precipitation_unit: "inch",
         timezone: "America/Los_Angeles", timeformat: "unixtime"
       });
-      const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, { signal: AbortSignal.timeout(12000) });
+      const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, { signal: AbortSignal.any([activeRequest.signal, AbortSignal.timeout(12000)]) });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const forecast = await response.json();
       const record = { id: "forecast", fetchedAt: Date.now(), data: { key: place.key, forecast } };
@@ -217,7 +222,12 @@ const weatherForecast = (() => {
     started = true;
     $forecast("forecast-locate").addEventListener("click", locate);
     void refresh();
-    setInterval(refresh, 15 * 60000);
+    setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 15 * 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && (cached?.data.key !== location?.key || Date.now() - cached.fetchedAt >= 15 * 60000)) void refresh();
+    });
   }
 
   return { start, setLocation, refresh };

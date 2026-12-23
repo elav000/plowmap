@@ -13,6 +13,7 @@ const staticFiles = new Map([
   ['cities.js', 'text/javascript'],
   ['forecast.js', 'text/javascript'],
   ['outages.js', 'text/javascript'],
+  ...['feeds', 'reports', 'runtime-config', 'map-layers', 'location', 'ui'].map(name => [name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
 
@@ -118,7 +119,8 @@ test('the map and weather share the selected startup location', { timeout: 60000
       return document.querySelector('#forecast-location').textContent === expected &&
         document.querySelector('#forecast-status').textContent.startsWith('Fetched');
     }, label);
-    const center = await page.evaluate(() => {
+    const center = await page.evaluate(async () => {
+      const { map } = await import(document.querySelector('script[type=module]').src);
       const point = map.wrapLatLng(map.getCenter());
       return [point.lat.toFixed(2), point.lng.toFixed(2)];
     });
@@ -147,7 +149,8 @@ test('the map and weather share the selected startup location', { timeout: 60000
   await verifyForecast('Saved view');
   await page.locator('#startup-mode').selectOption('last');
   await verifyForecast('Last map view');
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
     map.setView([47.61, -122.33], 14, { animate: false });
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -163,11 +166,72 @@ test('the map and weather share the selected startup location', { timeout: 60000
   // The weather panel can deliberately request a different location.
   await page.locator('#startup-mode').selectOption('county');
   await verifyForecast('King County map center');
-  const mapCenter = await page.evaluate(() => map.getCenter());
+  const mapCenter = await page.evaluate(async () => (await import(document.querySelector('script[type=module]').src)).map.getCenter());
   await page.locator('#forecast-locate').click();
   await page.waitForFunction(() => document.querySelector('#forecast-location').textContent === 'Your location' &&
     document.querySelector('#forecast-status').textContent.startsWith('Fetched'));
   assert.deepEqual(forecastRequests.at(-1), ['47.52', '-122.21']);
-  assert.deepEqual(await page.evaluate(() => map.getCenter()), mapCenter);
+  assert.deepEqual(await page.evaluate(async () => (await import(document.querySelector('script[type=module]').src)).map.getCenter()), mapCenter);
+  assert.deepEqual(errors, []);
+});
+
+test('a failed feed retains its previous report while other feeds update, and tabs reuse fresh data', { timeout: 60000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+  await mockPublicServices(context, origin, []);
+  const camera = (properties) => ({
+    type: 'Feature', properties, geometry: { type: 'Point', coordinates: [-122.1, 47.6] }
+  });
+  let phase = 'initial';
+  let countyRequests = 0;
+  let releaseCounty;
+  const blocked = new Promise(resolve => { releaseCounty = resolve; });
+  t.after(releaseCounty);
+  const json = (route, features) => route.fulfill({
+    contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: JSON.stringify({ type: 'FeatureCollection', features })
+  });
+  await context.route('**/KingCo_Road_Alerts/MapServer/3/query?*', async route => {
+    countyRequests++;
+    if (phase === 'failure') {
+      await blocked;
+      return json(route, [camera(null)]);
+    }
+    return json(route, [camera({ Location: 'County camera', ImageURL: 'https://example.com/county.jpg' })]);
+  });
+  await context.route('**/Traffic/Cameras/MapServer/0/query?*', route => json(route, [
+    camera({ Description: 'Redmond camera', ImagePath: 'https://example.com/redmond.jpg' }),
+    ...(phase === 'failure' ? [camera({ Description: 'New city camera', ImagePath: 'https://example.com/new.jpg' })] : [])
+  ]));
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked'));
+  assert.equal(await page.locator('#camera-count').textContent(), '(2)');
+  assert.equal(countyRequests, 1);
+
+  const second = await context.newPage();
+  await second.goto(origin, { waitUntil: 'domcontentloaded' });
+  await second.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked'));
+  assert.equal(await second.locator('#camera-count').textContent(), '(2)');
+  assert.equal(countyRequests, 1);
+  await second.close();
+
+  phase = 'failure';
+  await page.locator('#refresh').click();
+  await page.waitForFunction(() => document.querySelector('#camera-count').textContent === '(3)');
+  assert.match(await page.locator('#last-check').textContent(), /Refreshing/);
+  releaseCounty();
+  await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Partial update'));
+  assert.match(await page.locator('#feed-issues').textContent(), /County cameras \(previous report from/);
+  assert.equal(await page.locator('#camera-count').textContent(), '(3)');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Partial update'));
+  assert.equal(await page.locator('#camera-count').textContent(), '(3)');
+  assert.match(await page.locator('#feed-issues').textContent(), /County cameras/);
   assert.deepEqual(errors, []);
 });

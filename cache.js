@@ -1,7 +1,7 @@
 "use strict";
 
 // Keep the most recently fetched public reports in IndexedDB.
-const reportCache = (() => {
+export const reportCache = (() => {
   const database = new Promise(resolve => {
     if (!window.indexedDB) {
       resolve(null);
@@ -37,6 +37,20 @@ const reportCache = (() => {
     }
   }
 
+  async function read(id) {
+    const db = await database;
+    if (!db) return null;
+    try {
+      return await new Promise(resolve => {
+        const request = db.transaction("reports", "readonly").objectStore("reports").get(id);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => resolve(null);
+      });
+    } catch {
+      return null;
+    }
+  }
+
   async function write(records) {
     if (!records.length) return;
     const db = await database;
@@ -44,7 +58,12 @@ const reportCache = (() => {
     try {
       const transaction = db.transaction("reports", "readwrite");
       const store = transaction.objectStore("reports");
-      for (const record of records) store.put(record);
+      for (const record of records) {
+        const request = store.get(record.id);
+        request.onsuccess = () => {
+          if (!(request.result?.fetchedAt > record.fetchedAt)) store.put(record);
+        };
+      }
       await new Promise(resolve => {
         transaction.oncomplete = transaction.onerror = transaction.onabort = resolve;
       });
@@ -53,5 +72,5 @@ const reportCache = (() => {
     }
   }
 
-  return { readAll, write };
+  return { readAll, read, write };
 })();

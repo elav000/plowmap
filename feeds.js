@@ -1,0 +1,181 @@
+import { regionView } from "./cities.js?v=3";
+import { powerOutageFeeds } from "./outages.js?v=2";
+
+const KC = "https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/";
+const REDMOND = "https://gis.redmond.gov/arcgis/rest/services/Traffic/";
+const REDMOND_SNOW = "https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer/";
+const WSDOT = "https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/";
+const [[regionSouth, regionWest], [regionNorth, regionEast]] = regionView.bounds;
+const regionalEnvelope = [regionWest, regionSouth, regionEast, regionNorth].join(",");
+export const HOUR = 3600000;
+
+async function query(layer, fields, options = {}, signal) {
+  const features = [];
+  const pageSize = 1000;
+  let offset = 0;
+  let previousPage;
+  for (let page = 0; page < 100; page++) {
+    const params = new URLSearchParams({
+      f: "geojson", where: options.where || "1=1", outFields: fields, outSR: "4326",
+      returnGeometry: "true", resultRecordCount: String(pageSize), resultOffset: String(offset)
+    });
+    if (options.regional) {
+      params.set("geometry", regionalEnvelope);
+      params.set("geometryType", "esriGeometryEnvelope");
+      params.set("inSR", "4326");
+      params.set("spatialRel", "esriSpatialRelIntersects");
+    }
+    if (options.order) params.set("orderByFields", options.order);
+    const response = await fetch(layer + "/query?" + params, {
+      cache: "no-cache", signal
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    if (data.error) throw new Error(data.error.message);
+    if (data.type !== "FeatureCollection" || !Array.isArray(data.features)) throw new Error("Unexpected data response");
+    validateGeoJSON(data.features);
+    // Some ArcGIS services silently repeat the last page when pagination is unsupported.
+    if (offset && data.features.length && JSON.stringify(data.features) === previousPage) {
+      throw new Error("ArcGIS repeated a page");
+    }
+    previousPage = JSON.stringify(data.features);
+    features.push(...data.features);
+    if (data.features.length < pageSize && !data.exceededTransferLimit && !data.properties?.exceededTransferLimit) return features;
+    if (!data.features.length) return features;
+    offset += data.features.length;
+  }
+  throw new Error("ArcGIS pagination limit exceeded");
+}
+
+export function latestRedmondPositions(features) {
+  const latest = new Map();
+  for (const feature of features) {
+    const p = feature.properties;
+    if (!p.VehicleId || !Number.isFinite(p.ReportTime) || feature.geometry?.type !== "Point") continue;
+    const previous = latest.get(p.VehicleId);
+    if (!previous || p.ReportTime > previous.properties.ReportTime) latest.set(p.VehicleId, feature);
+  }
+  return [...latest.values()];
+}
+
+export const countyAlertPrefix = "roads.CurrentClosures_View.";
+const countyAlertFieldNames = ["ClosureID", "ClosureName", "LocationLimits", "StatusID", "ClosureReason", "StatusOther", "ActualClosedDate", "ActualOpenDate", "PlannedOpenDate", "DBModDate", "Comment"];
+const redmondAlertFields = "AlertID,AlertName,LocationDescription,TrafficImpactDescription,AlertStatus,AlertStartDate,AlertEndDate";
+const stateAlertFields = "OBJECTID,Road,HeadlineMessage,LastModifiedDate,RoadClosedFlag";
+
+export const feeds = [
+  { id: "pseOutages", name: "PSE outages", load: signal => powerOutageFeeds.loadPse(regionView.bounds, signal) },
+  { id: "tannerOutages", name: "Tanner Electric outages", load: signal => powerOutageFeeds.loadTanner(regionView.bounds, signal) },
+  {
+    id: "tracks", name: "County winter tracks",
+    load: async signal => (await Promise.all([0, 2, 3, 4].map(id => query(KC + "AVL_LiGOplowdata/MapServer/" + id,
+      "OBJECTID,UserID,StartTime,EndTime,Label", { order: "OBJECTID ASC" }, signal)))).flat()
+  },
+  {
+    id: "redmondRoutes", name: "Redmond snow routes",
+    load: signal => query(REDMOND_SNOW + "1", "OBJECTID,StreetName,HoursSincePlowed,d_Priority,VehicleNickName",
+      { order: "OBJECTID ASC" }, signal)
+  },
+  {
+    id: "redmondPositions", name: "Redmond plow positions",
+    load: async signal => {
+      const since = new Date(Date.now() - 12 * HOUR).toISOString().slice(0, 19).replace("T", " ");
+      const features = await query(REDMOND_SNOW + "0", "OBJECTID,VehicleId,ReportTime,SpreaderStatus",
+        { where: "ReportTime >= timestamp '" + since + "'", order: "OBJECTID ASC" }, signal);
+      return latestRedmondPositions(features);
+    }
+  },
+  {
+    id: "countyCameras", name: "County cameras",
+    load: signal => query(KC + "KingCo_Road_Alerts/MapServer/3", "Location,ImageURL,Owner,CurrentStatus,TrafficCameraID",
+      { where: "CurrentStatus = 'Active' AND Owner = 'King County'" }, signal)
+  },
+  {
+    id: "redmondCameras", name: "Redmond cameras",
+    load: signal => query(REDMOND + "Cameras/MapServer/0", "Description,ImagePath,d_Jurisdiction,TCID",
+      { where: "d_Published = 'Yes' AND d_CameraStatus = 'Enabled'" }, signal)
+  },
+  {
+    id: "stateCameras", name: "WSDOT cameras",
+    load: signal => query(WSDOT + "TravelInfoCamerasWeather/FeatureServer/0", "CameraTitle,ImageURL,CompassDirection", { regional: true }, signal)
+  },
+  {
+    id: "countyAlerts", name: "County alerts",
+    load: signal => query(KC + "KingCo_Road_Alerts/MapServer/0", countyAlertFieldNames.map(f => countyAlertPrefix + f).join(","),
+      { where: countyAlertPrefix + "StatusID IN (1,2,3)" }, signal)
+  },
+  {
+    id: "redmondAlerts", name: "Redmond alerts",
+    load: async signal => (await Promise.all([0, 1, 2].map(id => query(REDMOND + "Alerts/FeatureServer/" + id,
+      redmondAlertFields, { where: "AlertStatus = 'ACT'" }, signal)))).flat()
+  },
+  {
+    id: "stateAlerts", name: "WSDOT alerts",
+    load: async signal => (await Promise.all([0, 1, 2].map(id => query(WSDOT + "TravelInfoRoadAlerts/FeatureServer/" + id,
+      stateAlertFields, { regional: true }, signal)))).flat()
+  },
+  {
+    id: "weather", name: "WSDOT weather",
+    load: signal => query(WSDOT + "TravelInfoCamerasWeather/FeatureServer/1",
+      "WeatherStationDescription,WeatherReportDateTime,TemperatureFarhenheit,SurfaceTemperature,WindSpeed,Visibility", { regional: true }, signal)
+  }
+];
+
+const coordinateDepths = { Point: 0, MultiPoint: 1, LineString: 1, MultiLineString: 2, Polygon: 2, MultiPolygon: 3 };
+function validCoordinates(value, depth) {
+  if (!Array.isArray(value)) return false;
+  if (depth) return value.every(point => validCoordinates(point, depth - 1));
+  return value.length >= 2 && Number.isFinite(value[0]) && Number.isFinite(value[1]) &&
+    Math.abs(value[0]) <= 180 && Math.abs(value[1]) <= 90;
+}
+function validGeometry(geometry) {
+  if (geometry === null) return true;
+  if (geometry?.type === "GeometryCollection") return Array.isArray(geometry.geometries) && geometry.geometries.every(validGeometry);
+  return Object.hasOwn(coordinateDepths, geometry?.type) && validCoordinates(geometry.coordinates, coordinateDepths[geometry.type]);
+}
+function validateGeoJSON(features) {
+  if (!Array.isArray(features) || !features.every(feature => feature?.type === "Feature" &&
+      feature.properties && typeof feature.properties === "object" && !Array.isArray(feature.properties) && validGeometry(feature.geometry))) {
+    throw new Error("Invalid GeoJSON feature");
+  }
+}
+const textFields = {
+  countyCameras: ["Location"], redmondCameras: ["Description"], stateCameras: ["CameraTitle"],
+  countyAlerts: [countyAlertPrefix + "ClosureName", countyAlertPrefix + "LocationLimits"],
+  redmondAlerts: ["LocationDescription", "AlertName"], stateAlerts: ["Road", "HeadlineMessage"],
+  weather: ["WeatherStationDescription"]
+};
+function validLocation(point) {
+  return Array.isArray(point) && point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]) &&
+    Math.abs(point[0]) <= 90 && Math.abs(point[1]) <= 180;
+}
+export function validateFeedData(feedId, value) {
+  if (feedId === "pseOutages" || feedId === "tannerOutages") {
+    const report = value?.[0];
+    if (!Array.isArray(value) || value.length !== 1 || !Number.isFinite(report?.updatedAt) || !Array.isArray(report.outages) ||
+        !report.outages.every(item => typeof item?.name === "string" && validLocation(item.center) &&
+          Array.isArray(item.boundary) && item.boundary.every(validLocation) &&
+          (item.customers == null || Number.isFinite(item.customers) && item.customers >= 0))) {
+      throw new Error("Invalid outage report");
+    }
+    return value;
+  }
+  validateGeoJSON(value);
+  const fields = textFields[feedId] || [];
+  if (!value.every(feature => fields.every(field => feature.properties[field] == null || typeof feature.properties[field] === "string"))) {
+    throw new Error("Invalid report text field");
+  }
+  return value;
+}
+
+export const FEED_TIMEOUT = 40000;
+export const REFRESH_INTERVAL = 5 * 60000;
+export async function fetchFeedRecord(feed, previous, signal = AbortSignal.timeout(FEED_TIMEOUT)) {
+  const incoming = validateFeedData(feed.id, await feed.load(signal));
+  const fetchedAt = Date.now();
+  const data = feed.id === "redmondPositions"
+    ? latestRedmondPositions([...(previous?.data || []), ...incoming])
+      .filter(feature => feature.properties.ReportTime >= fetchedAt - 12 * HOUR && feature.properties.ReportTime <= fetchedAt)
+    : incoming;
+  return { id: feed.id, fetchedAt, data };
+}
