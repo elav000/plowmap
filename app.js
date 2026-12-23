@@ -4,7 +4,8 @@ const KC = "https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/";
 const REDMOND = "https://gis.redmond.gov/arcgis/rest/services/Traffic/";
 const REDMOND_SNOW = "https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer/";
 const WSDOT = "https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/";
-const regionalEnvelope = "-122.55,47.05,-121.05,47.83";
+const [[regionSouth, regionWest], [regionNorth, regionEast]] = regionView.bounds;
+const regionalEnvelope = [regionWest, regionSouth, regionEast, regionNorth].join(",");
 const HOUR = 3600000;
 const REFRESH_INTERVAL = 5 * 60000;
 const $ = id => document.getElementById(id);
@@ -232,7 +233,7 @@ function alertCategory(item) {
   return item.closed ? "closed" : item.reopened ? "reopened" : "alerts";
 }
 
-let selectedPlace = "King County";
+let selectedPlace = defaultPlaceName;
 const SIDEBAR_SCROLL_KEY = "eastside-winter-roads-sidebar-scroll-v1";
 let pendingSidebarView = null;
 try { pendingSidebarView = JSON.parse(sessionStorage.getItem(SIDEBAR_SCROLL_KEY)); } catch { /* Start at the top. */ }
@@ -339,15 +340,17 @@ function updatePlace(name, namedPlace = true) {
   $("city-input").value = namedPlace ? name : "";
 }
 
-function centerOnCity(name, updateForecast = true) {
+function syncForecastToMap(label) {
+  const center = map.wrapLatLng(map.getCenter());
+  weatherForecast.setLocation(center.lat, center.lng, label);
+}
+
+function centerOnCity(name) {
   cancelLocationRequest();
   updatePlace(name);
   map.closePopup();
   map.fitBounds(cityViews[name], { padding: [18, 18], maxZoom: 14, animate: false });
-  if (updateForecast && name !== "King County") {
-    const center = map.getCenter();
-    weatherForecast.setLocation(center.lat, center.lng, name);
-  }
+  syncForecastToMap(name === regionView.name ? name + " map center" : name);
   $("location-status").textContent = "Centered on " + name + ".";
   rememberLastView();
 }
@@ -397,7 +400,7 @@ async function searchCity(event) {
     map.closePopup();
     updatePlace(place.name);
     map.setView([place.latitude, place.longitude], 13, { animate: false });
-    weatherForecast.setLocation(place.latitude, place.longitude, place.name);
+    syncForecastToMap(place.name);
     $("location-status").textContent = "Centered on " + place.name + ".";
     rememberLastView();
   } catch {
@@ -520,8 +523,8 @@ const redmondAlertFields = "AlertID,AlertName,LocationDescription,TrafficImpactD
 const stateAlertFields = "OBJECTID,Road,HeadlineMessage,LastModifiedDate,RoadClosedFlag";
 
 const feeds = [
-  { id: "pseOutages", name: "PSE outages", load: () => powerOutageFeeds.loadPse(L.latLngBounds(cityViews["King County"])) },
-  { id: "tannerOutages", name: "Tanner Electric outages", load: () => powerOutageFeeds.loadTanner(L.latLngBounds(cityViews["King County"])) },
+  { id: "pseOutages", name: "PSE outages", load: () => powerOutageFeeds.loadPse(L.latLngBounds(regionView.bounds)) },
+  { id: "tannerOutages", name: "Tanner Electric outages", load: () => powerOutageFeeds.loadTanner(L.latLngBounds(regionView.bounds)) },
   {
     id: "tracks", name: "County winter tracks",
     load: async () => (await Promise.all([0, 2, 3, 4].map(id => query(KC + "AVL_LiGOplowdata/MapServer/" + id,
@@ -1253,8 +1256,7 @@ async function startReports() {
     $("last-check").textContent = "Cached · " + stamp(Math.min(...feedFetchedAt.values()));
     renderAll();
   }
-  weatherForecast.start(records.find(record => record.id === "forecast"), viewSettings.saved, viewSettings.startup);
-  if (viewSettings.startup === "location") locate();
+  weatherForecast.start(records.find(record => record.id === "forecast"));
   void refresh();
   setInterval(refresh, REFRESH_INTERVAL);
 }
@@ -1325,19 +1327,19 @@ function cancelLocationRequest() {
   }
 }
 
-function applyView(view) {
+function applyView(view, forecastLabel) {
   cancelLocationRequest();
   map.closePopup();
   const place = typeof view.placeName === "string" && view.placeName.length <= 100 ? view.placeName : "Map view";
   updatePlace(place, !["Map view", "My location", "Saved view"].includes(place));
   map.setView([view.lat, view.lng], view.zoom, { animate: false });
+  syncForecastToMap(forecastLabel);
 }
 
 function restoreView() {
   if (!viewSettings.saved) return;
   const view = viewSettings.saved;
-  applyView(view);
-  weatherForecast.setLocation(view.lat, view.lng, "Saved view");
+  applyView(view, "Saved view");
   $("location-status").textContent = "Showing your saved map view.";
 }
 
@@ -1357,7 +1359,7 @@ function locate() {
     map.closePopup();
     updatePlace("My location", false);
     map.setView([latitude, longitude], 14, { animate: false });
-    weatherForecast.setLocation(latitude, longitude, "Your location");
+    syncForecastToMap("Your location");
     $("location-status").textContent = "Centered on your location" + (Number.isFinite(accuracy) ? " (accuracy about " + Math.round(accuracy) + " m)." : ".");
   }, error => {
     if (request !== locationRequest) return;
@@ -1380,7 +1382,7 @@ $("save-view").addEventListener("click", () => {
   const persisted = saveViewSettings();
   updateViewControls();
   renderList();
-  weatherForecast.setLocation(view.lat, view.lng, "Saved view");
+  syncForecastToMap("Saved view");
   $("location-status").textContent = persisted ? "Saved. This view will open automatically on this browser." : "View saved for this session. Browser storage is unavailable.";
 });
 $("restore-view").addEventListener("click", restoreView);
@@ -1392,10 +1394,11 @@ $("startup-mode").addEventListener("change", event => {
   else if (viewSettings.startup === "location") locate();
   else if (viewSettings.startup === "last") {
     rememberLastView();
+    syncForecastToMap("Last map view");
     $("location-status").textContent = "The last viewed location will open automatically.";
   } else {
-    centerOnCity("King County", false);
-    $("location-status").textContent = "King County will open by default.";
+    centerOnCity(regionView.name);
+    $("location-status").textContent = regionView.name + " will open by default.";
   }
   if (!persisted) $("location-status").textContent = "Startup choice set for this session. Browser storage is unavailable.";
 });
@@ -1405,23 +1408,17 @@ $("remember-view").addEventListener("change", event => {
   updateViewControls();
   rememberLastView();
   $("location-status").textContent = event.target.checked ? "The last viewed location will open automatically." :
-    viewSettings.saved ? "Your saved view will open by default." : "King County will open by default.";
+    viewSettings.saved ? "Your saved view will open by default." : regionView.name + " will open by default.";
 });
 
 updateMarkerSize(markerSize);
 $("marker-size").addEventListener("input", event => updateMarkerSize(event.target.value, true));
-centerOnCity("King County", false);
 updateViewControls();
 if (viewSettings.startup === "saved") restoreView();
 else if (viewSettings.startup === "last" && viewSettings.last) {
-  applyView(viewSettings.last);
-  const view = viewSettings.last;
-  if (view.placeName && !["Map view", "My location", "Saved view", "King County"].includes(view.placeName)) {
-    const center = cityViews[view.placeName] ? L.latLngBounds(cityViews[view.placeName]).getCenter() : view;
-    weatherForecast.setLocation(center.lat, center.lng, view.placeName);
-  }
+  applyView(viewSettings.last, "Last map view");
   $("location-status").textContent = "Restored your last map view.";
-}
+} else centerOnCity(viewSettings.startup === "county" ? regionView.name : defaultPlaceName);
 recordingView = true;
 rememberLastView();
 map.on("moveend", () => {
@@ -1434,6 +1431,7 @@ map.on("zoomend", () => {
   }
 });
 window.addEventListener("pagehide", rememberLastView);
+if (viewSettings.startup === "location") locate();
 $("refresh").addEventListener("click", () => {
   void refresh();
   void weatherForecast.refresh();

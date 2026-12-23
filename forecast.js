@@ -2,7 +2,6 @@
 
 const weatherForecast = (() => {
   const $forecast = id => document.getElementById(id);
-  const defaultLocation = { latitude: 47.67, longitude: -122.02, label: "Redmond area" };
   const rangeKey = "eastside-winter-roads-forecast-range-v1";
   const panelKey = "eastside-winter-roads-forecast-panel-v1";
   const ranges = ["hourly", "1", "5", "10"];
@@ -213,22 +212,12 @@ const weatherForecast = (() => {
     }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
   }
 
-  function start(record, savedView, startup) {
+  function start(record) {
     if (validForecast(record)) cached = record;
-    if (!location) {
-      if (savedView) setLocation(savedView.lat, savedView.lng, "Saved view");
-      else setLocation(defaultLocation.latitude, defaultLocation.longitude, defaultLocation.label);
-    }
     started = true;
     $forecast("forecast-locate").addEventListener("click", locate);
     void refresh();
     setInterval(refresh, 15 * 60000);
-    // Reuse existing browser permission without prompting on page load.
-    if (!savedView && startup !== "location" && navigator.permissions && navigator.geolocation) {
-      navigator.permissions.query({ name: "geolocation" }).then(permission => {
-        if (permission.state === "granted" && location.label === defaultLocation.label) locate();
-      }).catch(() => {});
-    }
   }
 
   return { start, setLocation, refresh };

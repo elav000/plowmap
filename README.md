@@ -12,6 +12,20 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 Open [http://localhost:8765](http://localhost:8765). The application is static HTML and JavaScript, with Leaflet loaded from a pinned CDN version. It needs internet access to reach the public data and map tiles. No package installation, server-side database, API key, or backend is required.
 
+## Development and testing
+
+`cities.js` defines the coverage region, city bounds, and default place. The map owns the startup location and hands its selected center to `forecast.js`. The forecast panel can intentionally request a device location independently.
+
+The optional browser regression test uses Node.js 20 or later. It serves the static files on a temporary local port, supplies the pinned Leaflet files locally, and mocks public data services, so its result is independent of live provider availability.
+
+```sh
+npm ci
+npx playwright-core install chromium
+npm test
+```
+
+Set `PLOWMAP_BROWSER` to the path of an installed Chromium-based browser executable to use that browser instead. The dependencies are for development only.
+
 ## Map
 
 - Search for any of King County's 39 incorporated cities or look up unincorporated communities. Selecting a place centers the map and updates the local forecast.
@@ -26,7 +40,7 @@ Open [http://localhost:8765](http://localhost:8765). The application is static H
 - Independent PSE and Tanner Electric power-outage overlays with interactive shaded polygons, tiny dots for point-only outages, and compact customer counts inside polygons that are large enough at the current zoom or on hover. Causes and estimated restoration times are included when available. Provider colors can be changed in Map options and are saved in local storage. The PSE overlay reads a public snapshot archive because PSE's own API restricts cross-origin browser access. Each provider's report timestamp is shown, including when the source is older than 30 minutes.
 - The sidebar remembers its scroll position and selected report tab when the page reloads in the same browser tab.
 - Saved and last-view map center and zoom in browser local storage. Choose whether to open at the last map view, King County overview, fixed saved view, or your browser location.
-- Hourly and 1-, 5- or 10-day weather forecasts from Open-Meteo, using a rounded location from the selected city, saved view or allowed device location, with the Redmond area as the fallback. Daily forecasts include maximum hourly precipitation chance, total precipitation and snowfall, and high/low temperatures. The selected forecast range and weather panel visibility are saved in local storage.
+- Hourly and 1-, 5- or 10-day weather forecasts from Open-Meteo. The forecast uses the same initial location as the map, defaulting to the King County overview's center, and follows selected cities, saved views and explicit map location requests. The Weather panel also offers an explicit device-location override. Daily forecasts include maximum hourly precipitation chance, total precipitation and snowfall, and high/low temperatures. The selected forecast range and weather panel visibility are saved in local storage.
 - Manual refresh and automatic polling every five minutes (weather forecast every 15 minutes). IndexedDB retains the most recent successful reports, including the forecast, across page loads. Cached reports are shown immediately while live updates run in the background; source errors identify the timestamp of a retained response.
 
 ## Public sources

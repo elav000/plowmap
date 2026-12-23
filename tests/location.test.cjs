@@ -1,0 +1,173 @@
+const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
+const { createServer } = require('node:http');
+const path = require('node:path');
+const { test } = require('node:test');
+const { chromium } = require('playwright-core');
+
+const root = path.resolve(__dirname, '..');
+const staticFiles = new Map([
+  ['index.html', 'text/html'],
+  ['app.js', 'text/javascript'],
+  ['cache.js', 'text/javascript'],
+  ['cities.js', 'text/javascript'],
+  ['forecast.js', 'text/javascript'],
+  ['outages.js', 'text/javascript'],
+  ['snowplow.png', 'image/png']
+]);
+
+async function startTestServer() {
+  const server = createServer(async (request, response) => {
+    const filename = new URL(request.url, 'http://localhost').pathname.slice(1) || 'index.html';
+    if (!staticFiles.has(filename)) {
+      response.writeHead(404).end();
+      return;
+    }
+    try {
+      const body = await readFile(path.join(root, filename));
+      response.writeHead(200, { 'Content-Type': staticFiles.get(filename) }).end(body);
+    } catch {
+      response.writeHead(500).end();
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return { server, origin: `http://127.0.0.1:${server.address().port}` };
+}
+
+function forecastFixture() {
+  const now = Math.floor(Date.now() / 1000);
+  const nextHour = Math.floor(now / 3600) * 3600 + 3600;
+  const day = Math.floor((now - 28800) / 86400) * 86400 + 28800;
+  const values = (length, value) => Array(length).fill(value);
+  return {
+    utc_offset_seconds: -28800,
+    current: { temperature_2m: 35, weather_code: 3 },
+    hourly: {
+      time: Array.from({ length: 24 }, (_, i) => nextHour + i * 3600),
+      precipitation_probability: values(24, 10),
+      precipitation: values(24, 0),
+      snowfall: values(24, 0)
+    },
+    daily: {
+      time: Array.from({ length: 10 }, (_, i) => day + i * 86400),
+      precipitation_probability_max: values(10, 10),
+      precipitation_sum: values(10, 0),
+      snowfall_sum: values(10, 0),
+      temperature_2m_max: values(10, 40),
+      temperature_2m_min: values(10, 30)
+    }
+  };
+}
+
+async function mockPublicServices(context, origin, forecastRequests) {
+  const json = (route, data) => route.fulfill({
+    contentType: 'application/json',
+    headers: { 'access-control-allow-origin': '*' },
+    body: JSON.stringify(data)
+  });
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin) return route.continue();
+    if (url.hostname === 'unpkg.com' && url.pathname.endsWith('/leaflet.js')) {
+      return route.fulfill({ path: require.resolve('leaflet/dist/leaflet.js'), contentType: 'text/javascript' });
+    }
+    if (url.hostname === 'unpkg.com' && url.pathname.endsWith('/leaflet.css')) {
+      return route.fulfill({ path: require.resolve('leaflet/dist/leaflet.css'), contentType: 'text/css' });
+    }
+    if (url.pathname.endsWith('/query')) return json(route, { type: 'FeatureCollection', features: [] });
+    if (url.hostname === 'raw.githubusercontent.com') {
+      return json(route, { LastUpdated: new Date().toISOString(), PseMap: [] });
+    }
+    if (url.hostname === 'outagemap-data.cloud.coop') {
+      if (url.pathname.endsWith('/config.json')) {
+        return json(route, { mapSettings: { boundaryExtent: [-13600000, 5900000, -13500000, 6100000] } });
+      }
+      if (url.pathname.endsWith('/summary.json')) return json(route, { outages: [], lastUpdate: Date.now() });
+      return json(route, { outageBoundaries: [] });
+    }
+    if (url.hostname === 'api.open-meteo.com' && url.pathname === '/v1/forecast') {
+      forecastRequests.push([url.searchParams.get('latitude'), url.searchParams.get('longitude')]);
+      return json(route, forecastFixture());
+    }
+    // Map tiles are irrelevant to the location policy and require no live network requests.
+    return route.abort();
+  });
+}
+
+test('the map and weather share the selected startup location', { timeout: 60000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 950 },
+    geolocation: { latitude: 47.52, longitude: -122.21 },
+    permissions: ['geolocation']
+  });
+  const forecastRequests = [];
+  await mockPublicServices(context, origin, forecastRequests);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+
+  async function verifyForecast(label) {
+    await page.waitForFunction(expected => {
+      return document.querySelector('#forecast-location').textContent === expected &&
+        document.querySelector('#forecast-status').textContent.startsWith('Fetched');
+    }, label);
+    const center = await page.evaluate(() => {
+      const point = map.wrapLatLng(map.getCenter());
+      return [point.lat.toFixed(2), point.lng.toFixed(2)];
+    });
+    assert.deepEqual(forecastRequests.at(-1), center);
+  }
+
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await verifyForecast('King County map center');
+  assert.equal(await page.locator('#startup-mode').inputValue(), 'last');
+  assert.deepEqual(forecastRequests.at(-1), ['47.44', '-121.80']);
+
+  await page.locator('#city-input').fill('Bellevue');
+  await page.locator('#city-go').click();
+  await verifyForecast('Bellevue');
+  await page.locator('#save-view').click();
+  await verifyForecast('Saved view');
+
+  // A retained saved view must not override an explicit county overview.
+  await page.locator('#startup-mode').selectOption('county');
+  await verifyForecast('King County map center');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await verifyForecast('King County map center');
+  assert.equal(await page.locator('#startup-mode').inputValue(), 'county');
+
+  await page.locator('#restore-view').click();
+  await verifyForecast('Saved view');
+  await page.locator('#startup-mode').selectOption('last');
+  await verifyForecast('Last map view');
+  await page.evaluate(() => {
+    map.setView([47.61, -122.33], 14, { animate: false });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await verifyForecast('Last map view');
+  assert.deepEqual(forecastRequests.at(-1), ['47.61', '-122.33']);
+
+  await page.locator('#startup-mode').selectOption('location');
+  await verifyForecast('Your location');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await verifyForecast('Your location');
+  assert.deepEqual(forecastRequests.at(-1), ['47.52', '-122.21']);
+
+  // The weather panel can deliberately request a different location.
+  await page.locator('#startup-mode').selectOption('county');
+  await verifyForecast('King County map center');
+  const mapCenter = await page.evaluate(() => map.getCenter());
+  await page.locator('#forecast-locate').click();
+  await page.waitForFunction(() => document.querySelector('#forecast-location').textContent === 'Your location' &&
+    document.querySelector('#forecast-status').textContent.startsWith('Fetched'));
+  assert.deepEqual(forecastRequests.at(-1), ['47.52', '-122.21']);
+  assert.deepEqual(await page.evaluate(() => map.getCenter()), mapCenter);
+  assert.deepEqual(errors, []);
+});

@@ -1,0 +1,11 @@
+{
+  "name": "king-county-winter-roads",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "leaflet": "1.9.4",
+    "playwright-core": "1.66.1"
+  }
+}

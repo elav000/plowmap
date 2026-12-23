@@ -1,9 +1,13 @@
 "use strict";
 
+// The coverage region and initial map location are shared by every consumer.
+const regionView = { name: "King County", bounds: [[47.05, -122.55], [47.83, -121.05]] };
+const defaultPlaceName = regionView.name;
+
 // City view extents derived from King County GIS incorporated-area boundaries.
 // https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/CITY_KC_AREA_446/FeatureServer/0
 const cityViews = {
-  "King County": [[47.05, -122.55], [47.83, -121.05]],
+  [regionView.name]: regionView.bounds,
   "Algona": [[47.2682, -122.2622], [47.2935, -122.2368]],
   "Auburn": [[47.2574, -122.2804], [47.3540, -122.1444]],
   "Beaux Arts Village": [[47.5838, -122.2058], [47.5868, -122.1966]],

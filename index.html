@@ -454,7 +454,7 @@
     <aside id="sidebar" aria-label="Map controls">
       <section>
         <details id="location-panel" class="sidebar-panel" open>
-          <summary class="sidebar-summary"><span>Location</span><span id="place-summary" class="panel-info collapsed-only">King County</span></summary>
+          <summary class="sidebar-summary"><span>Location</span><span id="place-summary" class="panel-info collapsed-only">—</span></summary>
           <form id="city-form" class="city-form">
             <label for="city-input">Center on a city or community</label>
             <div class="city-search-row">
@@ -586,7 +586,7 @@
       <details id="forecast-panel" class="forecast-panel" open>
         <summary><span>🌦 Weather</span> <span id="forecast-current" class="forecast-current">—</span></summary>
         <div class="forecast-body">
-          <p id="forecast-location" class="forecast-location">Redmond area</p>
+          <p id="forecast-location" class="forecast-location">Map location</p>
           <p id="forecast-status" class="forecast-note" role="status">Loading forecast…</p>
           <div class="forecast-ranges" role="group" aria-label="Forecast range">
             <button type="button" data-forecast-range="hourly" aria-pressed="true">Hourly</button>
@@ -661,9 +661,9 @@
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="cache.js" defer></script>
-  <script src="forecast.js?v=2" defer></script>
-  <script src="cities.js" defer></script>
+  <script src="forecast.js?v=3" defer></script>
+  <script src="cities.js?v=2" defer></script>
   <script src="outages.js" defer></script>
-  <script src="app.js?v=8" defer></script>
+  <script src="app.js?v=9" defer></script>
 </body>
 </html>
