@@ -1,111 +1,39 @@
 # King County Winter Roads
 
-A small live winter-road dashboard for King County, Washington.
+Check which roads crews have plowed or treated in King County, Washington. Explore closures, traffic cameras, weather forecasts and power outages on one map, or read nearby reports in **Low data** mode.
 
-## Run locally
+![Redmond and nearby cities with blue plow tracks, road closures, reopened roads and the map legend](docs/screenshots/map.png)
 
-With Python 3 installed, run:
+## Getting started
+
+With Git and Python 3 installed, run these commands in a terminal. The app includes Leaflet and runs without a build step or API keys.
 
 ```sh
+git clone https://github.com/elav000/plowmap.git
+cd plowmap
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-Open [http://localhost:8765](http://localhost:8765). The application is static HTML and JavaScript, with Leaflet 1.9.4 served locally from `vendor/leaflet`. Live public data and map tiles need internet access. The locally served app can reopen previously stored reports when internet access is unavailable. No package installation, server-side database, API key, or backend is required.
+Open [localhost:8765](http://localhost:8765) and leave the terminal running. Press **Ctrl+C** to stop the server.
 
-## Development and testing
+1. Open **Location** and enter a city or choose **Locate me**. On a phone, open **Reports** first.
+2. Pan and zoom to your area, then choose **Save view** to start there next time.
+3. Use **Legend** to show or hide map layers. Use **Providers** to choose which feeds the app downloads. The map and low-data view remember separate selections.
 
-`cities.js` defines the coverage region, city bounds, and default place. The map owns the startup location and hands its selected center to `forecast.js`. The forecast panel can intentionally request a device location independently.
+## Using a slow connection
 
-The app uses native JavaScript modules and requires no build step.
+Choose **Low data** to skip map tiles and see outages within 10 miles of your saved view or map center, followed by road alerts sorted by distance. Select **View on map** to open an outage’s details.
 
-| Module | Responsibility |
-| --- | --- |
-| `app.js` | Dashboard layout, sidebar and application wiring |
-| `cities.js`, `location.js` | Coverage, default location, city search and saved views |
-| `feeds.js`, `outages.js` | Provider requests, pagination, normalization and validation |
-| `reports.js`, `cache.js`, `retry.js` | Independent feed refreshes, failure recovery and IndexedDB |
-| `map-layers.js` | Basemap, overlays, markers and popup rendering |
-| `forecast.js` | Location-specific weather forecast |
-| `low-data.js`, `providers.js` | Nearby text reports and independent source preferences |
-| `server.js`, `runtime-config.js` | Optional shared cache for permitted regional feeds |
+If you lose internet access, keep the local server running and use the same browser to read previously cached reports. Check the timestamps to see how old they are. Live updates and map tiles require a connection.
 
-The regression tests use Node.js 20 or later. Browser tests serve the static files on a temporary local port, serve the pinned vendored Leaflet files, and mock public data services. They check location consistency, legacy view migration, cross-tab settings, independent feed updates, retry cooldowns, retained reports and rendering of representative plow tracks, road closures and outage polygons. Server tests check shared request coalescing, escalating retry delays, failure recovery and feed allowlisting.
+![Low data view with a sample outage, estimated restoration time, View on map button and nearby road alerts](docs/screenshots/low-data.png)
 
-```sh
-npm ci
-npx playwright-core install chromium
-npm test
-```
+*Both screenshots use sample outage data.*
 
-Set `PLOWMAP_BROWSER` to the path of an installed Chromium-based browser executable to use that browser instead. The dependencies are for development only.
+## Learn more
 
-## Hosting and continuous integration
+- [Features and map controls](GUIDE.md#features)
+- [Architecture](GUIDE.md#architecture), [testing](GUIDE.md#development-and-testing) and [optional shared caching](GUIDE.md#optional-shared-feed-cache)
+- [Data sources](GUIDE.md#public-sources) and [third-party terms](GUIDE.md#license-and-data-terms)
 
-GitHub Actions runs the test suite on pushes and pull requests to `main`. The project is intended for local use, and automatic GitHub Pages publishing has been disabled.
-
-The example `pages-config.js` restricts public hosting to official utility outage links and street and terrain basemaps while public-use rights for the outage overlays and licensed aerial imagery are being confirmed. The local version uses `runtime-config.js`.
-
-## Optional shared feed cache
-
-Static hosting remains supported. Browser tabs on the same origin coordinate feed requests using Web Locks where available and reuse successful IndexedDB reports for five minutes. Background tabs pause automatic polling and resume when visible. Consecutive regional feed failures use an exponential cooldown beginning at five minutes and capped at one hour, with jitter. Forecast failures start at 15 minutes. An upstream Retry-After header can extend that delay. Cooldown state is stored in IndexedDB along with successful reports, so manual refreshes, reloads and other tabs respect it.
-
-For a larger audience, the dependency-free Node server can share a regional feed cache across visitors. Enable only provider feeds whose terms permit this use. For example, the WSDOT regional feeds are informational data covered by its linked travel information policy.
-
-```sh
-PLOWMAP_SHARED_FEEDS=stateCameras,stateAlerts,weather npm start
-```
-
-The server listens on `127.0.0.1:8765` by default. Set `PLOWMAP_PORT` or `PLOWMAP_HOST` if needed. With no enabled feeds it serves the same static app. The browser discovers the enabled feeds automatically. Each enabled feed has a five-minute in-memory cache, concurrent visitors share one upstream request, and a failed refresh retains the previous report with its original timestamp. Server retries back off from 30 seconds to 15 minutes, with jitter and support for provider Retry-After headers. The cache is per server process and starts empty on restart. Feed IDs must match the fixed list in `feeds.js`. Location-specific forecasts, tiles and camera images still go directly to their providers. Confirm rights for server-side caching and public distribution before opting additional providers in.
-
-## Map
-
-- Search for any of King County's 39 incorporated cities or look up unincorporated communities. Selecting a place centers the map and updates the local forecast.
-- Countywide reported plowing and spreading tracks from the past 12 hours, colored by treatment with solid and dashed age styles.
-- Redmond city roads colored using the city’s reported hours since plowing, with the same age styles as county tracks. City route popups include the source and approximate plowing time.
-- Last reported vehicle markers from Redmond GPS and county treatment-track endpoints. County markers estimate the last location of recorded treatment activity; Redmond markers use the city’s GPS reports.
-- Traffic camera snapshots supplied by King County, Redmond, and WSDOT. Click a map marker or camera in the list.
-- Collapsible map legend with independent layer and track-age toggles, Hide all / Show all, and adjustable emoji marker size. Legend, visibility and size preferences are saved in local storage.
-- Street, 2025 aerial imagery, hybrid aerial with road labels, and terrain basemaps from King County, with a saved basemap preference.
-- Collapsible sidebar panels, with report counts, expand/collapse-all controls, and a full-width map mode. On phones the map initially fills the available screen, with a Reports menu that opens each section separately. The legend and forecast open in touch-friendly panels, and a compact basemap dropdown stays anchored in the lower-right corner. Mobile visibility preferences are saved separately from desktop preferences.
-- Local reported road closures with red-and-white striped lines, reopening notices with green check markers, other alerts, and WSDOT weather-station readings.
-- Independent PSE and Tanner Electric power-outage overlays with interactive shaded polygons, tiny dots for point-only outages, and compact customer counts inside polygons that are large enough at the current zoom or on hover. Causes and estimated restoration times are included when available. Provider colors can be changed in Map options and are saved in local storage. The PSE overlay reads a public snapshot archive because PSE's own API restricts cross-origin browser access. Each provider's report timestamp is shown, including when the source is older than 30 minutes.
-- The sidebar remembers its scroll position and selected report tab when the page reloads in the same browser tab.
-- Saved and last-view map center and zoom in browser local storage. Last-view navigation is stored independently from saved-location and startup preferences, preventing an older tab’s navigation from replacing those preferences. Choose whether to open at the last map view, King County overview, fixed saved view, or your browser location.
-- Hourly and 1-, 5- or 10-day weather forecasts from Open-Meteo. The forecast uses the same initial location as the map, defaulting to the King County overview's center, and follows selected cities, saved views and explicit map location requests. The Weather panel also offers an explicit device-location override. Daily forecasts include maximum hourly precipitation chance, total precipitation and snowfall, and high/low temperatures. The selected forecast range and weather panel visibility are saved in local storage.
-- Low data mode shows nearby outages first, followed by road alerts sorted by distance from the saved view or map center. It skips map tiles and forecasts by default, includes an ASCII snowplow, and uses stored reports when offline. Individual outages can open their full details on the map. The Providers dialog saves separate source selections for low data and full map modes, and optional feeds load after priority outage and alert requests in low data mode.
-- Manual refresh and automatic polling in visible tabs every five minutes (weather forecast every 15 minutes). IndexedDB retains the most recent successful reports, including the forecast, across page loads. Cached reports are shown immediately while live updates run in the background; source errors identify the timestamp of a retained response.
-
-## Public sources
-
-| Information | Public REST service |
-| --- | --- |
-| County winter tracks | [AVL_LiGOplowdata](https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/AVL_LiGOplowdata/MapServer) (layers 0, 2, 3, 4) |
-| County cameras and alerts | [KingCo_Road_Alerts](https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/KingCo_Road_Alerts/MapServer) (layers 3 and 0) |
-| City snow routes and GPS | [Redmond SnowRoutes](https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer) (layers 1 and 0) |
-| City cameras | [Redmond Cameras](https://gis.redmond.gov/arcgis/rest/services/Traffic/Cameras/MapServer/0) |
-| City alerts | [Redmond Alerts](https://gis.redmond.gov/arcgis/rest/services/Traffic/Alerts/FeatureServer) |
-| State cameras and weather | [WSDOT TravelInfoCamerasWeather](https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoCamerasWeather/FeatureServer) (layers 0 and 1) |
-| State road alerts | [WSDOT TravelInfoRoadAlerts](https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoRoadAlerts/FeatureServer) |
-| PSE power outages | [PSE outage map](https://www.pse.com/en/outage/outage-map/) and [public PSE snapshot archive](https://github.com/richardsondev/pse-outages) |
-| Tanner Electric outages | [Tanner outage map](https://tannerelectric.outagemap.coop/#/) and [public outage feed](https://outagemap-data.cloud.coop/tannerelectric/Hosted_Outage_Map/summary.json) |
-| Local precipitation forecast | [Open-Meteo forecast API](https://open-meteo.com/en/docs) |
-| City map extents | [King County incorporated area boundaries](https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/CITY_KC_AREA_446/FeatureServer/0) |
-| Community lookup | [Open-Meteo geocoding API](https://open-meteo.com/en/docs/geocoding-api) |
-| Map tiles | [King County Generic Base](https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer), [2025 aerial imagery](https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_Aerial_2025/MapServer), [aerial road labels](https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_Aerial_Overlay/MapServer), [hillshade](https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_Hillshade/MapServer) |
-
-The Resources section links to winter-weather guidance, county snow-route documents, official travel maps and the underlying public services. County tracks cover county-maintained roads across King County, while Redmond route ages and GPS reports cover city-maintained roads. County and Redmond camera and alert queries cover their respective feeds, and WSDOT queries cover a regional bounding box around King County. Camera and weather station lists show reports within the current map view, sorted by distance from the map center. All regional alerts remain accessible, sorted by their nearest straight-line distance from the saved view or current map center.
-
-County track data is collected from service activity and may be delayed. Camera providers can return an unavailable-image placeholder, and the county warns that some closures may be missing from its map feed. Refer to the [official county closures list](https://kingcounty.gov/en/dept/local-services/transit-transportation-roads/roads-and-bridges/road-closures), [county winter response map](https://winter-response.kingcounty.gov/), [Redmond traffic page](https://gis.redmond.gov/traffic/) and [WSDOT travel map](https://wsdot.com/travel/real-time/map/) for current information. Data provided by WSDOT under its [travel information policy](https://wsdot.wa.gov/about/policies/use-travel-information).
-
-## License and data terms
-
-The original software and pixel-art snowplow are available under the [MIT License](LICENSE). The bundled Leaflet library includes its [BSD 2-Clause license](vendor/leaflet/LICENSE). Third-party map tiles, imagery, weather, outage reports, camera images, geographic data, and other provider materials are subject to their respective rights and terms. This repository contains application code and links to public data services. The app is an independent, non-commercial community project and is unaffiliated with the utilities or government agencies whose data it displays.
-
-- King County permits reuse of its own GIS information subject to its [GIS terms](https://kingcounty.gov/en/dept/kcit/data-information-services/gis-center/about/terms-conditions-copyrights), including restrictions on selling that information. City extents are derived from its incorporated-area boundaries. The [2025 aerial imagery](https://www5.kingcounty.gov/sdc?Layer=IMAGE_Ortho2025KCCIR) is also subject to King County's agreement with EagleView Technologies, so permission for third-party public hosting or commercial use should be confirmed with the GIS Center.
-- WSDOT permits informational third-party use subject to its [travel information policy](https://wsdot.wa.gov/about/policies/use-travel-information) and [traveler information disclaimer](https://wsdot.wa.gov/about/policies/travel-information-disclaimer).
-- Forecast data from [Open-Meteo](https://open-meteo.com/) are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and amounts are rounded and forecast periods filtered for display. Community search uses Open-Meteo's geocoding service and GeoNames location data. The Open-Meteo free API is for non-commercial use under its [terms](https://open-meteo.com/en/terms) and [usage limits](https://open-meteo.com/en/pricing).
-- PSE outage data remains subject to [PSE's terms of use](https://www.pse.com/en/pages/terms-of-use). The [public snapshot archive](https://github.com/richardsondev/pse-outages/blob/main/LICENSE.md) grants MIT rights to its scraping code and identifies PSE as the owner of its dataset. PSE restricts automated collection and public display of its service content without permission. Confirm permitted use with PSE before deploying the outage integration publicly. Tanner Electric's outage feed is likewise provider-controlled, and permission for public reuse should be confirmed with Tanner.
-
-Reports are offered for informational purposes. They may be incomplete, delayed, or unavailable. Use the official provider maps and alerts for current travel conditions and outage information.
-
-Map preferences and saved reports are stored locally in the browser. With location access enabled, the app uses the device coordinates to center the map and sends a rounded location to the weather API. Map tiles and other services are requested directly from the respective providers.
+This independent project is [MIT licensed](LICENSE). Reports can be delayed or incomplete. Check the relevant agency or utility for current conditions.
