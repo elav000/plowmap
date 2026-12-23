@@ -6,12 +6,12 @@ Check which roads crews have plowed or treated in King County, Washington. Find 
 
 ## Getting started
 
-With Git and Python 3 installed, run these commands in a terminal. The app includes Leaflet and runs without a build step or API keys.
+With Git and Node.js 22 or newer installed, run these commands in a terminal. The app includes Leaflet and runs without a build step or API keys.
 
 ```sh
 git clone https://github.com/elav000/plowmap.git
 cd plowmap
-python3 -m http.server 8765 --bind 127.0.0.1
+npm start
 ```
 
 Open [localhost:8765](http://localhost:8765) and leave the terminal running. Press **Ctrl+C** to stop the server.
@@ -19,6 +19,8 @@ Open [localhost:8765](http://localhost:8765) and leave the terminal running. Pre
 1. Open **Location** and enter a King County street address or city, or choose **Locate me**. On a phone, open **Reports** first.
 2. Pan and zoom to your area, then choose **Save view** to start there next time.
 3. Use **Legend** to show or hide map layers. Use **Providers** to choose which feeds the app downloads. The map and low-data view remember separate selections.
+
+Click a numbered train to see when Sound Transit last reported its position. Static hosting without the [train endpoint](GUIDE.md#live-trains) still supports routes and alerts.
 
 Open **Link light rail** to fit the 1 or 2 Line on the map, jump to a station or check service alerts. To swap the animated plow for a train, click the plow to pause it, then right-click it.
 

@@ -276,6 +276,10 @@ const reports = createReportStore({
   onStatus: updateReportStatus
 });
 const layers = createMapLayers(map, reports, { tilesEnabled: !lowDataMode });
+function updateTrains() {
+  layers.setTrainsEnabled(!lowDataMode && providerControls.selected(false).includes("railPositions"));
+}
+updateTrains();
 function openRailMap(target) {
   if (mobileLayout.matches) toggleSidebar(false);
   for (const id of mapPanels) $(id).open = false;
@@ -322,6 +326,7 @@ function startOptionalForecast(afterReports) {
 }
 
 function applyProviderSettings() {
+  updateTrains();
   weatherForecast.setPaused(!forecastEnabled() || lowDataMode);
   const refresh = reports.setMode(lowDataMode, providerControls.selected(lowDataMode));
   $("forecast-panel").hidden = !forecastEnabled();

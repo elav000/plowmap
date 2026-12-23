@@ -8,7 +8,7 @@ const files = new Map([
   ["src/styles.css", "text/css"], ["index.html", "text/html"], ["snowplow.png", "image/png"],
   ["vendor/leaflet/leaflet.js", "text/javascript"], ["vendor/leaflet/leaflet.css", "text/css"],
   ...["layers-2x", "layers", "marker-icon-2x", "marker-icon", "marker-shadow"].map(name => ["vendor/leaflet/images/" + name + ".png", "image/png"]),
-  ...["app", "plow", "rail", "cache", "cities", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
+  ...["app", "plow", "rail", "trains", "cache", "cities", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
     .map(name => ["src/" + name + ".js", "text/javascript"])
 ]);
 
@@ -44,13 +44,30 @@ export function createSharedFeedCache(enabledFeeds, {
   return { get };
 }
 
-export function createServer({ feedIds = [], load, now } = {}) {
+async function loadPositions() {
+  const response = await fetch("https://feeds.soundtransit.org/vehicle_positions.json", {
+    signal: AbortSignal.timeout(8000), redirect: "error"
+  });
+  if (!response.ok) throw new Error("Sound Transit HTTP " + response.status);
+  const data = await response.json();
+  if (!Array.isArray(data?.entity)) throw new Error("Missing positions");
+  return { data, fetchedAt: Date.now() };
+}
+
+export function createServer({ feedIds = [], load, now, positionLoader = loadPositions } = {}) {
+  const positions = createSharedFeedCache([{ id: "link", name: "Link positions" }],
+    { load: positionLoader, now, ttl: 15000, retryDelay: 15000, maxRetryDelay: 60000 });
   const enabledFeeds = feeds.filter(feed => feedIds.includes(feed.id));
   if (feedIds.some(id => !enabledFeeds.some(feed => feed.id === id))) throw new Error("Unknown shared feed ID");
   const cache = createSharedFeedCache(enabledFeeds, { load, now });
   return createHttpServer(async (request, response) => {
     if (request.method !== "GET") return response.writeHead(405, { Allow: "GET" }).end();
     const pathname = new URL(request.url, "http://localhost").pathname;
+    if (pathname === "/api/link-positions.json") {
+      const { record, error } = await positions.get("link");
+      return response.writeHead(error ? 503 : 200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
+        .end(JSON.stringify(error ? { error } : record.data));
+    }
     if (pathname === "/src/runtime-config.js") {
       return response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" })
         .end("export const sharedFeedIds = " + JSON.stringify(enabledFeeds.map(feed => feed.id)) + ";\nexport const disabledOutageFeeds = [];\nexport const disabledBasemaps = [];");

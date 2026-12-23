@@ -8,17 +8,21 @@ const groups = {
 
 // Full map and low-data preferences are independent; old settings default to every normal feed.
 export function createProviderControls(reportSources, isLowData, onChange) {
-  const sources = [...reportSources, { id: "forecast", name: "Open-Meteo forecast", domain: "forecast" }];
+  const sources = [...reportSources,
+    { id: "railPositions", name: "Sound Transit live trains", domain: "rail" },
+    { id: "forecast", name: "Open-Meteo forecast", domain: "forecast" }];
   const defaults = low => sources.filter(source => !low || ["outages", "alerts"].includes(source.domain)).map(source => source.id);
   function load(low) {
     try {
-      const full = !low && localStorage.getItem(providerKey + "-full-v2");
+      const current = !low && localStorage.getItem(providerKey + "-full-v3");
+      const full = current || (!low && localStorage.getItem(providerKey + "-full-v2"));
       const saved = JSON.parse(full || localStorage.getItem(providerKey + (low ? "-low" : "-full")));
       if (Array.isArray(saved)) {
         // Migrate the old "all enabled" choice once, preserving explicit subsets.
         if (!low && !full && sources.filter(source => source.domain !== "rail").every(source => saved.includes(source.id))) {
           return defaults(false);
         }
+        if (!low && !current && saved.includes("railMap")) saved.push("railPositions");
         return sources.filter(source => saved.includes(source.id)).map(source => source.id);
       }
     } catch { /* Use the default source choices. */ }
@@ -35,7 +39,7 @@ export function createProviderControls(reportSources, isLowData, onChange) {
     const options = $("provider-options");
     options.replaceChildren();
     for (const [domain, title] of Object.entries(groups)) {
-      const members = sources.filter(source => source.domain === domain);
+      const members = sources.filter(source => source.domain === domain && !(editingLow && source.id === "railPositions"));
       if (!members.length) continue;
       const fieldset = document.createElement("fieldset");
       const legend = document.createElement("legend");
@@ -65,7 +69,7 @@ export function createProviderControls(reportSources, isLowData, onChange) {
     const ids = [...$("provider-options").querySelectorAll("input:checked")].map(input => input.value);
     selections[keyFor(editingLow)] = ids;
     try {
-      localStorage.setItem(providerKey + (editingLow ? "-low" : "-full-v2"), JSON.stringify(ids));
+      localStorage.setItem(providerKey + (editingLow ? "-low" : "-full-v3"), JSON.stringify(ids));
     }
     catch { /* Retain the choices in the session. */ }
     dialog.close();

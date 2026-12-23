@@ -7,7 +7,7 @@
 - In **Location**, enter a street number and street name with the city or ZIP code. The full map sends submitted street addresses to King County and shows candidate addresses when a match is uncertain. Select a result to zoom in and update the forecast. You can also search for communities or choose from the 39 incorporated cities if a lookup fails.
 - In low-data mode, **Locate me** uses browser geolocation. The city picker works offline. Selecting a city or device location changes the nearby reports for this session. **Saved view** returns to your saved center.
 - Click the moving snowplow to stop it. Right-click the stopped plow or focus it and press Shift+F10 to open the **Header garage**. Choose a snowplow, light rail train or custom image from a local file or URL. A transparent 84 × 36 or 168 × 72 image fits best. Add up to five trailing vehicles, adjust the snow pile and set speed from 0.25× to 3×. Click **Apply**, then click the plow to resume. **Defaults** and **Apply** restore the original truck. Local images are resized and stored in the browser. URL images load from their hosts. Low-data mode displays the ASCII convoy.
-- **Link light rail** shows the 1 and 2 Line alignments and stations. Select a line to fit its stations on the map. Select a station to see its schedule links. The map refreshes route geography daily and checks Sound Transit notices every five minutes. Alerts include upcoming changes. Enable either feed separately in **Providers**. Both start off in low-data mode.
+- **Link light rail** shows the 1 and 2 Line alignments and stations. Select a line to fit its stations on the map. Select a station to see its schedule links. The map refreshes route geography daily and checks Sound Transit notices every five minutes. Alerts include upcoming changes. Enable routes, notices and live trains separately in **Providers**. Routes and notices start off in low-data mode. Live trains only run on the full map.
 - Countywide reported plowing and spreading tracks from the past 12 hours, colored by treatment with solid and dashed age styles.
 - Redmond city roads colored using the city’s reported hours since plowing, with the same age styles as county tracks. City route popups include the source and approximate plowing time.
 - Last reported vehicle markers from Redmond GPS and county treatment-track endpoints. County markers estimate the last location of recorded treatment activity; Redmond markers use the city’s GPS reports.
@@ -36,7 +36,7 @@ The application modules and stylesheet live in [src/](src/). The root `index.htm
 | `cities.js`, `location.js` | Coverage, default location, city search and saved views |
 | `feeds.js`, `outages.js` | Provider requests, pagination, normalization and validation |
 | `reports.js`, `cache.js`, `retry.js` | Independent feed refreshes, failure recovery and IndexedDB |
-| `rail.js` | Link routes, station navigation and service notices |
+| `rail.js`, `trains.js` | Link routes, station navigation, service notices and live positions |
 | `map-layers.js` | Basemap, overlays, markers and popup rendering |
 | `forecast.js` | Location-specific weather forecast |
 | `low-data.js`, `providers.js` | Nearby text reports and independent source preferences |
@@ -70,7 +70,7 @@ For a larger audience, the dependency-free Node server can share a regional feed
 PLOWMAP_SHARED_FEEDS=stateCameras,stateAlerts,weather npm start
 ```
 
-The server listens on `127.0.0.1:8765` by default. Set `PLOWMAP_PORT` or `PLOWMAP_HOST` if needed. With no enabled feeds it serves the same static app. The browser discovers the enabled feeds automatically. Each enabled feed has a five-minute in-memory cache, concurrent visitors share one upstream request, and a failed refresh retains the previous report with its original timestamp. Server retries back off from 30 seconds to 15 minutes, with jitter and support for provider Retry-After headers. The cache is per server process and starts empty on restart. Feed IDs must match the fixed list in `feeds.js`. Location-specific forecasts, tiles and camera images still go directly to their providers. Confirm rights for server-side caching and public distribution before opting additional providers in.
+The server listens on `127.0.0.1:8765` by default. Set `PLOWMAP_PORT` or `PLOWMAP_HOST` if needed. Live trains work independently of the shared regional feed settings. The browser discovers the enabled feeds automatically. Each enabled feed has a five-minute in-memory cache, concurrent visitors share one upstream request, and a failed refresh retains the previous report with its original timestamp. Server retries back off from 30 seconds to 15 minutes, with jitter and support for provider Retry-After headers. The cache is per server process and starts empty on restart. Feed IDs must match the fixed list in `feeds.js`. Location-specific forecasts, tiles and camera images still go directly to their providers. Confirm rights for server-side caching and public distribution before opting additional providers in.
 
 ## Public sources
 
@@ -109,3 +109,9 @@ The original software and pixel-art snowplow are available under the [MIT Licens
 Reports are offered for informational purposes. They may be incomplete, delayed, or unavailable. Use the official provider maps and alerts for current travel conditions and outage information.
 
 Map preferences and saved reports are stored locally in the browser. With location access enabled, the app uses the device coordinates to center the map and sends a rounded location to the weather API. Map tiles and other services are requested directly from the respective providers.
+
+## Live trains
+
+The full map requests `./api/link-positions.json` every 20 seconds while the Link layer is visible and the browser is online. Green markers show the 1 Line and blue markers show the 2 Line. Positions expire after two minutes. A missing marker does not establish whether a train is running.
+
+`npm start` serves this endpoint with a 15-second in-memory cache. For static hosting, configure a same-origin GET proxy at that path for [Sound Transit vehicle positions](https://feeds.soundtransit.org/vehicle_positions.json). Return the original GTFS Realtime JSON. Restrict the destination to this one URL, verify upstream TLS, and omit browser cookies and authorization headers. Without a proxy, disable live trains in **Providers** to skip the request.

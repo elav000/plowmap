@@ -92,3 +92,33 @@ test('shared cache backs off cold failures and resets the delay after recovery',
   failing = true;
   assert.equal((await cache.get('weather')).retryAt, now + 100);
 });
+
+test('Link endpoint shares a short cache and returns the raw feed', async t => {
+  const { createServer } = await import('../src/server.js');
+  let time = 0, calls = 0;
+  const server = createServer({ now: () => time, positionLoader: async () => ({
+    data: { entity: [], generation: ++calls }, fetchedAt: time
+  }) });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/link-positions.json';
+  assert.deepEqual(await (await fetch(url)).json(), { entity: [], generation: 1 });
+  time = 14999;
+  assert.equal((await (await fetch(url)).json()).generation, 1);
+  time++;
+  assert.equal((await (await fetch(url)).json()).generation, 2);
+  assert.equal((await fetch(url, { method: 'POST' })).status, 405);
+});
+
+test('Link markers use the latest recent position per train on lines 1 and 2', async () => {
+  const { linkTrains } = await import('../src/trains.js');
+  const at = (id, route, timestamp, latitude = 47.6) => ({ vehicle: {
+    vehicle: { id }, trip: { route_id: route }, timestamp, position: { latitude, longitude: -122.3 }
+  } });
+  const trains = linkTrains({ entity: [
+    at('a', '100479', '990'), at('a', '100479', '900'), at('b', '2LINE', '980'),
+    at('c', 'TLINE', '990'), at('d', '2LINE', '880'), at('e', '2LINE', '990', null),
+    at('f', '2LINE', '1200'), at('g', '2LINE', undefined), {}
+  ] }, 1000000);
+  assert.deepEqual([...trains.values()].map(t => [t.line, t.time]), [[1, 990000], [2, 980000]]);
+});

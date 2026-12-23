@@ -1,4 +1,5 @@
 import { $, css, stamp, age, cleanText, popup, safeLink, httpsImage } from "./ui.js";
+import { createTrainLayer } from "./trains.js";
 import { createRailLayer } from "./rail.js";
 import { HOUR, countyAlertPrefix } from "./feeds.js?v=2";
 import { disabledOutageFeeds, disabledBasemaps } from "./runtime-config.js?v=2";
@@ -56,7 +57,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
     else map.removeLayer(activeBasemap);
   }
 
-  const panes = { rail: 420, railStops: 530, cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
+  const panes = { rail: 420, railStops: 530, trains: 560, cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
   for (const [name, z] of Object.entries(panes)) {
     map.createPane(name);
     map.getPane(name).style.zIndex = z;
@@ -881,6 +882,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
     }
   });
   return {
+    setTrainsEnabled: createTrainLayer(map, groups.rail),
     renderDomain, showRail, showItem, showOutage, distanceToAlert, formatDistance, setTilesEnabled,
     get cameraItems() { return cameraItems; },
     get alertItems() { return alertItems; },
