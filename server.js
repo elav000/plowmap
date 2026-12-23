@@ -1,16 +1,17 @@
 import { createServer as createHttpServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { feeds, fetchFeedRecord, REFRESH_INTERVAL } from "./feeds.js";
+import { nextRetry } from "./retry.js";
+import { feeds, fetchFeedRecord, REFRESH_INTERVAL } from "./feeds.js?v=2";
 
 const files = new Map([
   ["index.html", "text/html"], ["snowplow.png", "image/png"],
-  ...["app", "cache", "cities", "feeds", "forecast", "location", "map-layers", "outages", "reports", "ui"]
+  ...["app", "cache", "cities", "feeds", "forecast", "location", "map-layers", "outages", "reports", "retry", "ui"]
     .map(name => [name + ".js", "text/javascript"])
 ]);
 
 export function createSharedFeedCache(enabledFeeds, {
-  load = fetchFeedRecord, now = Date.now, ttl = REFRESH_INTERVAL, retryDelay = 30000
+  load = fetchFeedRecord, now = Date.now, ttl = REFRESH_INTERVAL, retryDelay = 30000, maxRetryDelay = 15 * 60000, random = Math.random
 } = {}) {
   const entries = new Map(enabledFeeds.map(feed => [feed.id, { feed }]));
 
@@ -18,18 +19,22 @@ export function createSharedFeedCache(enabledFeeds, {
     const entry = entries.get(id);
     if (!entry) return null;
     if (entry.pending) return entry.pending;
-    if (entry.error && now() < entry.retryAt) return { record: entry.record, error: entry.error };
+    if (entry.error && now() < entry.retryAt) return { record: entry.record, error: entry.error, retryAt: entry.retryAt };
     if (!entry.error && entry.record && now() - entry.record.fetchedAt < ttl) return { record: entry.record };
     entry.pending = Promise.resolve().then(async () => {
       try {
         entry.record = await load(entry.feed, entry.record);
         entry.error = undefined;
+        entry.retryAt = 0;
+        entry.failureCount = 0;
       } catch (error) {
         console.warn(entry.feed.name, error);
         entry.error = "Provider refresh failed";
-        entry.retryAt = now() + retryDelay;
+        Object.assign(entry, nextRetry(entry, error, {
+          now: now(), initialDelay: retryDelay, maxDelay: maxRetryDelay, random
+        }));
       }
-      return { record: entry.record, error: entry.error };
+      return { record: entry.record, error: entry.error, retryAt: entry.retryAt };
     }).finally(() => { entry.pending = null; });
     return entry.pending;
   }
@@ -51,9 +56,9 @@ export function createServer({ feedIds = [], load, now } = {}) {
     if (pathname.startsWith("/api/reports/")) {
       const result = await cache.get(pathname.slice("/api/reports/".length));
       if (!result) return response.writeHead(404).end();
-      return response.writeHead(result.record ? 200 : 503, {
-        "Content-Type": "application/json", "Cache-Control": "no-store"
-      }).end(JSON.stringify(result));
+      const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+      if (result.error && result.retryAt) headers["Retry-After"] = String(Math.max(0, Math.ceil((result.retryAt - (now || Date.now)()) / 1000)));
+      return response.writeHead(result.record ? 200 : 503, headers).end(JSON.stringify(result));
     }
     const filename = pathname === "/" ? "index.html" : pathname.slice(1);
     if (!files.has(filename)) return response.writeHead(404).end();

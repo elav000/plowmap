@@ -1,10 +1,11 @@
 import { $ } from "./ui.js";
 import { cityViews, defaultPlaceName, regionView } from "./cities.js?v=3";
-import { weatherForecast } from "./forecast.js?v=4";
+import { weatherForecast } from "./forecast.js?v=5";
 
 export function createLocationControls(map, onChange) {
   let selectedPlace = defaultPlaceName;
   const VIEW_STORAGE_KEY = "eastside-winter-roads-view-v1";
+  const LAST_VIEW_KEY = "eastside-winter-roads-last-view-v1";
   const startupModes = ["last", "county", "saved", "location"];
   let locationRequest = 0;
   let recordingView = false;
@@ -15,26 +16,35 @@ export function createLocationControls(map, onChange) {
       Number.isInteger(view.zoom) && view.zoom >= 0 && view.zoom <= 19;
   }
 
-  function loadViewSettings() {
-    const defaults = { startup: "last", saved: null, last: null };
+  function loadViewSettings(fallback = { startup: "last", saved: null, last: null }) {
+    let preferences = fallback;
     try {
       const parsed = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY));
-      if (!parsed || typeof parsed !== "object") return defaults;
-      const saved = validSavedView(parsed.saved) ? parsed.saved : null;
-      const last = validSavedView(parsed.last) ? parsed.last : null;
-      const mode = parsed.startup === "commute" ? "county" : parsed.startup;
-      const startup = startupModes.includes(mode) && (mode !== "saved" || saved) ? mode : "last";
-      return { startup, saved, last };
-    } catch {
-      return defaults;
-    }
+      if (parsed && typeof parsed === "object") {
+        const saved = validSavedView(parsed.saved) ? parsed.saved : null;
+        const last = validSavedView(parsed.last) ? parsed.last : null;
+        const mode = parsed.startup === "commute" ? "county" : parsed.startup;
+        const startup = startupModes.includes(mode) && (mode !== "saved" || saved) ? mode : "last";
+        preferences = { startup, saved, last };
+      }
+    } catch { /* Retain the current session's preferences. */ }
+    try {
+      const last = JSON.parse(localStorage.getItem(LAST_VIEW_KEY));
+      if (validSavedView(last)) preferences = { ...preferences, last };
+    } catch { /* Older saved settings already provide the fallback. */ }
+    return preferences;
   }
 
   let viewSettings = loadViewSettings();
 
-  function saveViewSettings() {
+  function saveViewSettings(changes) {
+    viewSettings = { ...loadViewSettings(viewSettings), ...changes };
     try {
-      localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify(viewSettings));
+      // Navigation in another tab only writes LAST_VIEW_KEY. Explicit preference changes
+      // merge with the latest saved settings instead of writing a stale tab snapshot.
+      localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify({
+        startup: viewSettings.startup, saved: viewSettings.saved
+      }));
       return true;
     } catch {
       return false;
@@ -58,7 +68,8 @@ export function createLocationControls(map, onChange) {
     const view = currentView();
     if (!validSavedView(view)) return;
     viewSettings.last = view;
-    saveViewSettings();
+    try { localStorage.setItem(LAST_VIEW_KEY, JSON.stringify(view)); }
+    catch { /* Keep the current view in this session. */ }
   }
 
   function cancelLocationRequest() {
@@ -120,9 +131,7 @@ export function createLocationControls(map, onChange) {
   $("save-view").addEventListener("click", () => {
     cancelLocationRequest();
     const view = currentView();
-    viewSettings.saved = view;
-    viewSettings.startup = "saved";
-    const persisted = saveViewSettings();
+    const persisted = saveViewSettings({ saved: view, startup: "saved" });
     updateViewControls();
     onChange();
     syncForecastToMap("Saved view");
@@ -130,8 +139,7 @@ export function createLocationControls(map, onChange) {
   });
   $("restore-view").addEventListener("click", restoreView);
   $("startup-mode").addEventListener("change", event => {
-    viewSettings.startup = event.target.value;
-    const persisted = saveViewSettings();
+    const persisted = saveViewSettings({ startup: event.target.value });
     updateViewControls();
     if (viewSettings.startup === "saved") restoreView();
     else if (viewSettings.startup === "location") locate();
@@ -147,7 +155,8 @@ export function createLocationControls(map, onChange) {
   });
 
   $("remember-view").addEventListener("change", event => {
-    viewSettings.startup = event.target.checked ? "last" : viewSettings.saved ? "saved" : "county";
+    const latest = loadViewSettings(viewSettings);
+    saveViewSettings({ startup: event.target.checked ? "last" : latest.saved ? "saved" : "county" });
     updateViewControls();
     rememberLastView();
     $("location-status").textContent = event.target.checked ? "The last viewed location will open automatically." :
@@ -242,7 +251,12 @@ export function createLocationControls(map, onChange) {
     rememberLastView();
     onChange();
   });
-  window.addEventListener("pagehide", rememberLastView);
+  window.addEventListener("storage", event => {
+    if (event.key !== VIEW_STORAGE_KEY && event.key !== null) return;
+    viewSettings = loadViewSettings();
+    updateViewControls();
+    onChange();
+  });
   if (viewSettings.startup === "location") locate();
   return { get savedView() { return viewSettings.saved; } };
 }

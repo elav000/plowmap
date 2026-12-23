@@ -1,4 +1,5 @@
 import { reportCache } from "./cache.js?v=2";
+import { nextRetry, httpError } from "./retry.js";
 
 "use strict";
 
@@ -145,6 +146,7 @@ export const weatherForecast = (() => {
   }
 
   let activeRequest;
+  let retry;
   async function refresh() {
     if (!started || !location) return;
     const id = ++requestId;
@@ -152,6 +154,11 @@ export const weatherForecast = (() => {
     activeRequest = new AbortController();
     const place = location;
     const previous = cached?.data.key === place.key ? cached : null;
+    const storedRetry = await reportCache.read("retry:forecast");
+    if (id !== requestId) return;
+    if (Number.isFinite(storedRetry?.fetchedAt) && Number.isFinite(storedRetry.retryAt) &&
+        Number.isInteger(storedRetry.failureCount) && storedRetry.failureCount >= 0 &&
+        (!retry || storedRetry.fetchedAt >= retry.fetchedAt)) retry = storedRetry;
     if (previous) {
       showForecast(previous, "Cached " + reportTime(previous.fetchedAt) + " · refreshing…", true);
     } else {
@@ -160,6 +167,11 @@ export const weatherForecast = (() => {
       $forecast("forecast-hours").hidden = true;
       $forecast("forecast-empty").hidden = true;
       $forecast("forecast-status").textContent = "Checking forecast…";
+    }
+    if (retry?.retryAt > Date.now()) {
+      if (previous) showForecast(previous, "Forecast refresh failed · cached " + reportTime(previous.fetchedAt), true);
+      else $forecast("forecast-status").textContent = "Forecast unavailable. Retrying later.";
+      return;
     }
     try {
       const params = new URLSearchParams({
@@ -172,18 +184,21 @@ export const weatherForecast = (() => {
         timezone: "America/Los_Angeles", timeformat: "unixtime"
       });
       const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, { signal: AbortSignal.any([activeRequest.signal, AbortSignal.timeout(12000)]) });
-      if (!response.ok) throw new Error("HTTP " + response.status);
+      if (!response.ok) throw httpError(response);
       const forecast = await response.json();
       const record = { id: "forecast", fetchedAt: Date.now(), data: { key: place.key, forecast } };
       if (!validForecast(record) || !validDailyForecast(forecast)) throw new Error("Invalid forecast response");
       if (id !== requestId) return;
       cached = record;
       showForecast(record, "Fetched " + reportTime(record.fetchedAt), false);
-      void reportCache.write([record]);
+      retry = { id: "retry:forecast", fetchedAt: Date.now(), failureCount: 0, retryAt: 0 };
+      void reportCache.write([record, retry]);
     } catch (error) {
       if (id !== requestId) return;
       if (previous) showForecast(previous, "Forecast refresh failed · cached " + reportTime(previous.fetchedAt), true);
       else $forecast("forecast-status").textContent = "Forecast unavailable. Try Refresh.";
+      retry = { id: "retry:forecast", fetchedAt: Date.now(), ...nextRetry(retry, error, { initialDelay: 15 * 60000 }) };
+      void reportCache.write([retry]);
       console.warn("Weather forecast", error);
     }
   }

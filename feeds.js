@@ -1,5 +1,6 @@
+import { httpError } from "./retry.js";
 import { regionView } from "./cities.js?v=3";
-import { powerOutageFeeds } from "./outages.js?v=2";
+import { powerOutageFeeds } from "./outages.js?v=3";
 
 const KC = "https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/";
 const REDMOND = "https://gis.redmond.gov/arcgis/rest/services/Traffic/";
@@ -29,7 +30,7 @@ async function query(layer, fields, options = {}, signal) {
     const response = await fetch(layer + "/query?" + params, {
       cache: "no-cache", signal
     });
-    if (!response.ok) throw new Error("HTTP " + response.status);
+    if (!response.ok) throw httpError(response);
     const data = await response.json();
     if (data.error) throw new Error(data.error.message);
     if (data.type !== "FeatureCollection" || !Array.isArray(data.features)) throw new Error("Unexpected data response");

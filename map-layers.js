@@ -1,5 +1,5 @@
 import { $, css, stamp, age, cleanText, popup, safeLink, httpsImage } from "./ui.js";
-import { HOUR, countyAlertPrefix } from "./feeds.js";
+import { HOUR, countyAlertPrefix } from "./feeds.js?v=2";
 import { disabledOutageFeeds, disabledBasemaps } from "./runtime-config.js?v=2";
 
 export function createMapLayers(map, { data, feedFetchedAt, failures }) {

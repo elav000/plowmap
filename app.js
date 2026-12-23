@@ -1,9 +1,9 @@
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
-import { weatherForecast } from "./forecast.js?v=4";
-import { createMapLayers } from "./map-layers.js?v=2";
-import { createLocationControls } from "./location.js";
-import { createReportStore } from "./reports.js?v=2";
+import { weatherForecast } from "./forecast.js?v=5";
+import { createMapLayers } from "./map-layers.js?v=3";
+import { createLocationControls } from "./location.js?v=2";
+import { createReportStore } from "./reports.js?v=3";
 
 const plowAnimation = $("pixel-plow");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -229,7 +229,7 @@ async function startReports() {
   const records = await reportCache.readAll();
   reports.restore(records);
   renderList();
-  if (records.some(record => record.id !== "forecast")) restoreSidebarScroll();
+  if (records.some(record => Array.isArray(record.data))) restoreSidebarScroll();
   weatherForecast.start(records.find(record => record.id === "forecast"));
   reports.start().then(restoreSidebarScroll);
 }

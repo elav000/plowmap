@@ -40,7 +40,7 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir _site
-          cp index.html app.js cache.js cities.js feeds.js forecast.js location.js map-layers.js outages.js reports.js ui.js snowplow.png LICENSE _site/
+          cp index.html app.js cache.js cities.js feeds.js forecast.js location.js map-layers.js outages.js reports.js retry.js ui.js snowplow.png LICENSE _site/
           cp pages-config.js _site/runtime-config.js
       - uses: actions/upload-pages-artifact@v4
         with:

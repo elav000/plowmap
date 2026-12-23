@@ -1,4 +1,4 @@
-"use strict";
+import { httpError } from "./retry.js";
 
 export const powerOutageFeeds = (() => {
   const tannerBase = "https://outagemap-data.cloud.coop/tannerelectric/Hosted_Outage_Map/";
@@ -6,7 +6,7 @@ export const powerOutageFeeds = (() => {
 
   async function fetchJSON(url, signal) {
     const response = await fetch(url, { signal, cache: "no-cache" });
-    if (!response.ok) throw new Error("HTTP " + response.status);
+    if (!response.ok) throw httpError(response);
     return response.json();
   }
 

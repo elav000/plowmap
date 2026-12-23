@@ -13,7 +13,7 @@ const staticFiles = new Map([
   ['cities.js', 'text/javascript'],
   ['forecast.js', 'text/javascript'],
   ['outages.js', 'text/javascript'],
-  ...['feeds', 'reports', 'runtime-config', 'map-layers', 'location', 'ui'].map(name => [name + '.js', 'text/javascript']),
+  ...['feeds', 'reports', 'runtime-config', 'map-layers', 'location', 'retry', 'ui'].map(name => [name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
 
@@ -235,6 +235,34 @@ test('a failed feed retains its previous report while other feeds update, and ta
   await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Partial update'));
   assert.equal(await page.locator('#camera-count').textContent(), '(3)');
   assert.match(await page.locator('#feed-issues').textContent(), /County cameras/);
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  assert.equal(countyRequests, 2, 'a reload must respect the persisted cooldown');
+
+  const { retryAt, failureCount } = await page.evaluate(async () =>
+    (await import('/cache.js?v=2')).reportCache.read('retry:countyCameras'));
+  assert.equal(failureCount, 1);
+  await page.locator('#refresh').click();
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  assert.equal(countyRequests, 2, 'manual refresh must also respect the cooldown');
+
+  await page.evaluate(time => { Date.now = () => time; }, retryAt + 1);
+  await page.locator('#refresh').click();
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  assert.equal(countyRequests, 3);
+  const secondRetry = await page.evaluate(async () =>
+    (await import('/cache.js?v=2')).reportCache.read('retry:countyCameras'));
+  assert.equal(secondRetry.failureCount, 2);
+  assert.ok(secondRetry.retryAt - secondRetry.fetchedAt >= 10 * 60000);
+
+  phase = 'recovered';
+  await page.evaluate(time => { Date.now = () => time; }, secondRetry.retryAt + 1);
+  await page.locator('#refresh').click();
+  await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked') && !document.querySelector('#refresh').disabled);
+  assert.equal(countyRequests, 4);
+  const recovered = await page.evaluate(async () =>
+    (await import('/cache.js?v=2')).reportCache.read('retry:countyCameras'));
+  assert.equal(recovered.failureCount, 0);
+  assert.equal(recovered.retryAt, 0);
   assert.deepEqual(errors, []);
 });
 
@@ -274,4 +302,271 @@ test('the Pages configuration works at a repository subpath with public-use rest
   assert.equal(await page.locator('#show-tannerOutages').isChecked(), false);
   assert.deepEqual(restrictedRequests, []);
   assert.deepEqual(errors, []);
+});
+
+test('older tabs cannot overwrite saved location or startup mode by navigating or closing', { timeout: 60000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+  await mockPublicServices(context, origin, []);
+  const oldTab = await context.newPage();
+  await oldTab.goto(origin, { waitUntil: 'domcontentloaded' });
+  const newTab = await context.newPage();
+  await newTab.goto(origin, { waitUntil: 'domcontentloaded' });
+  await newTab.locator('#city-input').fill('Bellevue');
+  await newTab.locator('#city-go').click();
+  await newTab.locator('#save-view').click();
+  const saved = await newTab.evaluate(() => JSON.parse(localStorage.getItem('eastside-winter-roads-view-v1')));
+  await oldTab.waitForFunction(() => document.querySelector('#startup-mode').value === 'saved');
+  assert.equal(await oldTab.locator('#restore-view').isEnabled(), true);
+  await oldTab.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    map.setView([47.66, -121.92], 14, { animate: false });
+  });
+  await oldTab.close();
+  const stillSaved = await newTab.evaluate(() => JSON.parse(localStorage.getItem('eastside-winter-roads-view-v1')));
+  assert.deepEqual(stillSaved, saved);
+  await newTab.reload({ waitUntil: 'domcontentloaded' });
+  assert.equal(await newTab.locator('#startup-mode').inputValue(), 'saved');
+  const center = await newTab.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    return map.getCenter();
+  });
+  assert.ok(Math.abs(center.lat - saved.saved.lat) < 1e-8);
+  assert.ok(Math.abs(center.lng - saved.saved.lng) < 1e-8);
+});
+
+test('legacy saved and last view settings migrate without losing the existing map location', { timeout: 60000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('eastside-winter-roads-view-v1')) localStorage.setItem('eastside-winter-roads-view-v1', JSON.stringify({
+      startup: 'last', saved: { lat: 47.5, lng: -122.2, zoom: 13 }, last: { lat: 47.65, lng: -121.95, zoom: 14 }
+    }));
+  });
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem('eastside-winter-roads-last-view-v1')));
+  assert.equal(migrated.lat, 47.65);
+  assert.ok(Math.abs(migrated.lng + 121.95) < 1e-8);
+  await page.locator('#restore-view').click();
+  const center = await page.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    return map.getCenter();
+  });
+  assert.equal(center.lat, 47.5);
+  assert.ok(Math.abs(center.lng + 122.2) < 1e-8);
+});
+
+test('winter tracks, closures, and outage footprints render real-shaped provider fixtures', { timeout: 60000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+  await mockPublicServices(context, origin, []);
+  const now = Date.now();
+  const hour = 3600000;
+  const line = (properties, coordinates) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } });
+  const point = (properties, coordinates) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates } });
+  const track = (user, hours, label, lat) => line({
+    UserID: user, StartTime: now - hours * hour - 60000, EndTime: now - hours * hour, Label: label
+  }, [[-122.11, lat], [-122.10, lat]]);
+  const fresh = track(1, 0.5, 'Plow', 47.61);
+  const tracks = [
+    fresh, fresh, track(1, 2, 'Plow', 47.62), track(2, 4, 'Spreader', 47.63),
+    track(3, 13, 'Plow', 47.64), track(4, -1, 'Plow', 47.65), track(5, 1, 'Driving', 47.66)
+  ];
+  const countyAlert = (id, status, name, lat) => {
+    const fields = {
+      ClosureID: id, StatusID: status, ClosureName: name, LocationLimits: name,
+      ClosureReason: 'Other', StatusOther: 'Downed tree and power lines', DBModDate: now,
+      ActualClosedDate: now - hour, ActualOpenDate: status === 2 ? now : null
+    };
+    return line(Object.fromEntries(Object.entries(fields).map(([key, value]) => ['roads.CurrentClosures_View.' + key, value])),
+      [[-122.12, lat], [-122.10, lat]]);
+  };
+  const json = (route, data) => route.fulfill({ contentType: 'application/json',
+    headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data) });
+  const features = (route, values) => json(route, { type: 'FeatureCollection', features: values });
+  await context.route('**/AVL_LiGOplowdata/MapServer/0/query?*', route => features(route, tracks));
+  await context.route('**/SnowRoutes/MapServer/1/query?*', route => features(route, [
+    line({ StreetName: 'City route', HoursSincePlowed: 2 }, [[-122.13, 47.61], [-122.12, 47.61]]),
+    line({ StreetName: 'Old route', HoursSincePlowed: 13 }, [[-122.13, 47.62], [-122.12, 47.62]])
+  ]));
+  await context.route('**/SnowRoutes/MapServer/0/query?*', route => features(route, [
+    point({ VehicleId: 'A', ReportTime: now - 2 * hour }, [-122.13, 47.62]),
+    point({ VehicleId: 'A', ReportTime: now - 10000 }, [-122.12, 47.62])
+  ]));
+  await context.route('**/KingCo_Road_Alerts/MapServer/0/query?*', route => features(route, [
+    countyAlert(1, 1, 'Test closure', 47.605), countyAlert(2, 2, 'Test reopening', 47.615)
+  ]));
+  function pseOutage(id, name, customers, lat, lon, radius) {
+    const corners = radius ? [[lat-radius,lon-radius], [lat-radius,lon+radius], [lat+radius,lon+radius], [lat+radius,lon-radius]] : [];
+    return {
+      DataProvider: { PointOfInterest: { Id: id, Title: name, MapType: 'Outage', Latitude: lat, Longitude: lon },
+        Attributes: [{ RefName: 'Customers impacted', Value: String(customers) }, { RefName: 'Cause', Value: 'Tree' }] },
+      Polygon: corners.map(([Latitude, Longitude]) => ({ Latitude, Longitude }))
+    };
+  }
+  await context.route('**/richardsondev/pse-outages/**', route => json(route, { LastUpdated: new Date(now).toISOString(), PseMap: [
+    pseOutage(1, 'Large area', 1500, 47.6, -122.1, 0.006),
+    pseOutage(2, 'Small area', 20, 47.62, -122.1, 0.0001),
+    pseOutage(3, 'Point only', 1, 47.63, -122.1, 0)
+  ] }));
+  const originX = -13600000, originY = 5900000;
+  function tannerPoint(lat, lon) {
+    return [6378137 * lon * Math.PI / 180 - originX, 6378137 * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) - originY];
+  }
+  const [x, y] = tannerPoint(47.60, -122.04);
+  await context.route('**/Hosted_Outage_Map/summary.json', route => json(route, {
+    lastUpdate: now, outages: [{ id: 4, x, y, nbrOut: 40, cause: 'Tree' }]
+  }));
+  await context.route('**/Hosted_Outage_Map/outage.bounds.json', route => json(route, {
+    outageBoundaries: [{ outageId: 4, outageGeometry: [
+      tannerPoint(47.598, -122.042), tannerPoint(47.598, -122.038),
+      tannerPoint(47.602, -122.038), tannerPoint(47.602, -122.042)
+    ] }]
+  }));
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked'));
+  assert.equal(await page.locator('#track-count').textContent(), '3');
+  assert.equal(await page.locator('#unit-count').textContent(), '2');
+  assert.match(await page.locator('#winter-summary').textContent(), /3 tracks · 1 city routes/);
+  assert.match(await page.locator('#redmond-plow-time').textContent(), /1 reporting vehicles/);
+  assert.equal(await page.locator('#alert-count').textContent(), '(2)');
+  assert.equal(await page.locator('.closed-pin').count(), 1);
+  assert.equal(await page.locator('.reopened-pin').count(), 1);
+  const layers = await page.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    map.setView([47.615, -122.08], 14, { animate: false });
+    const paths = [];
+    map.eachLayer(layer => {
+      if (layer instanceof L.Path) paths.push({ pane: layer.options.pane, dash: layer.options.dashArray, weight: layer.options.weight, interactive: layer.options.interactive });
+    });
+    return paths;
+  });
+  assert.deepEqual(layers.filter(layer => layer.pane === 'tracks').map(layer => layer.dash).sort(), ['10 6', '3 5', null].sort());
+  assert.ok(layers.some(layer => layer.pane === 'alerts' && layer.dash === '10 8' && layer.weight === 6));
+  assert.ok(layers.some(layer => layer.pane === 'alerts' && layer.weight === 8 && !layer.interactive));
+  assert.equal(await page.locator('#outages-summary').textContent(), 'PSE 3 · Tanner 1');
+  assert.match(await page.locator('#pseOutages-summary').textContent(), /1,521 customers affected/);
+  assert.match(await page.locator('#tannerOutages-summary').textContent(), /40 customers affected/);
+  assert.equal(await page.locator('.leaflet-outages-pane path').count(), 3);
+  assert.equal(await page.locator('.outage-count[data-provider="pseOutages"]').textContent(), '1.5k');
+  assert.equal(await page.locator('.outage-point[data-provider="pseOutages"]').count(), 1);
+  assert.equal(await page.locator('.outage-marker-hidden').count(), 1);
+  await page.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    let small;
+    map.eachLayer(layer => {
+      if (layer instanceof L.Polygon && layer.options.pane === 'outages' &&
+          layer.getBounds().contains([47.62, -122.1])) small = layer;
+    });
+    small.fire('mouseover', { latlng: L.latLng(47.62, -122.1) });
+  });
+  assert.match(await page.locator('.leaflet-tooltip.pseOutages').textContent(), /Small area · 20 customers affected/);
+  await page.locator('.closed-pin').click();
+  assert.match(await page.locator('.leaflet-popup-content').textContent(), /Downed tree and power lines/);
+  await page.locator('#legend-panel').evaluate(panel => { panel.open = true; });
+  await page.locator('[data-layer="closed"]').click();
+  assert.equal(await page.locator('.closed-pin').count(), 0);
+  assert.equal(await page.locator('.reopened-pin').count(), 1);
+  assert.deepEqual(errors, []);
+});
+
+test('cold browser failures are shared by waiting tabs and recover after cooldown', { timeout: 60000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+  await mockPublicServices(context, origin, []);
+  let requests = 0;
+  let release;
+  let requested;
+  const began = new Promise(resolve => { requested = resolve; });
+  const blocked = new Promise(resolve => { release = resolve; });
+  t.after(release);
+  let failing = true;
+  await context.route('**/KingCo_Road_Alerts/MapServer/3/query?*', async route => {
+    requests++;
+    if (failing) {
+      requested();
+      await blocked;
+      return route.fulfill({ status: 429, headers: { 'access-control-allow-origin': '*',
+        'access-control-expose-headers': 'Retry-After', 'Retry-After': '900' } });
+    }
+    return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ type: 'FeatureCollection', features: [] }) });
+  });
+  const first = await context.newPage();
+  await first.goto(origin, { waitUntil: 'domcontentloaded' });
+  await began;
+  const second = await context.newPage();
+  await second.goto(origin, { waitUntil: 'domcontentloaded' });
+  release();
+  for (const page of [first, second]) {
+    await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Partial update') &&
+      !document.querySelector('#refresh').disabled);
+    assert.match(await page.locator('#feed-issues').textContent(), /County cameras \(unavailable\)/);
+  }
+  assert.equal(requests, 1);
+  const retry = await second.evaluate(async () => (await import('/cache.js?v=2')).reportCache.read('retry:countyCameras'));
+  assert.equal(retry.failureCount, 1);
+  assert.ok(retry.retryAt - retry.fetchedAt >= 899000, 'honor Retry-After when a provider advertises it');
+  failing = false;
+  await second.evaluate(time => { Date.now = () => time; }, retry.retryAt + 1);
+  await second.locator('#refresh').click();
+  await second.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked') &&
+    !document.querySelector('#refresh').disabled);
+  assert.equal(requests, 2);
+});
+
+test('forecast failure backoff survives reloads and location changes', { timeout: 60000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+  await mockPublicServices(context, origin, []);
+  let calls = 0;
+  let failing = true;
+  await context.route('https://api.open-meteo.com/v1/forecast?*', route => {
+    calls++;
+    return route.fulfill(failing ? {
+      status: 503, headers: { 'access-control-allow-origin': '*' }
+    } : {
+      contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(forecastFixture())
+    });
+  });
+  const page = await context.newPage();
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(async () => {
+    const { reportCache } = await import('/cache.js?v=2');
+    return Boolean((await reportCache.read('retry:forecast'))?.failureCount);
+  });
+  assert.equal(calls, 1);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#forecast-status').textContent.includes('Retrying later'));
+  await page.locator('#city-input').fill('Bellevue');
+  await page.locator('#city-go').click();
+  await page.waitForFunction(() => document.querySelector('#forecast-location').textContent === 'Bellevue' &&
+    document.querySelector('#forecast-status').textContent.includes('Retrying later'));
+  assert.equal(calls, 1);
+  const retry = await page.evaluate(async () => (await import('/cache.js?v=2')).reportCache.read('retry:forecast'));
+  failing = false;
+  await page.evaluate(time => { Date.now = () => time; }, retry.retryAt + 1);
+  await page.locator('#refresh').click();
+  await page.waitForFunction(() => document.querySelector('#forecast-status').textContent.startsWith('Fetched'));
+  assert.equal(calls, 2);
 });
