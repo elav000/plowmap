@@ -19,7 +19,25 @@ export function createRailLayer(map, group, reports, feedData) {
   const select = $("rail-station");
   const linesByStation = new Map();
   const lineButtons = document.querySelectorAll("[data-rail-line]");
-  let displayed;
+  let displayed, boundaryTimer;
+  let warnings = [];
+
+  function updateStation(marker, name) {
+    const element = marker.getElement();
+    if (!element) return;
+    const count = warnings.filter(item => item.stations?.includes(name)).length;
+    element.classList.toggle("rail-warning", count > 0);
+    element.title = name + " Station" + (count ? " · ⚠️ " + count : "");
+    element.setAttribute("aria-label", element.title);
+  }
+
+  function appendWarnings(content, items) {
+    for (const item of items) {
+      const row = document.createElement("p");
+      row.textContent = "⚠️ " + item.lines + " · " + item.title;
+      content.append(row);
+    }
+  }
 
   const stopPane = map.getPane("railStops");
   function sizeStations() {
@@ -47,8 +65,10 @@ export function createRailLayer(map, group, reports, feedData) {
           pane: "railStops", title: name + " Station", riseOnHover: true,
           icon: L.divIcon({ className: "link-station", html: label, iconSize: [22, 22], popupAnchor: [0, -9] })
         });
+        marker.on("add", () => updateStation(marker, name));
         marker.bindPopup(() => {
           const content = popup(name + " Station", ["Link light rail"]);
+          appendWarnings(content, warnings.filter(item => item.stations?.includes(name)));
           for (const line of lines) {
             const row = document.createElement("p");
             row.append(safeLink("https://www.soundtransit.org/" + line, line + " Line schedule"));
@@ -84,6 +104,26 @@ export function createRailLayer(map, group, reports, feedData) {
     const now = Date.now() / 1000;
     const notices = (report?.notices || []).filter(item =>
       !item.periods.length || item.periods.some(period => !period.end || period.end > now));
+    const upcoming = item => item.periods.length && !item.periods.some(period =>
+      (!period.start || period.start <= now) && (!period.end || period.end > now));
+    const restored = item => /\b(?:returned to service|service (?:has been )?restored)\b/i.test(item.title);
+    warnings = notices.filter(item => !upcoming(item) && !restored(item));
+    clearTimeout(boundaryTimer);
+    const boundaries = notices.flatMap(item => item.periods.flatMap(period => [period.start, period.end]))
+      .filter(time => time > now);
+    if (boundaries.length) {
+      boundaryTimer = setTimeout(render, Math.min(2147483647, (Math.min(...boundaries) - now) * 1000 + 50));
+    }
+    for (const [name, marker] of stations) {
+      updateStation(marker, name);
+      if (marker.isPopupOpen()) marker.getPopup().update();
+    }
+    for (const button of lineButtons) {
+      const line = Number(button.dataset.railLine);
+      const count = warnings.filter(item => item.lineWide?.includes(line)).length;
+      button.textContent = "Show " + line + " Line" + (count ? " · ⚠️ " + count : "");
+      button.title = warnings.filter(item => item.lineWide?.includes(line)).map(item => item.title).join("\n");
+    }
     const status = [];
     const counts = [];
     for (const [id, label] of [["railMap", "Routes"], ["railAlerts", "Alerts"]]) {
@@ -94,10 +134,13 @@ export function createRailLayer(map, group, reports, feedData) {
     }
     if (features) counts.push(stations.size + " stations");
     if (report) {
-      counts.push(notices.length + (notices.length === 1 ? " alert" : " alerts"));
+      counts.push(warnings.length ? "⚠️ " + warnings.length : "0 active alerts");
+      const future = notices.filter(upcoming).length;
+      if (future) counts.push(future + " upcoming");
       status.push("Sound Transit report " + stamp(report.updatedAt));
     }
     $("rail-summary").textContent = counts.join(" · ") || status[0];
+    document.querySelector('[data-mobile-info="rail-summary"]').textContent = $("rail-summary").textContent;
     $("rail-status").textContent = status.join(" · ");
     const list = $("rail-notices");
     const expanded = new Set([...list.querySelectorAll("details[open] summary")].map(node => node.textContent));
@@ -105,8 +148,9 @@ export function createRailLayer(map, group, reports, feedData) {
     for (const item of notices) {
       const notice = document.createElement("details");
       const summary = document.createElement("summary");
-      const upcoming = item.periods.length && item.periods.every(period => period.start > now);
-      summary.textContent = item.lines + (upcoming ? " · Upcoming" : "") + " · " + item.title;
+      const scope = item.stations?.length ? item.stations.join(", ") : item.lineWide?.length ? "Line-wide" : "";
+      const prefix = upcoming(item) ? "Upcoming · " : restored(item) ? "Update · " : "⚠️ ";
+      summary.textContent = prefix + [item.lines, scope, item.title].filter(Boolean).join(" · ");
       notice.open = expanded.has(summary.textContent);
       const body = document.createElement("p");
       body.textContent = item.detail;

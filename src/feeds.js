@@ -1,3 +1,4 @@
+import { linkStations } from "./link-stops.js";
 import { httpError } from "./retry.js";
 import { regionView } from "./cities.js?v=3";
 import { powerOutageFeeds } from "./outages.js?v=3";
@@ -82,13 +83,25 @@ async function loadRailAlerts(signal) {
   if (!Array.isArray(feed.entity) || !Number.isFinite(Number(feed.header?.timestamp))) throw new Error("Invalid Link alerts");
   const notices = [];
   for (const { alert } of feed.entity) {
-    const routes = new Set(alert?.informed_entity?.map(target => target.route_id));
-    const lines = [routes.has("100479") && "1 Line", routes.has("2LINE") && "2 Line"].filter(Boolean);
-    if (!lines.length) continue;
+    const lines = new Set();
+    const lineWide = new Set();
+    const stations = new Set();
+    for (const target of alert?.informed_entity || []) {
+      const station = linkStations.get(target.stop_id);
+      const route = target.route_id || target.trip?.route_id;
+      const targets = route === "100479" ? [1] : route === "2LINE" ? [2] : !route && station ? station.lines : [];
+      for (const line of targets) {
+        lines.add(line);
+        if (station?.lines.includes(line)) stations.add(station.name);
+        else if (!target.stop_id && !target.trip) lineWide.add(line);
+      }
+    }
+    if (!lines.size) continue;
     const english = field => field?.translation?.find(item => item.language === "en")?.text || "";
     const title = english(alert.header_text);
     if (!title) continue;
-    notices.push({ title, detail: english(alert.description_text), lines: lines.join(" · "), periods: alert.active_period || [] });
+    notices.push({ title, detail: english(alert.description_text), lines: [...lines].sort().map(n => n + " Line").join(" · "),
+      stations: [...stations], lineWide: [...lineWide], periods: alert.active_period || [] });
   }
   return [{ updatedAt: Number(feed.header.timestamp) * 1000, notices }];
 }
@@ -196,7 +209,9 @@ export function validateFeedData(feedId, value) {
     const report = value?.[0];
     if (!Array.isArray(value) || value.length !== 1 || !Number.isFinite(report?.updatedAt) ||
         !Array.isArray(report.notices) || !report.notices.every(item => typeof item?.title === "string" &&
-          typeof item.detail === "string" && typeof item.lines === "string" && Array.isArray(item.periods))) {
+          typeof item.detail === "string" && typeof item.lines === "string" && Array.isArray(item.periods) &&
+          (!item.stations || (Array.isArray(item.stations) && item.stations.every(name => typeof name === "string"))) &&
+          (!item.lineWide || (Array.isArray(item.lineWide) && item.lineWide.every(line => line === 1 || line === 2))))) {
       throw new Error("Invalid rail alerts");
     }
     return value;

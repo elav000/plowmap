@@ -973,29 +973,41 @@ test('Link shows shared stations, filters expired and unrelated alerts, and supp
       header_text: { translation: [{ language: 'en', text: title }] }
     } };
   }
+  const stationAlert = notice('100479', 'Elevator closed', now + 900);
+  stationAlert.alert.informed_entity = [{ stop_id: '1108' }, { stop_id: '1121' }, { stop_id: 'C03' }];
+  const future = notice('2LINE', 'Planned work', now + 900);
+  future.alert.active_period[0].start = now + 300;
   await context.route('**/alerts_pb.json', route => route.fulfill({
     headers: { 'access-control-allow-origin': '*' },
     json: { header: { timestamp: now }, entity: [
       notice('100479', 'Example change', now + 900), notice('2LINE', 'Expired change', now - 5),
-      notice('SNDR_EV', 'Other service', now + 900)
+      notice('SNDR_EV', 'Other service', now + 900), stationAlert, future,
+      notice('2LINE', 'Elevator returned to service', now + 900)
     ] }
   }));
   const page = await context.newPage();
   await page.goto(origin);
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
   await page.click('#rail-panel > summary');
-  assert.equal(await page.locator('#rail-notices summary').allTextContents().then(items => items.join()), '1 Line · Example change');
+  assert.deepEqual(await page.locator('#rail-notices summary').allTextContents(), [
+    '⚠️ 1 Line · Line-wide · Example change', '⚠️ 1 Line · 2 Line · Westlake · Elevator closed',
+    'Upcoming · 2 Line · Line-wide · Planned work', 'Update · 2 Line · Line-wide · Elevator returned to service'
+  ]);
+  assert.match(await page.locator('#rail-summary').textContent(), /⚠️ 2 · 1 upcoming/);
+  assert.match(await page.locator('[data-rail-line="1"]').textContent(), /⚠️ 1/);
+  assert.doesNotMatch(await page.locator('[data-rail-line="2"]').textContent(), /⚠️/);
   await page.click('[data-layer="rail"]');
   assert.equal(await page.isChecked('#show-rail'), false);
   assert.equal(await page.locator('.link-station').count(), 0);
   await page.click('[data-rail-line="2"]');
   assert.equal(await page.isChecked('#show-rail'), true);
-  const station = page.locator('.link-station[title="Westlake Station"]');
+  const station = page.locator('.link-station.rail-warning[title^="Westlake Station"]');
   await station.waitFor();
   await page.selectOption('#rail-station', 'Westlake');
   await station.locator('span').waitFor();
   assert.equal(await station.textContent(), 'Westlake');
   assert.equal(await page.locator('.leaflet-popup-content a').count(), 2);
+  assert.match(await page.locator('.leaflet-popup-content').textContent(), /Elevator closed/);
 });
 
 test('hidden rail and outage feeds pause independently of low data, and train badges follow icon size', { timeout: 30000 }, async t => {
