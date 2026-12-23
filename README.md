@@ -10,7 +10,7 @@ With Python 3 installed, run:
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-Open [http://localhost:8765](http://localhost:8765). The application is static HTML and JavaScript, with Leaflet loaded from a pinned CDN version. It needs internet access to reach the public data and map tiles. No package installation, server-side database, API key, or backend is required.
+Open [http://localhost:8765](http://localhost:8765). The application is static HTML and JavaScript, with Leaflet 1.9.4 served locally from `vendor/leaflet`. Live public data and map tiles need internet access. The locally served app can reopen previously stored reports when internet access is unavailable. No package installation, server-side database, API key, or backend is required.
 
 ## Development and testing
 
@@ -26,9 +26,10 @@ The app uses native JavaScript modules and requires no build step.
 | `reports.js`, `cache.js`, `retry.js` | Independent feed refreshes, failure recovery and IndexedDB |
 | `map-layers.js` | Basemap, overlays, markers and popup rendering |
 | `forecast.js` | Location-specific weather forecast |
+| `low-data.js`, `providers.js` | Nearby text reports and independent source preferences |
 | `server.js`, `runtime-config.js` | Optional shared cache for permitted regional feeds |
 
-The regression tests use Node.js 20 or later. Browser tests serve the static files on a temporary local port, supply the pinned Leaflet files locally, and mock public data services. They check location consistency, legacy view migration, cross-tab settings, independent feed updates, retry cooldowns, retained reports and rendering of representative plow tracks, road closures and outage polygons. Server tests check shared request coalescing, escalating retry delays, failure recovery and feed allowlisting.
+The regression tests use Node.js 20 or later. Browser tests serve the static files on a temporary local port, serve the pinned vendored Leaflet files, and mock public data services. They check location consistency, legacy view migration, cross-tab settings, independent feed updates, retry cooldowns, retained reports and rendering of representative plow tracks, road closures and outage polygons. Server tests check shared request coalescing, escalating retry delays, failure recovery and feed allowlisting.
 
 ```sh
 npm ci
@@ -71,6 +72,7 @@ The server listens on `127.0.0.1:8765` by default. Set `PLOWMAP_PORT` or `PLOWMA
 - The sidebar remembers its scroll position and selected report tab when the page reloads in the same browser tab.
 - Saved and last-view map center and zoom in browser local storage. Last-view navigation is stored independently from saved-location and startup preferences, preventing an older tab’s navigation from replacing those preferences. Choose whether to open at the last map view, King County overview, fixed saved view, or your browser location.
 - Hourly and 1-, 5- or 10-day weather forecasts from Open-Meteo. The forecast uses the same initial location as the map, defaulting to the King County overview's center, and follows selected cities, saved views and explicit map location requests. The Weather panel also offers an explicit device-location override. Daily forecasts include maximum hourly precipitation chance, total precipitation and snowfall, and high/low temperatures. The selected forecast range and weather panel visibility are saved in local storage.
+- Low data mode shows nearby outages first, followed by road alerts sorted by distance from the saved view or map center. It skips map tiles and forecasts by default, includes an ASCII snowplow, and uses stored reports when offline. Individual outages can open their full details on the map. The Providers dialog saves separate source selections for low data and full map modes, and optional feeds load after priority outage and alert requests in low data mode.
 - Manual refresh and automatic polling in visible tabs every five minutes (weather forecast every 15 minutes). IndexedDB retains the most recent successful reports, including the forecast, across page loads. Cached reports are shown immediately while live updates run in the background; source errors identify the timestamp of a retained response.
 
 ## Public sources
@@ -97,7 +99,7 @@ County track data is collected from service activity and may be delayed. Camera 
 
 ## License and data terms
 
-The original software and pixel-art snowplow are available under the [MIT License](LICENSE). Third-party map tiles, imagery, weather, outage reports, camera images, geographic data, and other provider materials are subject to their respective rights and terms. This repository contains application code and links to public data services. The app is an independent, non-commercial community project and is unaffiliated with the utilities or government agencies whose data it displays.
+The original software and pixel-art snowplow are available under the [MIT License](LICENSE). The bundled Leaflet library includes its [BSD 2-Clause license](vendor/leaflet/LICENSE). Third-party map tiles, imagery, weather, outage reports, camera images, geographic data, and other provider materials are subject to their respective rights and terms. This repository contains application code and links to public data services. The app is an independent, non-commercial community project and is unaffiliated with the utilities or government agencies whose data it displays.
 
 - King County permits reuse of its own GIS information subject to its [GIS terms](https://kingcounty.gov/en/dept/kcit/data-information-services/gis-center/about/terms-conditions-copyrights), including restrictions on selling that information. City extents are derived from its incorporated-area boundaries. The [2025 aerial imagery](https://www5.kingcounty.gov/sdc?Layer=IMAGE_Ortho2025KCCIR) is also subject to King County's agreement with EagleView Technologies, so permission for third-party public hosting or commercial use should be confirmed with the GIS Center.
 - WSDOT permits informational third-party use subject to its [travel information policy](https://wsdot.wa.gov/about/policies/use-travel-information) and [traveler information disclaimer](https://wsdot.wa.gov/about/policies/travel-information-disclaimer).

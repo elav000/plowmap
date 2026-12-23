@@ -1,9 +1,11 @@
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
-import { weatherForecast } from "./forecast.js?v=6";
-import { createMapLayers } from "./map-layers.js?v=6";
-import { createLocationControls } from "./location.js?v=3";
-import { createReportStore } from "./reports.js?v=3";
+import { weatherForecast } from "./forecast.js?v=7";
+import { createMapLayers } from "./map-layers.js?v=8";
+import { createLocationControls } from "./location.js?v=4";
+import { createReportStore, reportSources } from "./reports.js?v=4";
+import { createProviderControls } from "./providers.js";
+import { createLowDataView } from "./low-data.js?v=2";
 
 const plowAnimation = $("pixel-plow");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -18,6 +20,17 @@ plowAnimation.addEventListener("click", () => pausePixelPlow(plowAnimation.getAt
 reducedMotion.addEventListener("change", event => pausePixelPlow(event.matches));
 
 const mobileLayout = window.matchMedia("(max-width: 760px)");
+const LOW_DATA_KEY = "eastside-winter-roads-low-data-v1";
+let lowDataMode = !navigator.onLine;
+try { lowDataMode ||= localStorage.getItem(LOW_DATA_KEY) === "true"; }
+catch { /* Keep the default for this session. */ }
+
+function updateLowDataPresentation() {
+  document.body.classList.toggle("low-data", lowDataMode);
+  $("low-data-view").hidden = !lowDataMode;
+  $("low-data-toggle").setAttribute("aria-pressed", String(lowDataMode));
+}
+updateLowDataPresentation();
 const SIDEBAR_VISIBILITY_KEY = "eastside-winter-roads-sidebar-visible-v1";
 function layoutKey(key) {
   return key + (mobileLayout.matches ? "-mobile" : "");
@@ -37,7 +50,7 @@ function updateSidebarVisibility() {
   document.querySelector(".map-wrap").inert = mobileLayout.matches && sidebarVisible;
   const toggle = $("sidebar-toggle");
   const label = mobileLayout.matches
-    ? (sidebarVisible ? "Back to map" : "Reports")
+    ? (sidebarVisible ? (lowDataMode ? "Back to low data" : "Back to map") : "Reports")
     : (sidebarVisible ? "Hide pane" : "Show pane");
   toggle.setAttribute("aria-expanded", String(sidebarVisible));
   toggle.setAttribute("aria-label", label);
@@ -206,8 +219,6 @@ $("mobile-report-back").addEventListener("click", () => {
 });
 let sidebarScrollTop = Number(pendingSidebarView?.top) || 0;
 function toggleSidebar(visible, persist = true) {
-  const center = map.getCenter();
-  const zoom = map.getZoom();
   if (sidebarVisible) sidebarScrollTop = $("sidebar").scrollTop;
   if (mobileLayout.matches && persist && visible) {
     showMobileReport(null);
@@ -224,8 +235,7 @@ function toggleSidebar(visible, persist = true) {
     $("sidebar").scrollTop = sidebarScrollTop;
     restoreSidebarScroll();
   }
-  map.invalidateSize({ pan: false, animate: false });
-  map.setView(center, zoom, { animate: false, reset: true });
+  map.invalidateSize({ pan: true, animate: false });
 }
 $("sidebar-toggle").addEventListener("click", () => toggleSidebar(!sidebarVisible));
 mobileLayout.addEventListener("change", () => {
@@ -259,15 +269,89 @@ document.querySelectorAll(".tab").forEach(button => {
 });
 
 
+const providerControls = createProviderControls(reportSources, () => lowDataMode, applyProviderSettings);
+function forecastEnabled() {
+  return providerControls.selected(lowDataMode).includes("forecast");
+}
+
 const reports = createReportStore({
+  lowData: lowDataMode,
+  feedIds: providerControls.selected(lowDataMode),
   onUpdate(domain) {
     layers.renderDomain(domain);
     if (["cameras", "alerts", "weather"].includes(domain)) renderList();
+    scheduleLowDataRender();
   },
   onStatus: updateReportStatus
 });
-const layers = createMapLayers(map, reports);
+const layers = createMapLayers(map, reports, { tilesEnabled: !lowDataMode });
 const locationControls = createLocationControls(map, renderList);
+const lowDataView = createLowDataView({
+  map, reports, layers, locationControls, forecastEnabled,
+  onOutageSelect(providerId, item, updatedAt) {
+    setLowDataMode(false);
+    if (mobileLayout.matches && sidebarVisible) toggleSidebar(false);
+    for (const id of mapPanels) $(id).open = false;
+    layers.showOutage(providerId, item, updatedAt);
+    map.getContainer().focus({ preventScroll: true });
+  }
+});
+let lowDataRenderPending = false;
+function scheduleLowDataRender() {
+  if (!lowDataMode || lowDataRenderPending) return;
+  lowDataRenderPending = true;
+  requestAnimationFrame(() => {
+    lowDataRenderPending = false;
+    if (lowDataMode) lowDataView.render();
+  });
+}
+
+let reportsStarted = false;
+let forecastGeneration = 0;
+function startOptionalForecast(afterReports) {
+  const generation = ++forecastGeneration;
+  if (!lowDataMode || !forecastEnabled()) return;
+  void Promise.resolve(afterReports).then(() => {
+    if (generation === forecastGeneration && lowDataMode && forecastEnabled()) weatherForecast.setPaused(false);
+  });
+}
+
+function applyProviderSettings() {
+  weatherForecast.setPaused(!forecastEnabled() || lowDataMode);
+  const refresh = reports.setMode(lowDataMode, providerControls.selected(lowDataMode));
+  $("forecast-panel").hidden = !forecastEnabled();
+  for (const domain of ["winter", "cameras", "alerts", "weather", "outages"]) layers.renderDomain(domain);
+  renderList();
+  updateReportStatus();
+  if (reportsStarted) startOptionalForecast(refresh || (lowDataMode && forecastEnabled() ? reports.refresh() : undefined));
+}
+
+function setLowDataMode(enabled, persist = true) {
+  if (lowDataMode === enabled) return;
+  lowDataMode = enabled;
+  if (persist) {
+    try { localStorage.setItem(LOW_DATA_KEY, String(enabled)); }
+    catch { /* Keep the selection for this session. */ }
+  }
+  updateLowDataPresentation();
+  updateSidebarVisibility();
+  layers.setTilesEnabled(!enabled);
+  applyProviderSettings();
+}
+
+$("low-data-toggle").addEventListener("click", () => setLowDataMode(!lowDataMode));
+$("low-data-full-map").addEventListener("click", () => setLowDataMode(false));
+window.addEventListener("offline", () => {
+  setLowDataMode(true, false);
+  weatherForecast.setPaused(true);
+});
+window.addEventListener("online", () => {
+  if (lowDataMode && forecastEnabled()) startOptionalForecast(reports.refresh());
+});
+const forecastObserver = new MutationObserver(scheduleLowDataRender);
+for (const id of ["forecast-current", "forecast-status"]) {
+  forecastObserver.observe($(id), { childList: true, characterData: true, subtree: true });
+}
 function renderList() {
   const { cameraItems, alertItems, weatherItems } = layers;
   const center = map.getCenter();
@@ -283,6 +367,7 @@ function renderList() {
   counts.textContent = "📷 " + cameras.length + " · ⚠️ " + alertItems.length + " · 🌡️ " + weather.length;
   counts.setAttribute("aria-label", cameras.length + " cameras in view, " + alertItems.length + " regional alerts, " + weather.length + " weather stations in view");
   syncMobileMenu();
+  scheduleLowDataRender();
   if (!$("local-data-panel").open) return;
   const sortedBySavedView = Boolean(locationControls.savedView);
   const alerts = activeTab === "alerts"
@@ -318,6 +403,7 @@ function renderList() {
     sub.textContent = [item.source, item.status, activeTab === "alerts" ? layers.formatDistance(item.distance) : ""].filter(Boolean).join(" · ");
     button.append(sub);
     button.addEventListener("click", () => {
+      if (lowDataMode) setLowDataMode(false);
       if (mobileLayout.matches) {
         toggleSidebar(false);
         for (const id of mapPanels) $(id).open = false;
@@ -334,10 +420,13 @@ function renderList() {
 
 function updateReportStatus() {
   syncMobileMenu();
-  const { refreshing, feedFetchedAt, failures } = reports;
-  const times = [...feedFetchedAt.values()];
+  const { refreshing, feedFetchedAt } = reports;
+  const activeIds = new Set(reports.activeFeedIds);
+  const failures = new Map([...reports.failures].filter(([id]) => activeIds.has(id)));
+  const times = [...feedFetchedAt].filter(([id]) => activeIds.has(id)).map(([, time]) => time);
+  scheduleLowDataRender();
   $("refresh").disabled = refreshing;
-  $("last-check").textContent = refreshing ? (times.length ? "Refreshing · previous reports" : "Checking public feeds…") :
+  $("last-check").textContent = !navigator.onLine ? (times.length ? "Offline · cached reports" : "Offline · no cached reports") : refreshing ? (times.length ? "Refreshing · previous reports" : "Checking public feeds…") :
     (failures.size ? "Partial update · " : "Checked · ") + (times.length ? stamp(Math.max(...times)) : "No reports");
   $("cache-status").hidden = !refreshing || !times.length;
   if (refreshing && times.length) $("cache-status").textContent = "Refreshing in the background · oldest displayed report fetched " + stamp(Math.min(...times));
@@ -355,11 +444,19 @@ async function startReports() {
   reports.restore(records);
   renderList();
   if (records.some(record => Array.isArray(record.data))) restoreSidebarScroll();
+  $("forecast-panel").hidden = !forecastEnabled();
+  weatherForecast.setPaused(!forecastEnabled() || lowDataMode);
   weatherForecast.start(records.find(record => record.id === "forecast"));
-  reports.start().then(restoreSidebarScroll);
+  reportsStarted = true;
+  const initial = reports.start();
+  startOptionalForecast(initial);
+  initial.then(restoreSidebarScroll);
 }
 $("refresh").addEventListener("click", () => {
-  void reports.refresh(true);
-  void weatherForecast.refresh(true);
+  const refresh = reports.refresh(true);
+  if (forecastEnabled()) {
+    if (lowDataMode) void refresh.then(() => weatherForecast.refresh(true));
+    else void weatherForecast.refresh(true);
+  }
 });
 void startReports();

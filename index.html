@@ -15,7 +15,7 @@
       if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     })();
   </script>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <style>
     :root {
       color-scheme: light;
@@ -265,8 +265,45 @@
     h1 { font: bold 25px/1.1 "Courier New", Courier, monospace; letter-spacing: -1.3px; }
     #refresh { grid-area: refresh; justify-self: end; }
     .pane-tools { grid-area: pane; justify-self: start; display: flex; align-items: center; gap: 6px; }
-    #sidebar-toggle, #sidebar-all { padding: 3px 8px; font-size: 11px; }
+    #sidebar-toggle, #sidebar-all, #low-data-toggle, #providers-toggle { padding: 3px 8px; font-size: 11px; }
     body.sidebar-hidden #sidebar-all { display: none; }
+    #low-data-toggle[aria-pressed="true"] { background: var(--cp-stripe); color: var(--cp-stripe-text); border-color: var(--cp-stripe); font-weight: bold; }
+    .ascii-plow { display: none; color: var(--cp-stripe); font: bold 8px/1.05 "Courier New", monospace; white-space: pre; text-align: left; }
+    body.low-data .pixel-plow img { display: none; }
+    body.low-data .pixel-plow .ascii-plow { display: block; }
+    .low-data-view[hidden], .forecast-panel[hidden] { display: none; }
+    body.low-data #map { visibility: hidden; }
+    body.low-data .map-wrap > details, body.low-data .basemap-picker { display: none; }
+    .low-data-view {
+      position: absolute; inset: var(--map-frame-padding); overflow: auto;
+      border: 2px inset var(--cp-border); background: var(--cp-bg-elevated); padding: 14px;
+      overscroll-behavior: contain; font-size: 13px;
+    }
+    .low-data-view h2 { margin: 0 0 8px; font-size: 18px; }
+    .low-data-view h3 { margin: 18px 0 5px; font: bold 16px/1.4 "Courier New", monospace; }
+    .low-data-view p { margin: 5px 0; }
+    .low-data-view .note { margin: 4px 0; }
+    .low-data-view ul { list-style: none; padding: 0; margin: 8px 0; }
+    .low-data-view li { padding: 10px; border: 1px solid var(--cp-border); background: var(--cp-surface); margin: 5px 0; }
+    .low-data-view li a, .low-data-source-status { font-size: 12px; }
+    .low-data-map-link { margin-top: 5px; font-size: 12px; }
+    .low-data-source-status { color: var(--cp-text-muted); overflow-wrap: anywhere; }
+    .low-data-view .low-data-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    .providers-dialog {
+      width: min(440px, calc(100% - 28px)); max-height: calc(100dvh - 32px);
+      background: var(--cp-surface); color: var(--cp-text); border: 2px outset var(--cp-border);
+      box-shadow: 3px 3px 0 var(--cp-border-strong); padding: 0;
+    }
+    .providers-dialog::backdrop { background: #0008; }
+    .providers-dialog h2 { margin: 0; padding: 10px 12px; background: var(--cp-chrome); color: var(--cp-chrome-text); }
+    #providers-context { margin: 8px 12px; }
+    #providers-form { display: flex; flex-direction: column; min-height: 0; }
+    #provider-options { padding: 0 12px; max-height: 60dvh; overflow: auto; }
+    #provider-options fieldset { margin: 7px 0; padding: 8px; border: 1px solid var(--cp-border); }
+    #provider-options legend { font-weight: 600; }
+    #provider-options label { min-height: 34px; }
+    #provider-options input { flex: 0 0 18px; width: 18px; height: 18px; }
+    .provider-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px; }
     #last-check {
       grid-area: checked; justify-self: end;
       color: var(--cp-chrome-text); text-align: right;
@@ -437,7 +474,7 @@
     @media (max-width: 760px) {
       body { height: 100dvh; overflow: hidden; }
       header {
-        grid-template-columns: minmax(0, 1fr) minmax(86px, 37%);
+        grid-template-columns: minmax(0, 1fr) minmax(86px, 30%);
         padding: 6px 10px 10px; min-height: 0; gap: 3px 8px;
       }
       .brand { gap: 8px; }
@@ -448,7 +485,7 @@
       .pixel-plow { width: 65px; height: 28px; animation-duration: 12s; }
       #last-check { grid-column: auto; max-width: 100%; font-size: 11px; overflow-wrap: anywhere; }
       .pane-tools { flex-wrap: wrap; gap: 4px; min-width: 0; }
-      #sidebar-toggle { min-height: 42px; padding: 5px 10px; font-size: 12px; }
+      #sidebar-toggle, #low-data-toggle, #providers-toggle { min-height: 42px; padding: 5px 8px; font-size: 12px; }
       #sidebar-all { display: none; }
       main { position: relative; height: auto; min-height: 0; display: block; }
       .map-wrap {
@@ -525,7 +562,8 @@
     @media (max-width: 760px) and (max-height: 480px) {
       .plow-lane { height: 20px; }
       .pixel-plow { width: 46px; height: 20px; }
-      #refresh, #sidebar-toggle { min-height: 34px; }
+      #refresh, #sidebar-toggle, #low-data-toggle, #providers-toggle { min-height: 34px; }
+      .ascii-plow { font-size: 6px; }
       .forecast-panel > summary, .map-legend > summary { min-height: 34px; }
       .basemap-picker { height: 38px; }
     }
@@ -541,10 +579,14 @@
       <h1>King County Winter Roads</h1>
     </div>
     <button id="refresh" class="primary">Refresh</button>
-    <div class="plow-lane"><button id="pixel-plow" class="pixel-plow" type="button" aria-label="Pause snowplow animation" title="Click to pause the plow"><img src="snowplow.png" width="84" height="36" alt=""></button></div>
+    <div class="plow-lane"><button id="pixel-plow" class="pixel-plow" type="button" aria-label="Pause snowplow animation" title="Click to pause the plow"><img src="snowplow.png" width="84" height="36" alt=""><span class="ascii-plow" aria-hidden="true">  ____  __
+ |____||__]_|
+  O----O   \_&gt;</span></button></div>
     <div class="pane-tools">
       <button id="sidebar-toggle" class="primary" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Hide pane" title="Hide pane"><span id="sidebar-toggle-icon" aria-hidden="true">◀</span> <span id="sidebar-toggle-label">Hide pane</span></button>
       <button id="sidebar-all" type="button">Collapse all</button>
+      <button id="low-data-toggle" type="button" aria-pressed="false">Low data</button>
+      <button id="providers-toggle" type="button" aria-haspopup="dialog">Providers</button>
     </div>
     <span id="last-check" class="status" aria-live="polite">Connecting to public feeds…</span>
   </header>
@@ -689,6 +731,24 @@
     </aside>
     <div class="map-wrap">
       <div id="map" aria-label="Interactive map of winter road activity"></div>
+      <div id="low-data-view" class="low-data-view" hidden>
+        <h2>Low data</h2>
+        <p id="low-data-context">Map location</p>
+        <p id="low-data-status" role="status">Loading stored reports…</p>
+        <div class="low-data-actions"><button id="low-data-full-map" type="button">Open full map</button> <button id="low-data-alerts-jump" type="button">Road alerts ↓</button></div>
+        <h3>⚡ Nearby outages</h3>
+        <p id="low-outage-summary" class="note"></p>
+        <div id="low-outage-status" class="low-data-source-status"></div>
+        <ul id="low-outage-list"></ul>
+        <button id="low-outage-more" type="button" hidden>Show more outages</button>
+        <h3 id="low-alert-heading">⚠️ Road alerts</h3>
+        <p id="low-alert-summary" class="note"></p>
+        <div id="low-alert-status" class="low-data-source-status"></div>
+        <ul id="low-alert-list"></ul>
+        <button id="low-alert-more" type="button" hidden>Show more alerts</button>
+        <h3 id="low-other-heading" hidden>Other selected reports</h3>
+        <div id="low-other-status" class="low-data-source-status"></div>
+      </div>
       <details id="forecast-panel" class="forecast-panel" open>
         <summary><span><span aria-hidden="true">🌦</span> <span class="forecast-label-text">Weather</span></span> <span id="forecast-current" class="forecast-current">—</span></summary>
         <div class="forecast-body">
@@ -762,7 +822,19 @@
       </select>
     </div>
   </main>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=15"></script>
+  <dialog id="providers-dialog" class="providers-dialog" aria-labelledby="providers-title">
+    <h2 id="providers-title">Providers</h2>
+    <form id="providers-form">
+      <p id="providers-context" class="note"></p>
+      <div id="provider-options"></div>
+      <div class="provider-actions">
+        <button id="providers-defaults" type="button">Use defaults</button>
+        <button id="providers-cancel" type="button">Cancel</button>
+        <button class="primary" type="submit">Apply</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="app.js?v=17"></script>
 </body>
 </html>

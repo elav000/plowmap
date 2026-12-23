@@ -2,7 +2,11 @@ import { $, css, stamp, age, cleanText, popup, safeLink, httpsImage } from "./ui
 import { HOUR, countyAlertPrefix } from "./feeds.js?v=2";
 import { disabledOutageFeeds, disabledBasemaps } from "./runtime-config.js?v=2";
 
-export function createMapLayers(map, { data, feedFetchedAt, failures }) {
+export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
+  const { data, feedFetchedAt, failures } = reports;
+  function feedData(id) {
+    return reports.activeFeedIds.includes(id) ? data[id] : undefined;
+  }
   const colors = {
     plow: css("--cp-plow-track"), spreader: css("--cp-spreader-track"),
     alert: css("--cp-warning"), closure: css("--cp-danger"),
@@ -33,7 +37,7 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     const selected = Object.hasOwn(basemaps, name) ? name : "street";
     if (activeBasemap) map.removeLayer(activeBasemap);
     activeBasemap = basemaps[selected];
-    activeBasemap.addTo(map);
+    if (tilesEnabled) activeBasemap.addTo(map);
     basemapSelect.value = selected;
   }
 
@@ -43,6 +47,13 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     try { localStorage.setItem(BASEMAP_KEY, basemapSelect.value); }
     catch { /* Keep the selected view for this session. */ }
   });
+
+  function setTilesEnabled(enabled) {
+    if (tilesEnabled === enabled) return;
+    tilesEnabled = enabled;
+    if (enabled) activeBasemap.addTo(map);
+    else map.removeLayer(activeBasemap);
+  }
 
   const panes = { cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
   for (const [name, z] of Object.entries(panes)) {
@@ -258,7 +269,7 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     clearTrackLayers("plows");
     clearTrackLayers("spreaders");
     groups.units.clearLayers();
-    tracks = currentTracks(data.tracks || []);
+    tracks = currentTracks(feedData("tracks") || []);
     const units = new Map();
     tracks.sort((a, b) => a.properties.EndTime - b.properties.EndTime);
     for (const feature of tracks) {
@@ -277,11 +288,11 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
         .setOpacity(Date.now() - p.EndTime < 3 * HOUR ? 1 : .5)
         .bindPopup(() => trackPopup(feature, true)).addTo(groups.units);
     }
-    $("track-count").textContent = data.tracks ? tracks.length.toLocaleString() : "—";
-    $("unit-count").textContent = data.tracks ? units.size : "—";
+    $("track-count").textContent = feedData("tracks") ? tracks.length.toLocaleString() : "—";
+    $("unit-count").textContent = feedData("tracks") ? units.size : "—";
     const latest = tracks.at(-1)?.properties.EndTime;
     $("plow-time").textContent = latest ? "Latest reported treatment " + stamp(latest) + " · " + age(latest) :
-      data.tracks ? "No treatment tracks reported in the past 12 hours." : "County track data unavailable.";
+      feedData("tracks") ? "No treatment tracks reported in the past 12 hours." : "County track data unavailable.";
   }
 
   function renderRedmondSnow() {
@@ -289,7 +300,7 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     const now = Date.now();
     const checkedAt = feedFetchedAt.get("redmondRoutes");
     let routeCount = 0;
-    for (const feature of data.redmondRoutes || []) {
+    for (const feature of feedData("redmondRoutes") || []) {
       const p = feature.properties;
       if (!Number.isFinite(p.HoursSincePlowed) || p.HoursSincePlowed < 0 || !checkedAt || !lineParts(feature.geometry).length) continue;
       const hours = p.HoursSincePlowed + Math.max(0, now - checkedAt) / HOUR;
@@ -305,7 +316,7 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
           p.d_Priority ? "Priority " + p.d_Priority : ""
         ])).addTo(trackAgeGroups.plows[ageCategory(hours)]);
     }
-    const positions = (data.redmondPositions || []).filter(feature =>
+    const positions = (feedData("redmondPositions") || []).filter(feature =>
       feature.properties.ReportTime >= now - 12 * HOUR && feature.properties.ReportTime <= now);
     for (const feature of positions) {
       const p = feature.properties;
@@ -320,12 +331,12 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
         ])).addTo(redmondUnits);
     }
     const latest = Math.max(...positions.map(feature => feature.properties.ReportTime));
-    const routesSummary = data.redmondRoutes ? routeCount + " recent city routes" : "City route data unavailable";
-    const positionsSummary = data.redmondPositions ? positions.length + " reporting vehicles" : "GPS data unavailable";
+    const routesSummary = feedData("redmondRoutes") ? routeCount + " recent city routes" : "City route data unavailable";
+    const positionsSummary = feedData("redmondPositions") ? positions.length + " reporting vehicles" : "GPS data unavailable";
     $("redmond-plow-time").textContent = "Redmond: " + routesSummary + " · " + positionsSummary +
       (Number.isFinite(latest) ? " · latest GPS " + stamp(latest) : "");
-    $("winter-summary").textContent = (data.tracks ? tracks.length.toLocaleString() : "—") + " tracks · " +
-      (data.redmondRoutes ? routeCount : "—") + " city routes";
+    $("winter-summary").textContent = (feedData("tracks") ? tracks.length.toLocaleString() : "—") + " tracks · " +
+      (feedData("redmondRoutes") ? routeCount : "—") + " city routes";
     groups.units.addLayer(redmondUnits);
   }
 
@@ -504,7 +515,7 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
       ["redmondCameras", "City of Redmond", "Description", "ImagePath"],
       ["stateCameras", "WSDOT", "CameraTitle", "ImageURL"]
     ]) {
-      for (const feature of data[id] || []) {
+      for (const feature of feedData(id) || []) {
         const p = feature.properties;
         const image = httpsImage(p[url]);
         if (!image || seen.has(image) || !p[title]) continue;
@@ -524,7 +535,7 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     for (const category of alertCategories) groups[category].clearLayers();
     const records = new Map();
     for (const [id, agency] of [["countyAlerts", "King County"], ["redmondAlerts", "City of Redmond"], ["stateAlerts", "WSDOT"]]) {
-      for (const feature of data[id] || []) {
+      for (const feature of feedData(id) || []) {
         if (!feature.geometry) continue;
         const p = feature.properties;
         let item, key;
@@ -620,7 +631,7 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
   function renderWeather() {
     groups.weather.clearLayers();
     weatherItems = [];
-    for (const feature of data.weather || []) {
+    for (const feature of feedData("weather") || []) {
       const p = feature.properties;
       const name = p.WeatherStationDescription || "Weather station";
       const marker = pointMarker(feature.geometry, "weather", "weather", name);
@@ -639,25 +650,65 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     weatherItems.sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  const outageProviders = [
+    { id: "pseOutages", name: "Puget Sound Energy", short: "PSE", url: "https://www.pse.com/en/outage/outage-map/" },
+    { id: "tannerOutages", name: "Tanner Electric", short: "Tanner", url: "https://tannerelectric.outagemap.coop/#/" }
+  ];
+
+  function outageTitle(provider, item) {
+    return provider.id === "pseOutages" ? provider.short + " · " + item.name : item.name;
+  }
+
+  function outageReportTime(updatedAt) {
+    return (Date.now() - updatedAt > 30 * 60000 ? "Older report · " : "Reported ") + stamp(updatedAt);
+  }
+
+  function outagePopup(provider, item, updatedAt) {
+    const content = popup(outageTitle(provider, item), [
+      provider.name + " · " + item.status,
+      Number.isFinite(item.customers) ? item.customers.toLocaleString() + " customers affected" : "Customer count unavailable",
+      item.cause ? "Cause: " + item.cause : "", item.comment || "",
+      item.startedAt ? "Started " + stamp(item.startedAt) : item.started ? "Started " + item.started + " (Pacific time)" : "",
+      item.estimatedAt ? "Estimated restoration " + stamp(item.estimatedAt) : item.estimated ? "Estimated restoration: " + item.estimated : "Estimated restoration unavailable",
+      item.updated ? "Outage updated " + item.updated + " (Pacific time)" : "",
+      outageReportTime(updatedAt) + (provider.id === "pseOutages" ? " · Via public PSE archive" : "")
+    ]);
+    content.append(safeLink(provider.url, "View official outage map"));
+    return content;
+  }
+
+  function showOutage(providerId, item, updatedAt) {
+    const provider = outageProviders.find(provider => provider.id === providerId);
+    if (!provider) return;
+    const footprint = outageFootprint(item);
+    if (reports.activeFeedIds.includes(providerId) && !layerVisibility[providerId]) {
+      layerVisibility[providerId] = true;
+      applyLayerVisibility(true);
+    }
+    map.closePopup();
+    if (footprint.area > 0) {
+      map.fitBounds(L.latLngBounds(item.boundary), { padding: [45, 45], maxZoom: 15, animate: false });
+    } else {
+      map.setView(footprint.center, Math.max(14, map.getZoom()), { animate: false });
+    }
+    // Keep the selected report open even if the background refresh rebuilds the overlays.
+    L.popup().setLatLng(footprint.center).setContent(outagePopup(provider, item, updatedAt)).openOn(map);
+  }
+
   function renderPowerOutages() {
-    const providers = [
-      { id: "pseOutages", name: "Puget Sound Energy", short: "PSE", url: "https://www.pse.com/en/outage/outage-map/" },
-      { id: "tannerOutages", name: "Tanner Electric", short: "Tanner", url: "https://tannerelectric.outagemap.coop/#/" }
-    ];
     const counts = [];
-    for (const provider of providers) {
+    for (const provider of outageProviders) {
       if (disabledOutageFeeds.includes(provider.id)) continue;
       const group = groups[provider.id];
       group.clearLayers();
-      const report = data[provider.id]?.[0];
+      const report = feedData(provider.id)?.[0];
       const summary = $(provider.id + "-summary");
       if (!report) {
-        summary.textContent = failures.has(provider.id) ? "Feed unavailable" : "Checking outage feed…";
+        summary.textContent = !reports.activeFeedIds.includes(provider.id) ? "Disabled in Providers" : failures.has(provider.id) ? "Feed unavailable" : "Checking outage feed…";
         counts.push(provider.short + " —");
         continue;
       }
-      const stale = Date.now() - report.updatedAt > 30 * 60000;
-      const reportTime = (stale ? "Older report · " : "Reported ") + stamp(report.updatedAt);
+      const reportTime = outageReportTime(report.updatedAt);
       const customers = report.outages.reduce((sum, item) => sum + (Number.isFinite(item.customers) ? item.customers : 0), 0);
       const completeCounts = report.outages.every(item => Number.isFinite(item.customers));
       counts.push(provider.short + " " + report.outages.length);
@@ -665,20 +716,8 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
         (completeCounts ? customers.toLocaleString() + " customers affected · " : "") + reportTime +
         (provider.id === "pseOutages" ? " · Public mirror" : "") + (failures.has(provider.id) ? " · Cached" : "");
       for (const item of report.outages) {
-        const title = provider.id === "pseOutages" ? provider.short + " · " + item.name : item.name;
-        const details = () => {
-          const content = popup(title, [
-            provider.name + " · " + item.status,
-            Number.isFinite(item.customers) ? item.customers.toLocaleString() + " customers affected" : "Customer count unavailable",
-            item.cause ? "Cause: " + item.cause : "", item.comment || "",
-            item.startedAt ? "Started " + stamp(item.startedAt) : item.started ? "Started " + item.started + " (Pacific time)" : "",
-            item.estimatedAt ? "Estimated restoration " + stamp(item.estimatedAt) : item.estimated ? "Estimated restoration: " + item.estimated : "Estimated restoration unavailable",
-            item.updated ? "Outage updated " + item.updated + " (Pacific time)" : "",
-            reportTime + (provider.id === "pseOutages" ? " · Via public PSE archive" : "")
-          ]);
-          content.append(safeLink(provider.url, "View official outage map"));
-          return content;
-        };
+        const title = outageTitle(provider, item);
+        const details = () => outagePopup(provider, item, report.updatedAt);
         const countLabel = outageCountLabel(item.customers);
         const customersLabel = Number.isFinite(item.customers) ? item.customers.toLocaleString() + " customers affected" : "Customer count unavailable";
         const label = title + " · " + customersLabel;
@@ -739,7 +778,12 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     }
     if (item.layer.getLatLng) {
       map.setView(item.layer.getLatLng(), Math.max(14, map.getZoom()), { animate: false });
-      item.layer.openPopup();
+      if (map.hasLayer(item.layer)) item.layer.openPopup();
+      else {
+        const content = item.layer.getPopup()?.getContent();
+        if (content) L.popup().setLatLng(item.layer.getLatLng())
+          .setContent(typeof content === "function" ? content(item.layer) : content).openOn(map);
+      }
     } else {
       const bounds = item.layer.getBounds();
       if (!bounds.isValid()) return;
@@ -825,7 +869,7 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     }
   });
   return {
-    renderDomain, showItem, distanceToAlert, formatDistance,
+    renderDomain, showItem, showOutage, distanceToAlert, formatDistance, setTilesEnabled,
     get cameraItems() { return cameraItems; },
     get alertItems() { return alertItems; },
     get weatherItems() { return weatherItems; }

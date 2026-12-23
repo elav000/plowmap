@@ -22,23 +22,29 @@ function validRecord(feed, record) {
   }
 }
 
-async function loadRecord(feed, previous) {
+async function loadRecord(feed, previous, signal) {
   if (!sharedFeedIds.includes(feed.id)) {
-    return { record: await fetchFeedRecord(feed, previous) };
+    return { record: await fetchFeedRecord(feed, previous, AbortSignal.any([signal, AbortSignal.timeout(FEED_TIMEOUT)])) };
   }
   const response = await fetch("./api/reports/" + feed.id, {
-    cache: "no-store", signal: AbortSignal.timeout(FEED_TIMEOUT + 5000)
+    cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(FEED_TIMEOUT + 5000)])
   });
   if (!response.ok) throw httpError(response);
   return response.json();
 }
 
-export function createReportStore({ onUpdate, onStatus }) {
+export const reportSources = feeds.map(({ id, name }) => ({ id, name, domain: domains[id] }));
+
+export function createReportStore({ onUpdate, onStatus, lowData = false, feedIds = null }) {
+  const normalizeSelection = ids => reportSources.filter(source => !Array.isArray(ids) || ids.includes(source.id)).map(source => source.id);
+  let selectedIds = normalizeSelection(feedIds);
   const data = {};
   const feedFetchedAt = new Map();
   const failures = new Map();
   const retries = new Map();
   let pending = null;
+  let controller;
+  let started = false;
 
   function current(feed) {
     if (feedFetchedAt.has(feed.id)) {
@@ -111,11 +117,12 @@ export function createReportStore({ onUpdate, onStatus }) {
     onStatus();
   }
 
-  async function updateFeed(feed, force, requestedAt) {
+  async function updateFeed(feed, force, requestedAt, signal) {
     async function update() {
       const [stored, storedRetry] = await Promise.all([
         reportCache.read(feed.id), reportCache.read("retry:" + feed.id)
       ]);
+      if (signal.aborted) return;
       const retry = readRetry(feed, storedRetry);
       let previous = current(feed);
       if (validRecord(feed, stored) && (!previous || stored.fetchedAt >= previous.fetchedAt)) previous = stored;
@@ -132,7 +139,8 @@ export function createReportStore({ onUpdate, onStatus }) {
           return;
         }
         if (previous && previous.fetchedAt > (current(feed)?.fetchedAt || 0)) apply(feed, previous, previouslyFailed);
-        const { record, error, retryAt } = await loadRecord(feed, previous);
+        const { record, error, retryAt } = await loadRecord(feed, previous, signal);
+        if (signal.aborted) return;
         const accepted = apply(feed, record, error);
         if (error) {
           const failure = new Error(error);
@@ -141,6 +149,7 @@ export function createReportStore({ onUpdate, onStatus }) {
         }
         await reportCache.write([accepted, retryRecord(feed, { failureCount: 0, retryAt: 0 })]);
       } catch (error) {
+        if (signal.aborted) return;
         // Save the failure and the last good report before releasing the cross-tab lock.
         fail(feed, error);
         const retained = current(feed);
@@ -151,12 +160,12 @@ export function createReportStore({ onUpdate, onStatus }) {
     try {
       if (navigator.locks) {
         await navigator.locks.request("winter-roads-feed:" + feed.id, {
-          signal: AbortSignal.timeout(FEED_TIMEOUT + 10000)
+          signal: AbortSignal.any([signal, AbortSignal.timeout(FEED_TIMEOUT + 10000)])
         }, update);
       } else await update();
     } catch (error) {
       // A busy or suspended tab may hold the lock. Let the next normal refresh try again.
-      if (error.name !== "TimeoutError") console.warn(feed.name, error);
+      if (!signal.aborted && error.name !== "TimeoutError") console.warn(feed.name, error);
     } finally {
       onStatus();
     }
@@ -164,10 +173,22 @@ export function createReportStore({ onUpdate, onStatus }) {
 
   function refresh(force = false) {
     if (pending) return pending;
+    if (!navigator.onLine) {
+      onStatus();
+      return Promise.resolve();
+    }
+    controller = new AbortController();
+    const signal = controller.signal;
     const requestedAt = Date.now();
-    pending = Promise.resolve().then(() => Promise.allSettled(
-      feeds.map(feed => updateFeed(feed, force, requestedAt))
-    )).finally(() => {
+    const groups = lowData
+      ? ["outages", "alerts", "winter", "cameras", "weather"].map(domain => feeds.filter(feed => domains[feed.id] === domain && selectedIds.includes(feed.id)))
+      : [feeds.filter(feed => selectedIds.includes(feed.id))];
+    pending = Promise.resolve().then(async () => {
+      for (const group of groups) {
+        if (signal.aborted || !navigator.onLine) break;
+        await Promise.allSettled(group.map(feed => updateFeed(feed, force, requestedAt, signal)));
+      }
+    }).finally(() => {
       pending = null;
       onStatus();
     });
@@ -175,7 +196,21 @@ export function createReportStore({ onUpdate, onStatus }) {
     return pending;
   }
 
+  function setMode(enabled, ids) {
+    const next = normalizeSelection(ids);
+    if (lowData === enabled && next.join(",") === selectedIds.join(",")) return;
+    selectedIds = next;
+    lowData = enabled;
+    if (!started) return;
+    if (pending) {
+      controller.abort();
+      return pending.then(() => refresh());
+    }
+    return refresh();
+  }
+
   function start() {
+    started = true;
     const initial = refresh();
     setInterval(() => {
       if (!document.hidden) void refresh();
@@ -183,8 +218,20 @@ export function createReportStore({ onUpdate, onStatus }) {
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) void refresh();
     });
+    window.addEventListener("online", () => {
+      if (pending && controller?.signal.aborted) void pending.then(() => refresh());
+      else void refresh();
+    });
+    window.addEventListener("offline", () => {
+      controller?.abort();
+      onStatus();
+    });
     return initial;
   }
 
-  return { data, feedFetchedAt, failures, restore, refresh, start, get refreshing() { return pending !== null; } };
+  return {
+    data, feedFetchedAt, failures, sources: reportSources, restore, refresh, start, setMode,
+    get activeFeedIds() { return [...selectedIds]; },
+    get refreshing() { return pending !== null; }
+  };
 }

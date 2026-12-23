@@ -8,12 +8,15 @@ const { chromium } = require('playwright-core');
 const root = path.resolve(__dirname, '..');
 const staticFiles = new Map([
   ['index.html', 'text/html'],
+  ['vendor/leaflet/leaflet.js', 'text/javascript'],
+  ['vendor/leaflet/leaflet.css', 'text/css'],
+  ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
   ['app.js', 'text/javascript'],
   ['cache.js', 'text/javascript'],
   ['cities.js', 'text/javascript'],
   ['forecast.js', 'text/javascript'],
   ['outages.js', 'text/javascript'],
-  ...['feeds', 'reports', 'runtime-config', 'map-layers', 'location', 'retry', 'ui'].map(name => [name + '.js', 'text/javascript']),
+  ...['feeds', 'reports', 'runtime-config', 'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => [name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
 
@@ -74,12 +77,6 @@ async function mockPublicServices(context, origin, forecastRequests) {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin === origin) return route.continue();
-    if (url.hostname === 'unpkg.com' && url.pathname.endsWith('/leaflet.js')) {
-      return route.fulfill({ path: require.resolve('leaflet/dist/leaflet.js'), contentType: 'text/javascript' });
-    }
-    if (url.hostname === 'unpkg.com' && url.pathname.endsWith('/leaflet.css')) {
-      return route.fulfill({ path: require.resolve('leaflet/dist/leaflet.css'), contentType: 'text/css' });
-    }
     if (url.pathname.endsWith('/query')) return json(route, { type: 'FeatureCollection', features: [] });
     if (url.hostname === 'raw.githubusercontent.com') {
       return json(route, { LastUpdated: new Date().toISOString(), PseMap: [] });
@@ -102,7 +99,7 @@ async function mockPublicServices(context, origin, forecastRequests) {
 
 test('the map and weather share the selected startup location', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({
@@ -179,7 +176,7 @@ test('the map and weather share the selected startup location', { timeout: 60000
 
 test('a failed feed retains its previous report while other feeds update, and tabs reuse fresh data', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -268,7 +265,7 @@ test('a failed feed retains its previous report while other feeds update, and ta
 
 test('the Pages configuration works at a repository subpath with public-use restrictions', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer({ pages: true });
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -308,7 +305,7 @@ test('the Pages configuration works at a repository subpath with public-use rest
 
 test('older tabs cannot overwrite saved location or startup mode by navigating or closing', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -342,7 +339,7 @@ test('older tabs cannot overwrite saved location or startup mode by navigating o
 
 test('legacy saved and last view settings migrate without losing the existing map location', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -368,7 +365,7 @@ test('legacy saved and last view settings migrate without losing the existing ma
 
 test('winter tracks, closures, and outage footprints render real-shaped provider fixtures', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -527,7 +524,7 @@ test('winter tracks, closures, and outage footprints render real-shaped provider
 
 test('cold browser failures are shared by waiting tabs and recover after cooldown', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -575,7 +572,7 @@ test('cold browser failures are shared by waiting tabs and recover after cooldow
 
 test('forecast failure backoff survives reloads and location changes', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -614,7 +611,7 @@ test('forecast failure backoff survives reloads and location changes', { timeout
 
 test('phone layout opens reports and map controls as separate, usable panels', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext({
@@ -741,5 +738,124 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   const desktopPickerBounds = await basemapPicker.boundingBox();
   await basemapPicker.selectOption('street');
   assert.deepEqual(await basemapPicker.boundingBox(), desktopPickerBounds);
+  const before = await page.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    window.testViewResets = 0;
+    map.on('viewreset', () => window.testViewResets++);
+    return { center: map.getCenter(), zoom: map.getZoom() };
+  });
+  await page.locator('#sidebar-toggle').click();
+  await page.locator('#sidebar-toggle').click();
+  const after = await page.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    return { center: map.getCenter(), zoom: map.getZoom(), resets: window.testViewResets };
+  });
+  assert.equal(after.resets, 0);
+  assert.equal(after.zoom, before.zoom);
+  assert.ok(Math.abs(after.center.lat - before.center.lat) < .001);
+  assert.ok(Math.abs(after.center.lng - before.center.lng) < .001);
+  assert.deepEqual(errors, []);
+});
+
+test('low data prioritizes nearby outages, preserves cached reports offline, and saves provider choices by mode', { timeout: 60000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 410, height: 800 }, isMobile: true, hasTouch: true });
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  const requests = [];
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    if (!request.url().startsWith(origin)) requests.push(request.url());
+  });
+  await page.addInitScript(() => {
+    if (localStorage.getItem('eastside-winter-roads-low-data-v1') === null) {
+      localStorage.setItem('eastside-winter-roads-low-data-v1', 'true');
+      localStorage.setItem('eastside-winter-roads-view-v1', JSON.stringify({
+        startup: 'saved', saved: { lat: 47.61, lng: -122.1, zoom: 13 }
+      }));
+      localStorage.setItem('eastside-winter-roads-providers-v1-full', JSON.stringify(['countyAlerts']));
+    }
+  });
+  function outage(id, name, lat, lng, customers) {
+    return { DataProvider: {
+      PointOfInterest: { Id: id, Title: name, MapType: 'Outage', Latitude: lat, Longitude: lng },
+      Attributes: [{ RefName: 'Customers impacted', Value: String(customers) },
+        { RefName: 'Est. Restoration time', Value: 'Tomorrow 8 AM' }]
+    }, Polygon: [] };
+  }
+  let releaseOutages;
+  let startOutages;
+  const started = new Promise(resolve => { startOutages = resolve; });
+  const blocked = new Promise(resolve => { releaseOutages = resolve; });
+  t.after(releaseOutages);
+  await context.route('**/richardsondev/pse-outages/**', async route => {
+    startOutages();
+    await blocked;
+    return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ LastUpdated: new Date().toISOString(), PseMap: [
+        outage(1, 'Nearby example', 47.611, -122.10, 29),
+        outage(2, 'Distant example', 47.81, -121.10, 600)
+      ] }) });
+  });
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await started;
+  assert.equal(await page.locator('#low-data-view').isVisible(), true);
+  assert.equal(await page.locator('.ascii-plow').isVisible(), true);
+  assert.equal(requests.some(url => /KingCo_Road_Alerts|TravelInfoRoadAlerts|\/Alerts\/FeatureServer/.test(url)), false);
+  releaseOutages();
+  await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked') &&
+    document.querySelector('#low-data-status').textContent.startsWith('Selected sources'));
+  assert.match(await page.locator('#low-outage-list').textContent(), /Nearby example.*29 customers affected/);
+  assert.match(await page.locator('#low-outage-list').textContent(), /Estimated restoration Tomorrow 8 AM/);
+  assert.doesNotMatch(await page.locator('#low-outage-list').textContent(), /Distant example/);
+  assert.equal(await page.locator('#low-outage-list a').count(), 0);
+  assert.equal(await page.locator('#low-outage-status a').count(), 2);
+  assert.equal(requests.some(url => /open-meteo|BaseMaps|SnowRoutes|LiGOplowdata|\/Cameras\/|TravelInfoCamerasWeather/i.test(url)), false);
+
+  await page.locator('#providers-toggle').click();
+  assert.equal(await page.locator('#providers-dialog').isVisible(), true);
+  await page.locator('#provider-options input[value="tannerOutages"]').uncheck();
+  await page.locator('#provider-options input[value="stateAlerts"]').uncheck();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  requests.length = 0;
+  await page.locator('#refresh').click();
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled && document.querySelector('#last-check').textContent.startsWith('Checked'));
+  assert.equal(requests.some(url => /outagemap-data\.cloud\.coop|TravelInfoRoadAlerts/.test(url)), false);
+  assert.ok(requests.some(url => /richardsondev\/pse-outages/.test(url)));
+  assert.ok(requests.some(url => /KingCo_Road_Alerts/.test(url)));
+
+  // Switching back to the full map restores its separate provider selection.
+  requests.length = 0;
+  await page.getByRole('button', { name: 'View Nearby example on map' }).click();
+  assert.equal(await page.locator('#low-data-view').isVisible(), false);
+  assert.match(await page.locator('.leaflet-popup-content').textContent(), /Nearby example.*29 customers affected/);
+  assert.match(await page.locator('.leaflet-popup-content').textContent(), /Tomorrow 8 AM/);
+  assert.equal(await page.locator('.leaflet-popup-content a').textContent(), 'View official outage map');
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  await page.locator('#providers-toggle').click();
+  assert.equal(await page.locator('#provider-options input[value="countyAlerts"]').isChecked(), true);
+  assert.equal(await page.locator('#provider-options input[value="pseOutages"]').isChecked(), false);
+  assert.equal(await page.locator('#provider-options input[value="forecast"]').isChecked(), false);
+  await page.locator('#providers-cancel').click();
+  await page.locator('#low-data-toggle').click();
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  await page.locator('#providers-toggle').click();
+  assert.equal(await page.locator('#provider-options input[value="pseOutages"]').isChecked(), true);
+  assert.equal(await page.locator('#provider-options input[value="tannerOutages"]').isChecked(), false);
+  await page.locator('#providers-cancel').click();
+
+  // The local app still opens if the machine has lost internet. Only stored reports are used.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => false }));
+  requests.length = 0;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#low-data-status').textContent.includes('Offline') &&
+    document.querySelector('#low-outage-list').textContent.includes('Nearby example'));
+  assert.match(await page.locator('#low-outage-status').textContent(), /Cached/);
+  assert.equal(requests.length, 0);
   assert.deepEqual(errors, []);
 });

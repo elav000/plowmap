@@ -13,6 +13,7 @@ export const weatherForecast = (() => {
   let displayed = null;
   let range = "hourly";
   let started = false;
+  let paused = false;
   let requestId = 0;
   let locationRequestId = 0;
 
@@ -139,7 +140,7 @@ export const weatherForecast = (() => {
   let activeRequest;
   let retry;
   async function refresh() {
-    if (!started || !location) return;
+    if (!started || !location || paused || !navigator.onLine) return;
     const id = ++requestId;
     activeRequest?.abort();
     activeRequest = new AbortController();
@@ -223,11 +224,25 @@ export const weatherForecast = (() => {
     }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
   }
 
+  function setPaused(value) {
+    if (paused === value) return;
+    paused = value;
+    if (paused) {
+      requestId++;
+      activeRequest?.abort();
+    } else if (started) void refresh();
+  }
+
   function start(record) {
     if (validForecast(record)) cached = record;
     started = true;
     $forecast("forecast-locate").addEventListener("click", locate);
     void refresh();
+    window.addEventListener("online", () => { if (!paused) void refresh(); });
+    window.addEventListener("offline", () => {
+      requestId++;
+      activeRequest?.abort();
+    });
     setInterval(() => {
       if (!document.hidden) void refresh();
     }, 15 * 60000);
@@ -236,5 +251,5 @@ export const weatherForecast = (() => {
     });
   }
 
-  return { start, setLocation, refresh };
+  return { start, setLocation, refresh, setPaused };
 })();

@@ -1,6 +1,6 @@
 import { $ } from "./ui.js";
 import { cityViews, defaultPlaceName, regionView } from "./cities.js?v=3";
-import { weatherForecast } from "./forecast.js?v=6";
+import { weatherForecast } from "./forecast.js?v=7";
 
 export function createLocationControls(map, onChange) {
   let selectedPlace = defaultPlaceName;

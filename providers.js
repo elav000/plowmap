@@ -1,0 +1,66 @@
+import { $ } from "./ui.js";
+
+const providerKey = "eastside-winter-roads-providers-v1";
+const groups = {
+  outages: "Power outages", alerts: "Road alerts", winter: "Winter activity",
+  cameras: "Camera locations", weather: "Weather", forecast: "Forecast"
+};
+
+// Full map and low-data preferences are independent; old settings default to every normal feed.
+export function createProviderControls(reportSources, isLowData, onChange) {
+  const sources = [...reportSources, { id: "forecast", name: "Open-Meteo forecast", domain: "forecast" }];
+  const defaults = low => sources.filter(source => !low || ["outages", "alerts"].includes(source.domain)).map(source => source.id);
+  function load(low) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(providerKey + (low ? "-low" : "-full")));
+      if (Array.isArray(saved)) return sources.filter(source => saved.includes(source.id)).map(source => source.id);
+    } catch { /* Use the default source choices. */ }
+    return defaults(low);
+  }
+  const selections = { full: load(false), low: load(true) };
+  const keyFor = low => low ? "low" : "full";
+  const selected = low => [...selections[keyFor(low)]];
+  const dialog = $("providers-dialog");
+  let editingLow = false;
+
+  function render(ids) {
+    $("providers-context").textContent = editingLow ? "Low data source choices" : "Full map source choices";
+    const options = $("provider-options");
+    options.replaceChildren();
+    for (const [domain, title] of Object.entries(groups)) {
+      const members = sources.filter(source => source.domain === domain);
+      if (!members.length) continue;
+      const fieldset = document.createElement("fieldset");
+      const legend = document.createElement("legend");
+      legend.textContent = title;
+      fieldset.append(legend);
+      for (const source of members) {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.value = source.id;
+        input.checked = ids.includes(source.id);
+        label.append(input, document.createTextNode(source.name));
+        fieldset.append(label);
+      }
+      options.append(fieldset);
+    }
+  }
+  $("providers-toggle").addEventListener("click", () => {
+    editingLow = isLowData();
+    render(selected(editingLow));
+    dialog.showModal();
+  });
+  $("providers-defaults").addEventListener("click", () => render(defaults(editingLow)));
+  $("providers-cancel").addEventListener("click", () => dialog.close());
+  $("providers-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const ids = [...$("provider-options").querySelectorAll("input:checked")].map(input => input.value);
+    selections[keyFor(editingLow)] = ids;
+    try { localStorage.setItem(providerKey + (editingLow ? "-low" : "-full"), JSON.stringify(ids)); }
+    catch { /* Retain the choices in the session. */ }
+    dialog.close();
+    onChange();
+  });
+  return { selected };
+}

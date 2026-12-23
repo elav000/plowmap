@@ -6,7 +6,9 @@ import { feeds, fetchFeedRecord, REFRESH_INTERVAL } from "./feeds.js?v=2";
 
 const files = new Map([
   ["index.html", "text/html"], ["snowplow.png", "image/png"],
-  ...["app", "cache", "cities", "feeds", "forecast", "location", "map-layers", "outages", "reports", "retry", "ui"]
+  ["vendor/leaflet/leaflet.js", "text/javascript"], ["vendor/leaflet/leaflet.css", "text/css"],
+  ...["layers-2x", "layers", "marker-icon-2x", "marker-icon", "marker-shadow"].map(name => ["vendor/leaflet/images/" + name + ".png", "image/png"]),
+  ...["app", "cache", "cities", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
     .map(name => [name + ".js", "text/javascript"])
 ]);
 
