@@ -1,8 +1,8 @@
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
-import { weatherForecast } from "./forecast.js?v=5";
-import { createMapLayers } from "./map-layers.js?v=3";
-import { createLocationControls } from "./location.js?v=2";
+import { weatherForecast } from "./forecast.js?v=6";
+import { createMapLayers } from "./map-layers.js?v=4";
+import { createLocationControls } from "./location.js?v=3";
 import { createReportStore } from "./reports.js?v=3";
 
 const plowAnimation = $("pixel-plow");
@@ -17,54 +17,92 @@ pausePixelPlow(reducedMotion.matches);
 plowAnimation.addEventListener("click", () => pausePixelPlow(plowAnimation.getAttribute("aria-pressed") !== "true"));
 reducedMotion.addEventListener("change", event => pausePixelPlow(event.matches));
 
+const mobileLayout = window.matchMedia("(max-width: 760px)");
 const SIDEBAR_VISIBILITY_KEY = "eastside-winter-roads-sidebar-visible-v1";
-let sidebarVisible = true;
-try {
-  sidebarVisible = localStorage.getItem(SIDEBAR_VISIBILITY_KEY) !== "false";
-} catch {
-  // Default to the visible sidebar when storage is unavailable.
+function layoutKey(key) {
+  return key + (mobileLayout.matches ? "-mobile" : "");
 }
+function readSidebarVisibility() {
+  try {
+    const saved = localStorage.getItem(layoutKey(SIDEBAR_VISIBILITY_KEY));
+    if (saved !== null) return saved === "true";
+  } catch { /* Use the layout's default. */ }
+  return !mobileLayout.matches;
+}
+let sidebarVisible = readSidebarVisibility();
 
 function updateSidebarVisibility() {
   $("sidebar").hidden = !sidebarVisible;
   document.body.classList.toggle("sidebar-hidden", !sidebarVisible);
+  document.querySelector(".map-wrap").inert = mobileLayout.matches && sidebarVisible;
   const toggle = $("sidebar-toggle");
-  const label = sidebarVisible ? "Hide pane" : "Show pane";
+  const label = mobileLayout.matches
+    ? (sidebarVisible ? "Back to map" : "Reports")
+    : (sidebarVisible ? "Hide pane" : "Show pane");
   toggle.setAttribute("aria-expanded", String(sidebarVisible));
   toggle.setAttribute("aria-label", label);
   toggle.title = label;
-  $("sidebar-toggle-icon").textContent = sidebarVisible ? "◀" : "▶";
+  $("sidebar-toggle-icon").textContent = mobileLayout.matches
+    ? (sidebarVisible ? "←" : "☰")
+    : (sidebarVisible ? "◀" : "▶");
   $("sidebar-toggle-label").textContent = label;
 }
 updateSidebarVisibility();
 
 export const map = L.map("map", { zoomControl: true, preferCanvas: true });
-const legendDisclosures = { "legend-panel": "eastside-winter-roads-legend-panel-v1", "legend-options": "eastside-winter-roads-legend-options-v1" };
-for (const [id, key] of Object.entries(legendDisclosures)) {
+const mapDisclosures = {
+  "legend-panel": { key: "eastside-winter-roads-legend-panel-v1", desktopOpen: true },
+  "forecast-panel": { key: "eastside-winter-roads-forecast-panel-v1", desktopOpen: true },
+  "legend-options": { key: "eastside-winter-roads-legend-options-v1", desktopOpen: false }
+};
+const mapPanels = ["legend-panel", "forecast-panel", "basemap-panel"];
+function restoreMapDisclosures() {
+  let opened = false;
+  for (const [id, { key, desktopOpen }] of Object.entries(mapDisclosures)) {
+    let open = !mobileLayout.matches && desktopOpen;
+    try {
+      const saved = localStorage.getItem(layoutKey(key));
+      if (saved !== null) open = saved === "open";
+    } catch { /* Use the layout's default. */ }
+    if (mobileLayout.matches && mapPanels.includes(id) && open) {
+      open = !opened;
+      opened = true;
+    }
+    $(id).open = open;
+  }
+  $("basemap-panel").open = false;
+}
+restoreMapDisclosures();
+for (const [id, { key }] of Object.entries(mapDisclosures)) {
   const panel = $(id);
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved !== null) panel.open = saved === "open";
-  } catch { /* Use the default disclosure state. */ }
   panel.addEventListener("toggle", () => {
-    try { localStorage.setItem(key, panel.open ? "open" : "closed"); } catch { /* Keep the state for this session. */ }
+    try { localStorage.setItem(layoutKey(key), panel.open ? "open" : "closed"); }
+    catch { /* Keep the state for this session. */ }
   });
 }
+for (const id of mapPanels) {
+  $(id).addEventListener("toggle", () => {
+    if (!mobileLayout.matches || !$(id).open) return;
+    for (const other of mapPanels) if (other !== id) $(other).open = false;
+  });
+}
+map.on("popupopen", () => {
+  if (mobileLayout.matches) for (const id of mapPanels) $(id).open = false;
+});
 
 const SIDEBAR_SCROLL_KEY = "eastside-winter-roads-sidebar-scroll-v1";
 let pendingSidebarView = null;
 try { pendingSidebarView = JSON.parse(sessionStorage.getItem(SIDEBAR_SCROLL_KEY)); } catch { /* Start at the top. */ }
 let activeTab = ["cameras", "alerts", "weather"].includes(pendingSidebarView?.tab) ? pendingSidebarView.tab : "cameras";
 function restoreSidebarScroll() {
-  if (!pendingSidebarView) return;
+  if (!pendingSidebarView || !sidebarVisible) return;
   $("sidebar").scrollTop = Number(pendingSidebarView.top) || 0;
-  if (window.matchMedia("(max-width: 760px)").matches) window.scrollTo(0, Number(pendingSidebarView.pageY) || 0);
   pendingSidebarView = null;
 }
 window.addEventListener("pagehide", () => {
   try {
     sessionStorage.setItem(SIDEBAR_SCROLL_KEY, JSON.stringify(pendingSidebarView || {
-      tab: activeTab, top: $("sidebar").scrollTop, pageY: window.scrollY
+      tab: activeTab, top: sidebarVisible ? $("sidebar").scrollTop : sidebarScrollTop
     }));
   } catch { /* The sidebar still works without storage. */ }
 });
@@ -83,8 +121,9 @@ const sidebarPanels = {
   "resource-api-panel": "eastside-winter-roads-resource-api-panel-v1"
 };
 function savePanelState(id) {
+  if (mobileLayout.matches && $(id).classList.contains("sidebar-panel")) return;
   try {
-    localStorage.setItem(sidebarPanels[id], $(id).open ? "open" : "closed");
+    localStorage.setItem(layoutKey(sidebarPanels[id]), $(id).open ? "open" : "closed");
   } catch {
     // Keep the current panel state for this session.
   }
@@ -95,14 +134,58 @@ function updateSidebarAll() {
   $("sidebar-all").textContent = anyOpen ? "Collapse all" : "Expand all";
 }
 
-for (const [id, key] of Object.entries(sidebarPanels)) {
+const sidebarPanelDefaults = Object.fromEntries(Object.keys(sidebarPanels).map(id => [id, $(id).open]));
+const mobileReportIds = [...document.querySelectorAll("[data-mobile-report]")].map(button => button.dataset.mobileReport);
+const MOBILE_REPORT_KEY = "eastside-winter-roads-mobile-report-v1";
+let mobileReport = null;
+try {
+  const saved = sessionStorage.getItem(MOBILE_REPORT_KEY);
+  if (mobileReportIds.includes(saved)) mobileReport = saved;
+} catch { /* Start at the reports menu. */ }
+
+function restoreSidebarPanels() {
+  for (const [id, key] of Object.entries(sidebarPanels)) {
+    if (mobileLayout.matches && mobileReportIds.includes(id)) continue;
+    let open = sidebarPanelDefaults[id];
+    try {
+      const saved = localStorage.getItem(layoutKey(key)) ?? (!mobileLayout.matches && id === "location-panel"
+        ? localStorage.getItem("eastside-winter-roads-commute-panel-v1") : null);
+      if (saved !== null) open = saved === "open";
+    } catch { /* Use the default panel state. */ }
+    $(id).open = open;
+  }
+}
+
+function syncMobileMenu() {
+  for (const span of document.querySelectorAll("[data-mobile-info]")) {
+    span.textContent = $(span.dataset.mobileInfo).textContent;
+  }
+}
+
+function showMobileReport(id, resetScroll = true) {
+  mobileReport = mobileReportIds.includes(id) ? id : null;
+  $("mobile-reports-menu").hidden = !mobileLayout.matches || Boolean(mobileReport);
+  $("mobile-report-back").hidden = !mobileLayout.matches || !mobileReport;
+  for (const panelId of mobileReportIds) {
+    const panel = $(panelId);
+    panel.closest("section").classList.toggle("mobile-selected", mobileLayout.matches && panelId === mobileReport);
+    panel.querySelector("summary").tabIndex = mobileLayout.matches ? -1 : 0;
+    if (mobileLayout.matches && panelId === mobileReport) panel.open = true;
+  }
+  if (resetScroll) $("sidebar").scrollTop = 0;
+  try { sessionStorage.setItem(MOBILE_REPORT_KEY, mobileReport || ""); }
+  catch { /* Keep the current selection in this tab. */ }
+  syncMobileMenu();
+}
+
+restoreSidebarPanels();
+showMobileReport(mobileReport, false);
+for (const [id] of Object.entries(sidebarPanels)) {
   const panel = $(id);
-  try {
-    const saved = localStorage.getItem(key) ?? (id === "location-panel"
-      ? localStorage.getItem("eastside-winter-roads-commute-panel-v1") : null);
-    if (saved !== null) panel.open = saved === "open";
-  } catch {
-    // The panel state is still usable when browser storage is unavailable.
+  if (mobileReportIds.includes(id)) {
+    panel.querySelector("summary").addEventListener("click", event => {
+      if (mobileLayout.matches) event.preventDefault();
+    });
   }
   panel.addEventListener("toggle", event => {
     if (event.target !== panel) return;
@@ -111,18 +194,52 @@ for (const [id, key] of Object.entries(sidebarPanels)) {
     if (id === "local-data-panel" && panel.open) renderList();
   });
 }
-$("sidebar-toggle").addEventListener("click", () => {
+for (const button of document.querySelectorAll("[data-mobile-report]")) {
+  button.addEventListener("click", () => {
+    showMobileReport(button.dataset.mobileReport);
+    $("mobile-report-back").focus({ preventScroll: true });
+  });
+}
+$("mobile-report-back").addEventListener("click", () => {
+  const previous = mobileReport;
+  showMobileReport(null);
+  document.querySelector('[data-mobile-report="' + previous + '"]')?.focus({ preventScroll: true });
+});
+let sidebarScrollTop = Number(pendingSidebarView?.top) || 0;
+function toggleSidebar(visible, persist = true) {
   const center = map.getCenter();
   const zoom = map.getZoom();
-  sidebarVisible = !sidebarVisible;
+  if (sidebarVisible) sidebarScrollTop = $("sidebar").scrollTop;
+  if (mobileLayout.matches && persist && visible) {
+    showMobileReport(null);
+    sidebarScrollTop = 0;
+    pendingSidebarView = null;
+  }
+  sidebarVisible = visible;
   updateSidebarVisibility();
-  try {
-    localStorage.setItem(SIDEBAR_VISIBILITY_KEY, String(sidebarVisible));
-  } catch {
-    // Keep the selected pane visibility for this session.
+  if (persist) {
+    try { localStorage.setItem(layoutKey(SIDEBAR_VISIBILITY_KEY), String(sidebarVisible)); }
+    catch { /* Keep the selected pane visibility for this session. */ }
+  }
+  if (sidebarVisible) {
+    $("sidebar").scrollTop = sidebarScrollTop;
+    restoreSidebarScroll();
   }
   map.invalidateSize({ pan: false, animate: false });
   map.setView(center, zoom, { animate: false, reset: true });
+}
+$("sidebar-toggle").addEventListener("click", () => toggleSidebar(!sidebarVisible));
+mobileLayout.addEventListener("change", () => {
+  restoreMapDisclosures();
+  restoreSidebarPanels();
+  showMobileReport(mobileReport, false);
+  toggleSidebar(readSidebarVisibility(), false);
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && mobileLayout.matches && sidebarVisible) {
+    toggleSidebar(false);
+    $("sidebar-toggle").focus();
+  }
 });
 $("sidebar-all").addEventListener("click", () => {
   const expand = ![...document.querySelectorAll(".sidebar-panel")].some(panel => panel.open);
@@ -166,6 +283,7 @@ function renderList() {
   const counts = $("local-data-counts");
   counts.textContent = "📷 " + cameras.length + " · ⚠️ " + alertItems.length + " · 🌡️ " + weather.length;
   counts.setAttribute("aria-label", cameras.length + " cameras in view, " + alertItems.length + " regional alerts, " + weather.length + " weather stations in view");
+  syncMobileMenu();
   if (!$("local-data-panel").open) return;
   const sortedBySavedView = Boolean(locationControls.savedView);
   const alerts = activeTab === "alerts"
@@ -200,7 +318,14 @@ function renderList() {
     const sub = document.createElement("small");
     sub.textContent = [item.source, item.status, activeTab === "alerts" ? layers.formatDistance(item.distance) : ""].filter(Boolean).join(" · ");
     button.append(sub);
-    button.addEventListener("click", () => layers.showItem(item, activeTab));
+    button.addEventListener("click", () => {
+      if (mobileLayout.matches) {
+        toggleSidebar(false);
+        for (const id of mapPanels) $(id).open = false;
+        map.getContainer().focus({ preventScroll: true });
+      }
+      layers.showItem(item, activeTab);
+    });
     content.append(button);
   }
   list.replaceChildren(content);
@@ -209,6 +334,7 @@ function renderList() {
 
 
 function updateReportStatus() {
+  syncMobileMenu();
   const { refreshing, feedFetchedAt, failures } = reports;
   const times = [...feedFetchedAt.values()];
   $("refresh").disabled = refreshing;

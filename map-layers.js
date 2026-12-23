@@ -719,7 +719,6 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
       map.fitBounds(bounds, { padding: [55, 55], maxZoom: 15, animate: false });
       L.popup().setLatLng(bounds.getCenter()).setContent(item.popup()).openOn(map);
     }
-    if (window.innerWidth <= 760) $("map").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   // Measure to the nearest part of an alert rather than to its map marker.
   function distanceToAlert(item, view) {

@@ -570,3 +570,95 @@ test('forecast failure backoff survives reloads and location changes', { timeout
   await page.waitForFunction(() => document.querySelector('#forecast-status').textContent.startsWith('Fetched'));
   assert.equal(calls, 2);
 });
+
+test('phone layout opens reports and map controls as separate, usable panels', { timeout: 60000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
+  });
+  await mockPublicServices(context, origin, []);
+  await context.route('**/KingCo_Road_Alerts/MapServer/3/query?*', route => route.fulfill({
+    contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: JSON.stringify({ type: 'FeatureCollection', features: [{
+      type: 'Feature', properties: { Location: 'Phone test camera', ImageURL: 'https://example.com/test.jpg' },
+      geometry: { type: 'Point', coordinates: [-122.1, 47.6] }
+    }] })
+  }));
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    // Desktop settings must not force the phone to start with panels covering the map.
+    localStorage.setItem('eastside-winter-roads-sidebar-visible-v1', 'true');
+    localStorage.setItem('eastside-winter-roads-legend-panel-v1', 'open');
+    localStorage.setItem('eastside-winter-roads-forecast-panel-v1', 'open');
+  });
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked'));
+  assert.equal(await page.locator('#sidebar').isVisible(), false);
+  assert.equal(await page.locator('#legend-panel').evaluate(panel => panel.open), false);
+  assert.equal(await page.locator('#forecast-panel').evaluate(panel => panel.open), false);
+  const metrics = await page.evaluate(() => {
+    const map = document.querySelector('#map').getBoundingClientRect();
+    const legend = document.querySelector('#legend-panel').getBoundingClientRect();
+    const basemap = document.querySelector('#basemap-panel').getBoundingClientRect();
+    return { vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth,
+      sh: document.documentElement.scrollHeight, mapHeight: map.height, mapBottom: map.bottom,
+      legendBottom: legend.bottom, basemapBottom: basemap.bottom };
+  });
+  assert.equal(metrics.vw, metrics.sw);
+  assert.equal(metrics.vh, metrics.sh);
+  assert.ok(metrics.mapHeight > metrics.vh * .75);
+  assert.ok(Math.abs(metrics.legendBottom - metrics.basemapBottom) <= 1);
+  assert.ok(metrics.mapBottom - metrics.legendBottom < 35);
+
+  await page.locator('#forecast-panel > summary').click();
+  await page.waitForFunction(() => document.querySelector('#forecast-status').textContent.startsWith('Fetched'));
+  await page.locator('[data-forecast-range="10"]').click();
+  assert.match(await page.locator('#forecast-caption').textContent(), /Daily totals/);
+  assert.equal(await page.evaluate(() => Boolean(document.elementFromPoint(30, document.querySelector('#forecast-panel').getBoundingClientRect().top + 20).closest('#forecast-panel'))), true);
+  await page.locator('#forecast-panel > summary').click();
+  await page.locator('#legend-panel > summary').click();
+  assert.equal(await page.locator('#forecast-panel').evaluate(panel => panel.open), false);
+  await page.locator('[data-layer="cameras"]').click();
+  assert.equal(await page.locator('[data-layer="cameras"]').getAttribute('aria-pressed'), 'false');
+  await page.locator('[data-layer="cameras"]').click();
+  await page.locator('#legend-panel > summary').click();
+
+  await page.locator('#sidebar-toggle').click();
+  assert.equal(await page.locator('#mobile-reports-menu button').count(), 5);
+  assert.equal(await page.locator('#mobile-reports-menu').isVisible(), true);
+  assert.equal(await page.locator('.map-wrap').evaluate(el => el.inert), true);
+  await page.locator('[data-mobile-report="location-panel"]').click();
+  assert.equal(await page.locator('#location-panel').isVisible(), true);
+  assert.equal(await page.locator('#winter-panel').isVisible(), false);
+  await page.locator('#mobile-report-back').click();
+  await page.locator('[data-mobile-report="local-data-panel"]').click();
+  await page.locator('#details .list-item').filter({ hasText: 'Phone test camera' }).click();
+  assert.equal(await page.locator('#sidebar').isVisible(), false);
+  assert.equal(await page.locator('.map-wrap').evaluate(el => el.inert), false);
+  assert.match(await page.locator('.leaflet-popup-content').textContent(), /Phone test camera/);
+
+  await page.locator('#sidebar-toggle').click();
+  await page.locator('[data-mobile-report="resources-panel"]').click();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  assert.equal(await page.locator('#resources-panel').isVisible(), true);
+  await page.locator('#sidebar-toggle').click();
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 568);
+  await page.setViewportSize({ width: 667, height: 375 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 375);
+
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await page.waitForFunction(() => !document.querySelector('#sidebar').hidden);
+  assert.equal(await page.locator('#sidebar-all').isVisible(), true);
+  assert.equal(await page.locator('#mobile-reports-menu').isVisible(), false);
+  assert.equal(await page.locator('#forecast-panel').evaluate(panel => panel.open), true);
+  assert.equal(await page.locator('#legend-panel').evaluate(panel => panel.open), true);
+  assert.deepEqual(errors, []);
+});

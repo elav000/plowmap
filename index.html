@@ -285,6 +285,7 @@
     main { flex: 1; height: auto; min-height: 0; grid-template-columns: 354px minmax(0, 1fr); }
     body.sidebar-hidden main { grid-template-columns: minmax(0, 1fr); }
     #sidebar[hidden] { display: none; }
+    .mobile-reports-menu, .mobile-report-back { display: none; }
     .legend-item[hidden], .basemap-options button[hidden], .outage-color-controls[hidden],
     .outage-color-controls label[hidden] { display: none; }
     aside {
@@ -413,25 +414,86 @@
       .map-legend { bottom: 76px; max-height: calc(100% - 90px); }
     }
     @media (max-width: 760px) {
-      body { height: auto; }
-      header { padding: 8px 12px 12px; min-height: 68px; gap: 4px 10px; }
-      .plow-lane { margin-inline: -12px; }
-      .pixel-plow { animation-duration: 9s; }
+      body { height: 100dvh; overflow: hidden; }
+      header {
+        grid-template-columns: minmax(0, 1fr) minmax(86px, 37%);
+        padding: 6px 10px 10px; min-height: 0; gap: 3px 8px;
+      }
+      .brand { gap: 8px; }
+      .brand-mark { width: 30px; height: 30px; flex-basis: 30px; font-size: 20px; }
       h1 { font-size: 19px; letter-spacing: -.8px; }
-      #last-check { grid-column: 1 / -1; font-size: 10px; max-width: 110px; }
-      .pane-tools { gap: 4px; }
-      #sidebar-toggle, #sidebar-all { padding: 5px 6px; font-size: 10px; }
-      body.sidebar-hidden { height: 100dvh; }
-      body.sidebar-hidden .map-wrap { height: auto; flex: 1; min-height: 0; }
-      .brand-mark { width: 34px; height: 34px; flex-basis: 34px; font-size: 22px; }
-      main { height: auto; min-height: 0; display: flex; flex-direction: column; }
-      .map-wrap { order: -1; height: 51dvh; min-height: 310px; }
-      .map-legend { bottom: 88px; left: 10px; max-height: calc(100% - 102px); font-size: 10px; }
-      .basemap-picker { bottom: 44px; right: 12px; }
-      .forecast-panel { top: 12px; right: 12px; width: 210px; }
-      .forecast-panel:not([open]) { width: 196px; }
-      aside { overflow: visible; border-right: 0; }
-      section { padding: 11px; }
+      #refresh { min-height: 44px; padding: 6px 12px; }
+      .plow-lane { margin-inline: -10px; height: 28px; }
+      .pixel-plow { width: 65px; height: 28px; animation-duration: 12s; }
+      #last-check { grid-column: auto; max-width: 100%; font-size: 11px; overflow-wrap: anywhere; }
+      .pane-tools { flex-wrap: wrap; gap: 4px; min-width: 0; }
+      #sidebar-toggle { min-height: 42px; padding: 5px 10px; font-size: 12px; }
+      #sidebar-all { display: none; }
+      main { position: relative; height: auto; min-height: 0; display: block; }
+      .map-wrap { height: 100%; min-height: 0; padding: 4px; isolation: isolate; }
+      #map { min-height: 0; position: relative; isolation: isolate; z-index: 0; }
+      aside {
+        position: absolute; inset: 0; z-index: 900; overflow-y: auto;
+        overscroll-behavior: contain; border-right: 0; padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .mobile-reports-menu:not([hidden]) { display: grid; gap: 8px; padding: 10px; }
+      .mobile-reports-menu button {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        text-align: left; min-height: 68px; padding: 12px; font-size: 14px; font-weight: 600;
+      }
+      .mobile-reports-menu button::after { content: "›"; font-size: 22px; }
+      .mobile-report-info { display: block; font-size: 11px; font-weight: normal; color: var(--cp-text-muted); margin-top: 4px; }
+      .mobile-report-back:not([hidden]) {
+        display: block; position: sticky; top: 0; z-index: 2; width: calc(100% - 16px);
+        margin: 8px; min-height: 42px; text-align: left; padding: 6px 12px;
+      }
+      #sidebar > section:not(.mobile-selected) { display: none; }
+      #sidebar > section { padding: 11px; }
+      .sidebar-panel > .sidebar-summary { cursor: default; }
+      .sidebar-panel > .sidebar-summary::before, .sidebar-panel[open] > .sidebar-summary::before { content: none; }
+      .sidebar-summary { min-height: 44px; font-size: 15px; }
+      .city-search-row input, .startup-control select { font-size: 16px; min-height: 44px; }
+      .startup-control { flex-wrap: wrap; gap: 6px; }
+      .startup-control select { max-width: 100%; }
+      .city-search-row button, .view-actions button, .tab, .list-item { min-height: 44px; font-size: 13px; }
+      aside label, .note, .source-list, .sort-note { font-size: 13px; }
+      .switches label, .layer-options summary { min-height: 36px; }
+      .switches input, .remember-view input { width: 19px; height: 19px; }
+      .map-legend {
+        bottom: 26px; left: 10px; max-width: calc(100% - 163px);
+        max-height: calc(100% - 50px); font-size: 12px;
+      }
+      .map-legend[open] {
+        right: 10px; max-width: none; z-index: 700;
+      }
+      .basemap-picker { bottom: 26px; right: 10px; width: 142px; }
+      .basemap-picker[open] { z-index: 700; width: 172px; }
+      .forecast-panel { top: 10px; right: 10px; width: min(248px, calc(100% - 70px)); }
+      .forecast-panel[open] {
+        left: 10px; width: auto; max-height: calc(100% - 54px); z-index: 700;
+      }
+      .forecast-panel > summary, .map-legend > summary, .basemap-picker > summary {
+        min-height: 42px; padding: 7px 9px; font-size: 12px;
+      }
+      .forecast-panel summary .forecast-current { font-size: 11px; }
+      .forecast-ranges button, .basemap-options button, #forecast-locate { min-height: 40px; font-size: 12px; }
+      .forecast-table, .forecast-note, .forecast-caption { font-size: 12px; }
+      .forecast-table th, .forecast-table td small { font-size: 11px; }
+      .legend-toggle { min-height: 34px; padding-inline: 4px; }
+      #legend-all, #reset-outage-colors { min-height: 36px; font-size: 12px; }
+      .legend-options summary, .remember-view { min-height: 36px; }
+      .marker-size-control input { height: 28px; }
+      .outage-color-controls input[type="color"] { width: 44px; height: 36px; }
+      .leaflet-control-zoom a { width: 40px !important; height: 40px !important; line-height: 40px !important; }
+      .leaflet-popup-content { margin: 12px 15px; max-width: calc(100vw - 76px); max-height: 46dvh; overflow-y: auto; }
+      .leaflet-container .leaflet-popup-close-button { width: 30px; height: 30px; line-height: 30px; }
+      .leaflet-control-attribution { font-size: 9px; }
+    }
+    @media (max-width: 760px) and (max-height: 480px) {
+      .plow-lane { height: 20px; }
+      .pixel-plow { width: 46px; height: 20px; }
+      #refresh, #sidebar-toggle { min-height: 34px; }
+      .forecast-panel > summary, .map-legend > summary, .basemap-picker > summary { min-height: 34px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .pixel-plow:not([aria-pressed="false"]) { animation: none; left: 18px; }
@@ -454,6 +516,14 @@
   </header>
   <main>
     <aside id="sidebar" aria-label="Map controls">
+      <nav id="mobile-reports-menu" class="mobile-reports-menu" aria-label="Reports" hidden>
+        <button type="button" data-mobile-report="location-panel" aria-controls="location-panel"><span>📍 Location <small class="mobile-report-info" data-mobile-info="place-summary"></small></span></button>
+        <button type="button" data-mobile-report="winter-panel" aria-controls="winter-panel"><span>❄️ Winter activity <small class="mobile-report-info" data-mobile-info="winter-summary"></small></span></button>
+        <button type="button" data-mobile-report="outages-panel" aria-controls="outages-panel"><span>⚡ Power outages <small class="mobile-report-info" data-mobile-info="outages-summary"></small></span></button>
+        <button type="button" data-mobile-report="local-data-panel" aria-controls="local-data-panel"><span>📷 Cameras, alerts &amp; weather <small class="mobile-report-info" data-mobile-info="local-data-counts"></small></span></button>
+        <button type="button" data-mobile-report="resources-panel" aria-controls="resources-panel"><span>🔗 Resources</span></button>
+      </nav>
+      <button id="mobile-report-back" class="mobile-report-back" type="button" hidden>← All reports</button>
       <section>
         <details id="location-panel" class="sidebar-panel" open>
           <summary class="sidebar-summary"><span>Location</span><span id="place-summary" class="panel-info collapsed-only">—</span></summary>
@@ -662,6 +732,6 @@
     </div>
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=12"></script>
+  <script type="module" src="app.js?v=13"></script>
 </body>
 </html>

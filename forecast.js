@@ -6,7 +6,6 @@ import { nextRetry, httpError } from "./retry.js";
 export const weatherForecast = (() => {
   const $forecast = id => document.getElementById(id);
   const rangeKey = "eastside-winter-roads-forecast-range-v1";
-  const panelKey = "eastside-winter-roads-forecast-panel-v1";
   const ranges = ["hourly", "1", "5", "10"];
   const dailyFields = ["precipitation_probability_max", "precipitation_sum", "snowfall_sum", "temperature_2m_max", "temperature_2m_min"];
   let location = null;
@@ -127,16 +126,8 @@ export const weatherForecast = (() => {
     if (displayed) showForecast(displayed.record, displayed.status, displayed.isCached);
   }
 
-  const forecastPanel = $forecast("forecast-panel");
-  forecastPanel.open = !window.matchMedia("(max-width: 760px)").matches;
-  try {
-    const saved = localStorage.getItem(panelKey);
-    if (saved !== null) forecastPanel.open = saved === "open";
-    selectRange(localStorage.getItem(rangeKey));
-  } catch { selectRange("hourly"); }
-  forecastPanel.addEventListener("toggle", () => {
-    try { localStorage.setItem(panelKey, forecastPanel.open ? "open" : "closed"); } catch { /* Keep the state for this session. */ }
-  });
+  try { selectRange(localStorage.getItem(rangeKey)); }
+  catch { selectRange("hourly"); }
   document.querySelectorAll("[data-forecast-range]").forEach(button => button.addEventListener("click", () => selectRange(button.dataset.forecastRange, true)));
 
   function validForecast(record) {
