@@ -146,11 +146,6 @@ export const weatherForecast = (() => {
     activeRequest = new AbortController();
     const place = location;
     const previous = cached?.data.key === place.key ? cached : null;
-    const storedRetry = await reportCache.read("retry:forecast");
-    if (id !== requestId) return;
-    if (Number.isFinite(storedRetry?.fetchedAt) && Number.isFinite(storedRetry.retryAt) &&
-        Number.isInteger(storedRetry.failureCount) && storedRetry.failureCount >= 0 &&
-        (!retry || storedRetry.fetchedAt >= retry.fetchedAt)) retry = storedRetry;
     if (previous) {
       showForecast(previous, "Cached " + reportTime(previous.fetchedAt) + " · refreshing…", true);
     } else {
@@ -160,6 +155,11 @@ export const weatherForecast = (() => {
       $forecast("forecast-empty").hidden = true;
       $forecast("forecast-status").textContent = "Checking forecast…";
     }
+    const storedRetry = await reportCache.read("retry:forecast");
+    if (id !== requestId) return;
+    if (Number.isFinite(storedRetry?.fetchedAt) && Number.isFinite(storedRetry.retryAt) &&
+        Number.isInteger(storedRetry.failureCount) && storedRetry.failureCount >= 0 &&
+        (!retry || storedRetry.fetchedAt >= retry.fetchedAt)) retry = storedRetry;
     if (retry?.retryAt > Date.now()) {
       if (previous) showForecast(previous, "Forecast refresh failed · cached " + reportTime(previous.fetchedAt), true);
       else $forecast("forecast-status").textContent = "Forecast unavailable. Retrying later.";
