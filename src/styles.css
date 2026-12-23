@@ -60,9 +60,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 button:disabled { cursor: wait; opacity: .65; }
 a { color: var(--cp-link); }
 header { min-height: 76px; border-bottom: 1px solid var(--cp-border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--cp-surface); }
-.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.brand-mark { width: 42px; height: 42px; flex: 0 0 42px; display: grid; place-items: center; font-size: 26px; color: var(--cp-accent); border: 1px solid var(--cp-border); border-radius: 12px; background: var(--cp-accent-soft); }
-h1 { font-size: 22px; line-height: 1.15; margin: 0; letter-spacing: -.025em; }
+h1 { grid-area: brand; min-width: 0; font-size: 22px; line-height: 1.15; margin: 0; letter-spacing: -.025em; }
 .status { font-size: 12px; color: var(--cp-text-muted); }
 .primary { color: var(--cp-accent-fg); border-color: var(--cp-accent); background: var(--cp-accent); font-weight: 600; }
 .primary:hover { background: var(--cp-accent-hover); }
@@ -237,11 +235,6 @@ header::after {
 @keyframes plow-drive {
   from { transform: translateX(-100%); }
   to { transform: translateX(100vw); }
-}
-.brand { grid-area: brand; }
-.brand-mark {
-  background: var(--cp-stripe); color: var(--cp-stripe-text);
-  border-radius: 0; border: 2px outset var(--cp-stripe); box-shadow: 3px 3px 0 var(--cp-bevel-dark);
 }
 h1 { font: bold 25px/1.1 "Courier New", Courier, monospace; letter-spacing: -1.3px; }
 #refresh { grid-area: refresh; justify-self: end; }
@@ -458,8 +451,6 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
     grid-template-columns: minmax(0, 1fr) minmax(86px, 30%);
     padding: 6px 10px 10px; min-height: 0; gap: 3px 8px;
   }
-  .brand { gap: 8px; }
-  .brand-mark { width: 30px; height: 30px; flex-basis: 30px; font-size: 20px; }
   h1 { font-size: 19px; letter-spacing: -.8px; }
   #refresh { min-height: 44px; padding: 6px 12px; }
   .plow-lane { margin-inline: -10px; height: 28px; }
@@ -565,3 +556,16 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 }
 #address-choices button { width: 100%; margin-top: 5px; text-align: left; }
 #city-fallback { margin-top: 6px; }
+
+#rail-station, #plow-style {
+  width: 100%; padding: 7px; color: var(--cp-text); background: var(--cp-surface);
+  border: 2px inset var(--cp-border); font-size: 13px;
+}
+.rail-swatch { background: #7941ad; }
+#rail-notices { font-size: 12px; overflow-wrap: anywhere; }
+#rail-notices details { padding: 8px 0; border-top: 1px solid var(--cp-border); }
+#rail-notices summary { cursor: pointer; }
+#rail-notices p { white-space: pre-line; }
+#rail-notices > a { display: inline-block; margin-top: 8px; }
+.rail-actions { display: flex; gap: 6px; margin-bottom: 8px; }
+.rail-actions button { flex: 1; }

@@ -64,7 +64,38 @@ const countyAlertFieldNames = ["ClosureID", "ClosureName", "LocationLimits", "St
 const redmondAlertFields = "AlertID,AlertName,LocationDescription,TrafficImpactDescription,AlertStatus,AlertStartDate,AlertEndDate";
 const stateAlertFields = "OBJECTID,Road,HeadlineMessage,LastModifiedDate,RoadClosedFlag";
 
+const railGIS = "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Sound_Transit_Link_Light_";
+async function loadRailMap(signal) {
+  const options = { where: "STATUS='COMPLETE' AND LINK_TYPE NOT IN (2,9)" };
+  const [routes, stations] = await Promise.all([
+    query(railGIS + "Rail_Alignment_Simplified/FeatureServer/0", "LINK_TYPE,DESCRIPTION", options, signal),
+    query(railGIS + "Station_Point/FeatureServer/0", "LINK_TYPE,NAME", options, signal)
+  ]);
+  if (!routes.length || !stations.length) throw new Error("Incomplete rail map");
+  return [...routes, ...stations];
+}
+
+async function loadRailAlerts(signal) {
+  const response = await fetch("https://s3.amazonaws.com/st-service-alerts-prod/alerts_pb.json", { signal, cache: "no-cache" });
+  if (!response.ok) throw httpError(response);
+  const feed = await response.json();
+  if (!Array.isArray(feed.entity) || !Number.isFinite(Number(feed.header?.timestamp))) throw new Error("Invalid Link alerts");
+  const notices = [];
+  for (const { alert } of feed.entity) {
+    const routes = new Set(alert?.informed_entity?.map(target => target.route_id));
+    const lines = [routes.has("100479") && "1 Line", routes.has("2LINE") && "2 Line"].filter(Boolean);
+    if (!lines.length) continue;
+    const english = field => field?.translation?.find(item => item.language === "en")?.text || "";
+    const title = english(alert.header_text);
+    if (!title) continue;
+    notices.push({ title, detail: english(alert.description_text), lines: lines.join(" · "), periods: alert.active_period || [] });
+  }
+  return [{ updatedAt: Number(feed.header.timestamp) * 1000, notices }];
+}
+
 export const feeds = [
+  { id: "railMap", name: "Link routes and stations", load: loadRailMap, interval: 24 * HOUR },
+  { id: "railAlerts", name: "Sound Transit service alerts", load: loadRailAlerts },
   { id: "pseOutages", name: "PSE outages", load: signal => powerOutageFeeds.loadPse(regionView.bounds, signal) },
   { id: "tannerOutages", name: "Tanner Electric outages", load: signal => powerOutageFeeds.loadTanner(regionView.bounds, signal) },
   {
@@ -161,7 +192,19 @@ export function validateFeedData(feedId, value) {
     }
     return value;
   }
+  if (feedId === "railAlerts") {
+    const report = value?.[0];
+    if (!Array.isArray(value) || value.length !== 1 || !Number.isFinite(report?.updatedAt) ||
+        !Array.isArray(report.notices) || !report.notices.every(item => typeof item?.title === "string" &&
+          typeof item.detail === "string" && typeof item.lines === "string" && Array.isArray(item.periods))) {
+      throw new Error("Invalid rail alerts");
+    }
+    return value;
+  }
   validateGeoJSON(value);
+  if (feedId === "railMap" && !value.every(feature => feature.geometry?.type === "Point"
+    ? typeof feature.properties.NAME === "string" && Number.isInteger(feature.properties.LINK_TYPE)
+    : ["LineString", "MultiLineString"].includes(feature.geometry?.type))) throw new Error("Invalid Link map");
   const fields = textFields[feedId] || [];
   if (!value.every(feature => fields.every(field => feature.properties[field] == null || typeof feature.properties[field] === "string"))) {
     throw new Error("Invalid report text field");

@@ -2,7 +2,7 @@ import { $ } from "./ui.js";
 
 const providerKey = "eastside-winter-roads-providers-v1";
 const groups = {
-  outages: "Power outages", alerts: "Road alerts", winter: "Winter activity",
+  outages: "Power outages", rail: "Link light rail", alerts: "Road alerts", winter: "Winter activity",
   cameras: "Camera locations", weather: "Weather", forecast: "Forecast"
 };
 
@@ -12,8 +12,15 @@ export function createProviderControls(reportSources, isLowData, onChange) {
   const defaults = low => sources.filter(source => !low || ["outages", "alerts"].includes(source.domain)).map(source => source.id);
   function load(low) {
     try {
-      const saved = JSON.parse(localStorage.getItem(providerKey + (low ? "-low" : "-full")));
-      if (Array.isArray(saved)) return sources.filter(source => saved.includes(source.id)).map(source => source.id);
+      const full = !low && localStorage.getItem(providerKey + "-full-v2");
+      const saved = JSON.parse(full || localStorage.getItem(providerKey + (low ? "-low" : "-full")));
+      if (Array.isArray(saved)) {
+        // Migrate the old "all enabled" choice once, preserving explicit subsets.
+        if (!low && !full && sources.filter(source => source.domain !== "rail").every(source => saved.includes(source.id))) {
+          return defaults(false);
+        }
+        return sources.filter(source => saved.includes(source.id)).map(source => source.id);
+      }
     } catch { /* Use the default source choices. */ }
     return defaults(low);
   }
@@ -57,7 +64,9 @@ export function createProviderControls(reportSources, isLowData, onChange) {
     event.preventDefault();
     const ids = [...$("provider-options").querySelectorAll("input:checked")].map(input => input.value);
     selections[keyFor(editingLow)] = ids;
-    try { localStorage.setItem(providerKey + (editingLow ? "-low" : "-full"), JSON.stringify(ids)); }
+    try {
+      localStorage.setItem(providerKey + (editingLow ? "-low" : "-full-v2"), JSON.stringify(ids));
+    }
     catch { /* Retain the choices in the session. */ }
     dialog.close();
     onChange();

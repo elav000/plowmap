@@ -1,4 +1,5 @@
 import { $, css, stamp, age, cleanText, popup, safeLink, httpsImage } from "./ui.js";
+import { createRailLayer } from "./rail.js";
 import { HOUR, countyAlertPrefix } from "./feeds.js?v=2";
 import { disabledOutageFeeds, disabledBasemaps } from "./runtime-config.js?v=2";
 
@@ -55,7 +56,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
     else map.removeLayer(activeBasemap);
   }
 
-  const panes = { cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
+  const panes = { rail: 420, railStops: 530, cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
   for (const [name, z] of Object.entries(panes)) {
     map.createPane(name);
     map.getPane(name).style.zIndex = z;
@@ -65,11 +66,11 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
   const defaults = {
     plows: true, spreaders: true, units: true, cameras: true,
     closed: true, reopened: true, alerts: true, weather: false,
-    pseOutages: true, tannerOutages: true,
+    pseOutages: true, tannerOutages: true, rail: true,
     ageHour: true, ageRecent: true, ageOlder: true
   };
   const VISIBILITY_KEY = "eastside-winter-roads-layer-visibility-v1";
-  const groups = Object.fromEntries(["plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weather", "pseOutages", "tannerOutages"]
+  const groups = Object.fromEntries(["rail", "plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weather", "pseOutages", "tannerOutages"]
     .map(key => [key, L.layerGroup()]));
   const OUTAGE_COLORS_KEY = "eastside-winter-roads-outage-colors-v1";
   const outageColorControls = {
@@ -113,7 +114,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
   ]));
   const redmondUnits = L.layerGroup();
   const alertCategories = ["closed", "reopened", "alerts"];
-  const checkboxKeys = ["plows", "spreaders", "units", "cameras", "weather", "pseOutages", "tannerOutages"];
+  const checkboxKeys = ["rail", "plows", "spreaders", "units", "cameras", "weather", "pseOutages", "tannerOutages"];
 
   function loadVisibility() {
     const initial = { ...defaults };
@@ -847,7 +848,18 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
     return miles < .1 ? "<0.1 mi away" : miles.toFixed(1) + " mi away";
   }
 
+  const rail = createRailLayer(map, groups.rail, reports, feedData);
+  function showRail({ station, line }) {
+    if (!layerVisibility.rail) {
+      layerVisibility.rail = true;
+      applyLayerVisibility(true);
+    }
+    if (station) rail.showStation(station);
+    else rail.showLine(line);
+  }
+
   const domains = {
+    rail: { panes: [], render: rail.render },
     winter: { panes: ["units"], render: () => { renderTracks(); renderRedmondSnow(); } },
     cameras: { panes: ["cameras"], render: renderCameras },
     alerts: { panes: ["incidentMarkers"], render: renderAlerts },
@@ -869,7 +881,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
     }
   });
   return {
-    renderDomain, showItem, showOutage, distanceToAlert, formatDistance, setTilesEnabled,
+    renderDomain, showRail, showItem, showOutage, distanceToAlert, formatDistance, setTilesEnabled,
     get cameraItems() { return cameraItems; },
     get alertItems() { return alertItems; },
     get weatherItems() { return weatherItems; }

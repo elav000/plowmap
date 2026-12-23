@@ -1,4 +1,4 @@
-# King County Winter Roads guide
+# King County Roads & Rail guide
 
 [Getting started](README.md#getting-started) · [Features](#features) · [Architecture](#architecture) · [Testing](#development-and-testing) · [Data sources](#public-sources) · [Data terms](#license-and-data-terms)
 
@@ -6,7 +6,8 @@
 
 - In **Location**, enter a street number and street name with the city or ZIP code. The full map sends submitted street addresses to King County and shows candidate addresses when a match is uncertain. Select a result to zoom in and update the forecast. You can also search for communities or choose from the 39 incorporated cities if a lookup fails.
 - In low-data mode, **Locate me** uses browser geolocation. The city picker works offline. Selecting a city or device location changes the nearby reports for this session. **Saved view** returns to your saved center.
-- Click the moving snowplow to stop it. Right-click the stopped plow or focus it and press Shift+F10 to open the **Snowplow garage**. Pick a local image or a direct image URL, add up to five trailing plows, adjust the snow pile and set speed from 0.25× to 3×. Click **Apply**, then click the plow to resume. **Defaults** and **Apply** restore the original truck. Local images are resized and stored in the browser. URL images load from their hosts. Low-data mode displays the ASCII convoy.
+- Click the moving snowplow to stop it. Right-click the stopped plow or focus it and press Shift+F10 to open the **Header garage**. Choose a snowplow, light rail train or custom image from a local file or URL. A transparent 84 × 36 or 168 × 72 image fits best. Add up to five trailing vehicles, adjust the snow pile and set speed from 0.25× to 3×. Click **Apply**, then click the plow to resume. **Defaults** and **Apply** restore the original truck. Local images are resized and stored in the browser. URL images load from their hosts. Low-data mode displays the ASCII convoy.
+- **Link light rail** shows the 1 and 2 Line alignments and stations. Select a line to fit its stations on the map. Select a station to see its schedule links. The map refreshes route geography daily and checks Sound Transit notices every five minutes. Alerts include upcoming changes. Enable either feed separately in **Providers**. Both start off in low-data mode.
 - Countywide reported plowing and spreading tracks from the past 12 hours, colored by treatment with solid and dashed age styles.
 - Redmond city roads colored using the city’s reported hours since plowing, with the same age styles as county tracks. City route popups include the source and approximate plowing time.
 - Last reported vehicle markers from Redmond GPS and county treatment-track endpoints. County markers estimate the last location of recorded treatment activity; Redmond markers use the city’s GPS reports.
@@ -35,6 +36,7 @@ The application modules and stylesheet live in [src/](src/). The root `index.htm
 | `cities.js`, `location.js` | Coverage, default location, city search and saved views |
 | `feeds.js`, `outages.js` | Provider requests, pagination, normalization and validation |
 | `reports.js`, `cache.js`, `retry.js` | Independent feed refreshes, failure recovery and IndexedDB |
+| `rail.js` | Link routes, station navigation and service notices |
 | `map-layers.js` | Basemap, overlays, markers and popup rendering |
 | `forecast.js` | Location-specific weather forecast |
 | `low-data.js`, `providers.js` | Nearby text reports and independent source preferences |
@@ -74,6 +76,8 @@ The server listens on `127.0.0.1:8765` by default. Set `PLOWMAP_PORT` or `PLOWMA
 
 | Information | Public REST service |
 | --- | --- |
+| Link service notices | [Sound Transit Open Transit Data](https://www.soundtransit.org/help-contacts/business-information/open-transit-data-otd/otd-downloads) · [Transit data terms](https://www.soundtransit.org/help-contacts/business-information/open-transit-data-otd/transit-data-terms-use) |
+| Link geography | Seattle GIS [alignments](https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Sound_Transit_Link_Light_Rail_Alignment_Simplified/FeatureServer) and [stations](https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Sound_Transit_Link_Light_Station_Point/FeatureServer) |
 | County winter tracks | [AVL_LiGOplowdata](https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/AVL_LiGOplowdata/MapServer) (layers 0, 2, 3, 4) |
 | County cameras and alerts | [KingCo_Road_Alerts](https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/KingCo_Road_Alerts/MapServer) (layers 3 and 0) |
 | City snow routes and GPS | [Redmond SnowRoutes](https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer) (layers 1 and 0) |

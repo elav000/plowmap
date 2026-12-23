@@ -1,6 +1,6 @@
-# King County Winter Roads
+# King County Roads & Rail
 
-Check which roads crews have plowed or treated in King County, Washington. Explore closures, traffic cameras, weather forecasts and power outages on one map, or read nearby reports in **Low data** mode.
+Check which roads crews have plowed or treated in King County, Washington. Find Link light rail stations and service alerts, or explore closures, traffic cameras, weather forecasts and power outages on one map, or read nearby reports in **Low data** mode.
 
 ![Redmond and nearby cities with blue plow tracks, road closures, reopened roads and the map legend](docs/screenshots/map.png)
 
@@ -19,6 +19,8 @@ Open [localhost:8765](http://localhost:8765) and leave the terminal running. Pre
 1. Open **Location** and enter a King County street address or city, or choose **Locate me**. On a phone, open **Reports** first.
 2. Pan and zoom to your area, then choose **Save view** to start there next time.
 3. Use **Legend** to show or hide map layers. Use **Providers** to choose which feeds the app downloads. The map and low-data view remember separate selections.
+
+Open **Link light rail** to fit the 1 or 2 Line on the map, jump to a station or check service alerts. To swap the animated plow for a train, click the plow to pause it, then right-click it.
 
 ## Using a slow connection
 

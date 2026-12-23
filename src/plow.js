@@ -1,14 +1,29 @@
 import { $ } from "./ui.js";
 
 const key = "eastside-winter-roads-plow-v1";
-const defaults = { image: "", count: 0, snow: 0, speed: 1 };
+const defaults = { style: "plow", image: "", count: 0, snow: 0, speed: 1 };
+
+// Original pixel-art train, on the same 42 by 18 grid as the plow.
+const train = "data:image/svg+xml," + encodeURIComponent(`
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 18" shape-rendering="crispEdges">
+    <path fill="#91b1c9" d="M11 0h12v1h-5v1h2v2h-2V3h-2V1h-5zM5 3h25v2H5z"/>
+    <path fill="#14213b" d="M1 4h33v2h2v2h2v3h2v5h-4v2h-6v-2H11v2H5v-2H1z"/>
+    <path fill="#edf7ff" d="M2 4h31v2h2v2h2v3h2v4H2z"/>
+    <path fill="#1b405d" d="M3 6h26v5H3zM31 6h4v2h2v3h-6z"/>
+    <path fill="#79daf7" d="M4 7h5v3H4zM11 7h4v3h-4zM17 7h4v3h-4zM23 7h5v3h-5zM32 7h3v2h1v1h-4z"/>
+    <path fill="#008da0" d="M2 12h37v3H2z"/><path fill="#ffc94e" d="M2 11h37v1H2zM37 12h2v2h-2z"/>
+    <path fill="#597593" d="M15 6h1v9h-1zM21 6h1v9h-1zM7 16h2v1H7zM32 16h2v1h-2z"/>
+  </svg>`);
 
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved && typeof saved.image === "string" && /^(?:$|https?:\/\/|data:image\/png;base64,)/i.test(saved.image) &&
         [saved.count, saved.snow].every(value => Number.isInteger(value) && value >= 0 && value <= 5) &&
-        Number.isFinite(saved.speed) && saved.speed >= .25 && saved.speed <= 3) return saved;
+        Number.isFinite(saved.speed) && saved.speed >= .25 && saved.speed <= 3) {
+      if (!["custom", "train", "plow"].includes(saved.style)) saved.style = saved.image ? "custom" : "plow";
+      return saved;
+    }
   } catch { /* Use the original truck. */ }
   return defaults;
 }
@@ -42,6 +57,7 @@ export function setupPlow() {
   const snow = truck.querySelector(".snow-bank");
   const dialog = $("plow-dialog");
   const form = $("plow-form");
+  const style = $("plow-style");
   const file = $("plow-file");
   const url = $("plow-url");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -51,7 +67,7 @@ export function setupPlow() {
 
   function pause(paused) {
     truck.setAttribute("aria-pressed", String(paused));
-    truck.title = paused ? "Click to resume or right-click to customize" : "Click to pause the plow";
+    truck.title = paused ? "Click to resume or right-click to customize" : "Click to pause the vehicle";
     truck.setAttribute("aria-label", truck.title);
   }
 
@@ -62,7 +78,11 @@ export function setupPlow() {
     for (let i = 0; i <= settings.count; i++) {
       const copy = unit.cloneNode(true);
       const img = copy.querySelector("img");
-      if (settings.image && !document.body.classList.contains("low-data")) {
+      if (settings.style === "train") {
+        img.src = train;
+        copy.querySelector(".ascii-plow").textContent = "  __/\\_____  \n |[] [] [] \\_\n O========O>";
+      }
+      if (settings.style === "custom" && settings.image && !document.body.classList.contains("low-data")) {
         img.addEventListener("error", () => { img.src = "snowplow.png"; }, { once: true });
         img.src = settings.image;
       }
@@ -86,6 +106,7 @@ export function setupPlow() {
   }
 
   function fill(values) {
+    style.value = values.style;
     draftImage = values.image;
     file.value = "";
     url.value = draftImage.startsWith("data:") ? "" : draftImage;
@@ -110,12 +131,14 @@ export function setupPlow() {
   form.addEventListener("input", () => { revision++; updateLabels(); });
   file.addEventListener("change", () => {
     if (file.files.length) {
+      style.value = "custom";
       url.value = "";
       $("plow-status").textContent = "";
     }
   });
   url.addEventListener("input", () => {
     file.value = "";
+    style.value = "custom";
     draftImage = "";
     $("plow-status").textContent = "";
   });
@@ -127,13 +150,16 @@ export function setupPlow() {
     const request = ++revision;
     $("plow-status").textContent = "Saving…";
     try {
-      const image = !file.files.length && draftImage && (draftImage.startsWith("data:") || url.value === draftImage)
-        ? draftImage : await readImage(file.files[0], url.value.trim());
+      let image = draftImage;
+      if (style.value === "custom" && (file.files.length || !image)) {
+        image = await readImage(file.files[0], url.value.trim());
+        if (!image) throw new Error("Choose an image or enter its URL.");
+      }
       if (!dialog.open || request !== revision) return;
-      const next = { image, count: $("plow-count").valueAsNumber,
+      const next = { style: style.value, image, count: $("plow-count").valueAsNumber,
         snow: $("plow-snow").valueAsNumber, speed: $("plow-speed").valueAsNumber };
       try { localStorage.setItem(key, JSON.stringify(next)); }
-      catch { throw new Error("Browser storage is full or disabled. Couldn’t save plow settings."); }
+      catch { throw new Error("Browser storage is full or disabled. Couldn’t save garage settings."); }
       settings = next;
       render();
       dialog.close();

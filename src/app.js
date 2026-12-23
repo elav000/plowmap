@@ -118,6 +118,7 @@ const sidebarPanels = {
   "winter-panel": "eastside-winter-roads-winter-panel-v1",
   "layer-settings": "eastside-winter-roads-layer-settings-panel-v1",
   "local-data-panel": "eastside-winter-roads-local-panel-v1",
+  "rail-panel": "eastside-winter-roads-rail-panel-v1",
   "outages-panel": "eastside-winter-roads-outages-panel-v1",
   "resources-panel": "eastside-winter-roads-resources-panel-v1",
   "resource-api-panel": "eastside-winter-roads-resource-api-panel-v1"
@@ -275,6 +276,20 @@ const reports = createReportStore({
   onStatus: updateReportStatus
 });
 const layers = createMapLayers(map, reports, { tilesEnabled: !lowDataMode });
+function openRailMap(target) {
+  if (mobileLayout.matches) toggleSidebar(false);
+  for (const id of mapPanels) $(id).open = false;
+  layers.showRail(target);
+  if (lowDataMode) setLowDataMode(false);
+  map.getContainer().focus({ preventScroll: true });
+}
+for (const button of document.querySelectorAll("[data-rail-line]")) {
+  button.addEventListener("click", () => openRailMap({ line: Number(button.dataset.railLine) }));
+}
+$("rail-station").addEventListener("change", event => {
+  if (event.target.value) openRailMap({ station: event.target.value });
+  event.target.value = "";
+});
 const locationControls = createLocationControls(map, renderList, lowDataMode);
 const lowDataView = createLowDataView({
   reports, layers, locationControls, forecastEnabled,
@@ -310,7 +325,7 @@ function applyProviderSettings() {
   weatherForecast.setPaused(!forecastEnabled() || lowDataMode);
   const refresh = reports.setMode(lowDataMode, providerControls.selected(lowDataMode));
   $("forecast-panel").hidden = !forecastEnabled();
-  for (const domain of ["winter", "cameras", "alerts", "weather", "outages"]) layers.renderDomain(domain);
+  for (const domain of ["winter", "cameras", "alerts", "weather", "outages", "rail"]) layers.renderDomain(domain);
   renderList();
   updateReportStatus();
   if (reportsStarted) startOptionalForecast(refresh || (lowDataMode && forecastEnabled() ? reports.refresh() : undefined));
@@ -434,6 +449,8 @@ async function startReports() {
   $("refresh").disabled = true;
   const records = await reportCache.readAll();
   reports.restore(records);
+  layers.renderDomain("rail");
+  syncMobileMenu();
   renderList();
   if (records.some(record => Array.isArray(record.data))) restoreSidebarScroll();
   $("forecast-panel").hidden = !forecastEnabled();

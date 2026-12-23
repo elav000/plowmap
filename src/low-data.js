@@ -120,7 +120,8 @@ export function createLowDataView({ reports, layers, locationControls, forecastE
     otherList.replaceChildren();
     for (const source of otherSources) {
       const report = reports.data[source.id];
-      appendText(otherList, "div", sourceStatus(source) + (report ? " · " + report.length.toLocaleString() + " records" : ""));
+      const count = source.id === "railAlerts" ? report?.[0]?.notices.length : report?.length;
+      appendText(otherList, "div", sourceStatus(source) + (count != null ? " · " + count.toLocaleString() + " records" : ""));
     }
     if (forecastEnabled()) appendText(otherList, "div", "Open-Meteo · " + $("forecast-current").textContent +
       " · " + $("forecast-status").textContent);

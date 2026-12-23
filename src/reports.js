@@ -6,6 +6,7 @@ import { sharedFeedIds, disabledOutageFeeds } from "./runtime-config.js?v=2";
 const feeds = allFeeds.filter(feed => !disabledOutageFeeds.includes(feed.id));
 
 const domains = {
+  railMap: "rail", railAlerts: "rail",
   tracks: "winter", redmondRoutes: "winter", redmondPositions: "winter",
   countyCameras: "cameras", redmondCameras: "cameras", stateCameras: "cameras",
   countyAlerts: "alerts", redmondAlerts: "alerts", stateAlerts: "alerts",
@@ -127,7 +128,7 @@ export function createReportStore({ onUpdate, onStatus, lowData = false, feedIds
       let previous = current(feed);
       if (validRecord(feed, stored) && (!previous || stored.fetchedAt >= previous.fetchedAt)) previous = stored;
       const previouslyFailed = retry ? retry.failureCount > 0 : Boolean(previous?.refreshFailed);
-      const recent = previous && Date.now() - previous.fetchedAt < REFRESH_INTERVAL;
+      const recent = previous && Date.now() - previous.fetchedAt < (feed.interval || REFRESH_INTERVAL);
       try {
         if (retry?.retryAt > Date.now()) {
           if (previous) apply(feed, previous, true);
@@ -181,7 +182,7 @@ export function createReportStore({ onUpdate, onStatus, lowData = false, feedIds
     const signal = controller.signal;
     const requestedAt = Date.now();
     const groups = lowData
-      ? ["outages", "alerts", "winter", "cameras", "weather"].map(domain => feeds.filter(feed => domains[feed.id] === domain && selectedIds.includes(feed.id)))
+      ? ["outages", "alerts", "rail", "winter", "cameras", "weather"].map(domain => feeds.filter(feed => domains[feed.id] === domain && selectedIds.includes(feed.id)))
       : [feeds.filter(feed => selectedIds.includes(feed.id))];
     pending = Promise.resolve().then(async () => {
       for (const group of groups) {

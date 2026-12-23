@@ -12,7 +12,7 @@ const staticFiles = new Map([
   ['vendor/leaflet/leaflet.css', 'text/css'],
   ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
   ['src/styles.css', 'text/css'],
-  ...['app', 'plow', 'cache', 'cities', 'forecast', 'outages', 'feeds', 'reports', 'runtime-config',
+  ...['app', 'plow', 'rail', 'cache', 'cities', 'forecast', 'outages', 'feeds', 'reports', 'runtime-config',
     'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => ['src/' + name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
@@ -74,7 +74,15 @@ async function mockPublicServices(context, origin, forecastRequests) {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin === origin) return route.continue();
+    if (url.pathname.includes('Sound_Transit_Link_Light_')) {
+      const station = url.pathname.includes('Station_Point');
+      const properties = station ? { NAME: 'Westlake Station', LINK_TYPE: 1 } : { DESCRIPTION: 'Central Link' };
+      const geometry = station ? { type: 'Point', coordinates: [-122.337, 47.611] }
+        : { type: 'LineString', coordinates: [[-122.337, 47.611], [-122.335, 47.608]] };
+      return json(route, { type: 'FeatureCollection', features: [{ type: 'Feature', properties, geometry }] });
+    }
     if (url.pathname.endsWith('/query')) return json(route, { type: 'FeatureCollection', features: [] });
+    if (url.hostname === 's3.amazonaws.com') return json(route, { header: { timestamp: Date.now() / 1000 }, entity: [] });
     if (url.hostname === 'raw.githubusercontent.com') {
       return json(route, { LastUpdated: new Date().toISOString(), PseMap: [] });
     }
@@ -693,7 +701,7 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   await page.locator('#legend-panel > summary').click();
 
   await page.locator('#sidebar-toggle').click();
-  assert.equal(await page.locator('#mobile-reports-menu button').count(), 5);
+  assert.equal(await page.locator('#mobile-reports-menu button').count(), 6);
   assert.equal(await page.locator('#mobile-reports-menu').isVisible(), true);
   assert.equal(await page.locator('.map-wrap').evaluate(el => el.inert), true);
   await page.locator('[data-mobile-report="location-panel"]').click();
@@ -938,10 +946,49 @@ test('paused plow garage saves a local image and convoy, supports URL and reset'
   await garage.waitFor({ state: 'hidden' });
   assert.equal(await truck.locator('img').first().getAttribute('src'), origin + '/snowplow.png');
   await truck.click({ button: 'right' });
+  await page.selectOption('#plow-style', 'train');
+  await garage.locator('.primary').click();
+  await page.reload();
+  assert.match(await truck.locator('img').first().getAttribute('src'), /^data:image\/svg/);
+  await truck.click({ button: 'right' });
   await page.click('#plow-reset');
   await garage.locator('.primary').click();
   assert.equal(await truck.locator('img').count(), 1);
   assert.equal(await truck.getAttribute('aria-pressed'), 'true');
   await truck.click();
   assert.equal(await truck.getAttribute('aria-pressed'), 'false');
+});
+
+test('Link shows shared stations, filters expired and unrelated alerts, and supports the legend', { timeout: 30000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context, origin, []);
+  const now = Math.floor(Date.now() / 1000);
+  function notice(route, title, end) {
+    return { alert: {
+      informed_entity: [{ route_id: route }], active_period: [{ end }],
+      header_text: { translation: [{ language: 'en', text: title }] }
+    } };
+  }
+  await context.route('**/alerts_pb.json', route => route.fulfill({
+    headers: { 'access-control-allow-origin': '*' },
+    json: { header: { timestamp: now }, entity: [
+      notice('100479', 'Example change', now + 900), notice('2LINE', 'Expired change', now - 5),
+      notice('SNDR_EV', 'Other service', now + 900)
+    ] }
+  }));
+  const page = await context.newPage();
+  await page.goto(origin);
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  await page.click('#rail-panel > summary');
+  assert.equal(await page.locator('#rail-notices summary').allTextContents().then(items => items.join()), '1 Line · Example change');
+  await page.click('[data-layer="rail"]');
+  assert.equal(await page.isChecked('#show-rail'), false);
+  await page.click('[data-rail-line="2"]');
+  assert.equal(await page.isChecked('#show-rail'), true);
+  await page.selectOption('#rail-station', 'Westlake');
+  assert.equal(await page.locator('.leaflet-popup-content a').count(), 2);
 });

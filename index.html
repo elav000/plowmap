@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>King County Winter Roads</title>
+  <title>King County Roads &amp; Rail</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20x%3D%2250%22%20y%3D%2250%22%20dominant-baseline%3D%22central%22%20text-anchor%3D%22middle%22%20font-size%3D%2282%22%3E%E2%9D%84%EF%B8%8F%3C%2Ftext%3E%3C%2Fsvg%3E">
   <script>
     (() => {
@@ -20,10 +20,7 @@
 </head>
 <body>
   <header>
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">❄</div>
-      <h1>King County Winter Roads</h1>
-    </div>
+    <h1>King County Roads &amp; Rail</h1>
     <button id="refresh" class="primary">Refresh</button>
     <div class="plow-lane"><button id="pixel-plow" class="pixel-plow" type="button" aria-label="Pause snowplow animation" title="Click to pause the plow"><span class="plow-unit"><img draggable="false" referrerpolicy="no-referrer" src="snowplow.png" width="84" height="36" alt=""><span class="ascii-plow" aria-hidden="true">  ____  __
  |____||__]_|
@@ -41,6 +38,7 @@
       <nav id="mobile-reports-menu" class="mobile-reports-menu" aria-label="Reports" hidden>
         <button type="button" data-mobile-report="location-panel" aria-controls="location-panel"><span>📍 Location <small class="mobile-report-info" data-mobile-info="place-summary"></small></span></button>
         <button type="button" data-mobile-report="winter-panel" aria-controls="winter-panel"><span>❄️ Winter activity <small class="mobile-report-info" data-mobile-info="winter-summary"></small></span></button>
+        <button type="button" data-mobile-report="rail-panel"><span>Link light rail <small class="mobile-report-info" data-mobile-info="rail-summary"></small></span></button>
         <button type="button" data-mobile-report="outages-panel" aria-controls="outages-panel"><span>⚡ Power outages <small class="mobile-report-info" data-mobile-info="outages-summary"></small></span></button>
         <button type="button" data-mobile-report="local-data-panel" aria-controls="local-data-panel"><span>📷 Cameras, alerts &amp; weather <small class="mobile-report-info" data-mobile-info="local-data-counts"></small></span></button>
         <button type="button" data-mobile-report="resources-panel" aria-controls="resources-panel"><span>🔗 Resources</span></button>
@@ -100,6 +98,22 @@
           </details>
           <p id="cache-status" class="note" role="status" hidden></p>
           <p id="feed-issues" role="status" hidden></p>
+        </details>
+      </section>
+      <section>
+        <details id="rail-panel" class="sidebar-panel">
+          <summary class="sidebar-summary"><span>Link light rail</span><span id="rail-summary" class="panel-info collapsed-only">—</span></summary>
+          <label><input type="checkbox" id="show-rail" checked> Routes and stations</label>
+          <p class="note"><a href="https://www.soundtransit.org/1" target="_blank" rel="noopener">1 Line</a> · Lynnwood – Federal Way<br>
+            <a href="https://www.soundtransit.org/2" target="_blank" rel="noopener">2 Line</a> · Lynnwood – Downtown Redmond</p>
+          <div class="rail-actions">
+            <button type="button" data-rail-line="1" disabled>Show 1 Line</button>
+            <button type="button" data-rail-line="2" disabled>Show 2 Line</button>
+          </div>
+          <select id="rail-station" aria-label="Show a Link station on the map" disabled></select>
+          <p class="note" id="rail-status"></p>
+          <div id="rail-notices"></div>
+          <p class="note">Data provided as is by Sound Transit and Seattle GIS · <a href="https://www.soundtransit.org/help-contacts/business-information/open-transit-data-otd/transit-data-terms-use" target="_blank" rel="noopener">Transit data terms</a></p>
         </details>
       </section>
       <section>
@@ -248,6 +262,7 @@
           <div class="legend-row" style="margin-top:5px">
             <button type="button" class="legend-item legend-toggle" data-layer="pseOutages" aria-pressed="true"><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> PSE outages</button>
             <button type="button" class="legend-item legend-toggle" data-layer="tannerOutages" aria-pressed="true"><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner outages</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="rail" aria-pressed="true"><i class="swatch rail-swatch"></i> Link rail</button>
             <button id="legend-all" type="button">Hide all</button>
           </div>
           <details id="legend-options" class="legend-options">
@@ -274,14 +289,21 @@
     </div>
   </main>
   <dialog id="plow-dialog" class="providers-dialog" aria-labelledby="plow-title">
-    <h2 id="plow-title">Snowplow garage</h2>
+    <h2 id="plow-title">Header garage</h2>
     <form id="plow-form">
       <div class="plow-settings">
-        <label for="plow-file">Choose an image on this device</label>
-        <input id="plow-file" type="file" accept="image/*">
+        <label for="plow-style">Vehicle</label>
+        <select id="plow-style">
+          <option value="plow">Snowplow</option>
+          <option value="train">Light rail</option>
+          <option value="custom">Custom image</option>
+        </select>
+        <p class="note" id="image-hint">Use 84 × 36 px or 168 × 72 px for sharper detail. A transparent background works best.</p>
+        <label for="plow-file">Custom image from this device</label>
+        <input id="plow-file" aria-describedby="image-hint" type="file" accept="image/*">
         <label for="plow-url">Or use an image URL</label>
-        <input id="plow-url" type="url" placeholder="https://…" autocomplete="off">
-        <label for="plow-count">Trailing plows <output id="count-value"></output></label>
+        <input id="plow-url" aria-describedby="image-hint" type="url" placeholder="https://…" autocomplete="off">
+        <label for="plow-count">Extra vehicles <output id="count-value"></output></label>
         <input type="range" id="plow-count" min="0" max="5">
         <label for="plow-snow">Extra snow <output id="snow-value"></output></label>
         <input type="range" id="plow-snow" min="0" max="5">
