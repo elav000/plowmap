@@ -605,17 +605,29 @@ test('phone layout opens reports and map controls as separate, usable panels', {
     const map = document.querySelector('#map').getBoundingClientRect();
     const legend = document.querySelector('#legend-panel').getBoundingClientRect();
     const basemap = document.querySelector('#basemap-panel').getBoundingClientRect();
+    const zoom = document.querySelector('.leaflet-control-zoom').getBoundingClientRect();
+    const forecast = document.querySelector('#forecast-panel').getBoundingClientRect();
+    const weatherLabel = document.querySelector('.forecast-label-text').getBoundingClientRect();
     return { vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth,
       sh: document.documentElement.scrollHeight, mapHeight: map.height, mapBottom: map.bottom,
-      legendBottom: legend.bottom, basemapBottom: basemap.bottom };
+      legendBottom: legend.bottom, basemapBottom: basemap.bottom,
+      zoomLeft: zoom.left, zoomTop: zoom.top, legendLeft: legend.left,
+      forecastTop: forecast.top, forecastRight: forecast.right, basemapRight: basemap.right,
+      weatherLabelWidth: weatherLabel.width, forecastWidth: forecast.width };
   });
   assert.equal(metrics.vw, metrics.sw);
   assert.equal(metrics.vh, metrics.sh);
   assert.ok(metrics.mapHeight > metrics.vh * .75);
   assert.ok(Math.abs(metrics.legendBottom - metrics.basemapBottom) <= 1);
   assert.ok(metrics.mapBottom - metrics.legendBottom < 35);
+  assert.ok(Math.abs(metrics.zoomLeft - metrics.legendLeft) <= 1);
+  assert.ok(Math.abs(metrics.zoomTop - metrics.forecastTop) <= 1);
+  assert.ok(Math.abs(metrics.forecastRight - metrics.basemapRight) <= 1);
+  assert.equal(metrics.weatherLabelWidth, 1);
+  assert.ok(metrics.forecastWidth < 248);
 
   await page.locator('#forecast-panel > summary').click();
+  assert.ok(await page.locator('.forecast-label-text').evaluate(label => label.getBoundingClientRect().width > 1));
   await page.waitForFunction(() => document.querySelector('#forecast-status').textContent.startsWith('Fetched'));
   await page.locator('[data-forecast-range="10"]').click();
   assert.match(await page.locator('#forecast-caption').textContent(), /Daily totals/);
@@ -660,5 +672,12 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   assert.equal(await page.locator('#mobile-reports-menu').isVisible(), false);
   assert.equal(await page.locator('#forecast-panel').evaluate(panel => panel.open), true);
   assert.equal(await page.locator('#legend-panel').evaluate(panel => panel.open), true);
+  const desktopSpacing = await page.evaluate(() => {
+    const zoom = document.querySelector('.leaflet-control-zoom').getBoundingClientRect();
+    const legend = document.querySelector('#legend-panel').getBoundingClientRect();
+    const forecast = document.querySelector('#forecast-panel').getBoundingClientRect();
+    return { left: Math.abs(zoom.left - legend.left), top: Math.abs(zoom.top - forecast.top) };
+  });
+  assert.ok(desktopSpacing.left <= 1 && desktopSpacing.top <= 1, JSON.stringify(desktopSpacing));
   assert.deepEqual(errors, []);
 });
