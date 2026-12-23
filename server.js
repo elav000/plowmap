@@ -46,7 +46,7 @@ export function createServer({ feedIds = [], load, now } = {}) {
     const pathname = new URL(request.url, "http://localhost").pathname;
     if (pathname === "/runtime-config.js") {
       return response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" })
-        .end("export const sharedFeedIds = " + JSON.stringify(enabledFeeds.map(feed => feed.id)) + ";");
+        .end("export const sharedFeedIds = " + JSON.stringify(enabledFeeds.map(feed => feed.id)) + ";\nexport const disabledOutageFeeds = [];\nexport const disabledBasemaps = [];");
     }
     if (pathname.startsWith("/api/reports/")) {
       const result = await cache.get(pathname.slice("/api/reports/".length));

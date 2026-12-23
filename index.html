@@ -285,6 +285,8 @@
     main { flex: 1; height: auto; min-height: 0; grid-template-columns: 354px minmax(0, 1fr); }
     body.sidebar-hidden main { grid-template-columns: minmax(0, 1fr); }
     #sidebar[hidden] { display: none; }
+    .legend-item[hidden], .basemap-options button[hidden], .outage-color-controls[hidden],
+    .outage-color-controls label[hidden] { display: none; }
     aside {
       background: repeating-linear-gradient(0deg, var(--cp-bg), var(--cp-bg) 3px, var(--cp-bg-elevated) 3px, var(--cp-bg-elevated) 4px);
       border-right: 3px ridge var(--cp-border);
@@ -660,6 +662,6 @@
     </div>
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>

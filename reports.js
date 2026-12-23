@@ -1,6 +1,8 @@
-import { feeds, validateFeedData, fetchFeedRecord, FEED_TIMEOUT, REFRESH_INTERVAL } from "./feeds.js";
+import { feeds as allFeeds, validateFeedData, fetchFeedRecord, FEED_TIMEOUT, REFRESH_INTERVAL } from "./feeds.js";
 import { reportCache } from "./cache.js?v=2";
-import { sharedFeedIds } from "./runtime-config.js";
+import { sharedFeedIds, disabledOutageFeeds } from "./runtime-config.js?v=2";
+
+const feeds = allFeeds.filter(feed => !disabledOutageFeeds.includes(feed.id));
 
 const domains = {
   tracks: "winter", redmondRoutes: "winter", redmondPositions: "winter",

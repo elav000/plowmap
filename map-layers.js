@@ -1,5 +1,6 @@
 import { $, css, stamp, age, cleanText, popup, safeLink, httpsImage } from "./ui.js";
 import { HOUR, countyAlertPrefix } from "./feeds.js";
+import { disabledOutageFeeds, disabledBasemaps } from "./runtime-config.js?v=2";
 
 export function createMapLayers(map, { data, feedFetchedAt, failures }) {
   const colors = {
@@ -20,8 +21,12 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
   const labels = basemapTile("KingCo_Aerial_Overlay", "", 2);
   const terrain = basemapTile("KingCo_Hillshade", countyAttribution);
   const basemaps = { street, aerial, hybrid: L.layerGroup([aerial, labels]), terrain: L.layerGroup([terrain, labels]) };
+  for (const name of disabledBasemaps) delete basemaps[name];
   const BASEMAP_KEY = "eastside-winter-roads-basemap-v1";
-  const basemapButtons = [...document.querySelectorAll("[data-basemap]")];
+  const basemapButtons = [...document.querySelectorAll("[data-basemap]")].filter(button => {
+    button.hidden = disabledBasemaps.includes(button.dataset.basemap);
+    return !button.hidden;
+  });
   let activeBasemap;
 
   function setBasemap(name) {
@@ -117,10 +122,22 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     return initial;
   }
   const layerVisibility = loadVisibility();
+  for (const id of disabledOutageFeeds) {
+    layerVisibility[id] = false;
+    $("show-" + id).disabled = true;
+    $(id + "-summary").textContent = "Live data available on the official map.";
+    document.querySelector('[data-layer="' + id + '"]').hidden = true;
+    $(outageColorControls[id].input).closest("label").hidden = true;
+  }
+  const allOutagesDisabled = Object.keys(outageColorControls).every(id => disabledOutageFeeds.includes(id));
+  if (allOutagesDisabled) {
+    $("outages-summary").textContent = "Official maps";
+    document.querySelector(".outage-color-controls").hidden = true;
+  }
 
   function applyLayerVisibility(persist = false) {
     for (const [key, group] of Object.entries(groups)) {
-      if (layerVisibility[key]) group.addTo(map);
+      if (layerVisibility[key] && !disabledOutageFeeds.includes(key)) group.addTo(map);
       else group.remove();
     }
     for (const [category, ages] of Object.entries(trackAgeGroups)) {
@@ -162,7 +179,7 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
   }));
   $("legend-all").addEventListener("click", () => {
     const visible = !Object.values(layerVisibility).some(Boolean);
-    for (const key of Object.keys(layerVisibility)) layerVisibility[key] = visible;
+    for (const key of Object.keys(layerVisibility)) layerVisibility[key] = visible && !disabledOutageFeeds.includes(key);
     applyLayerVisibility(true);
   });
   applyLayerVisibility();
@@ -634,6 +651,7 @@ export function createMapLayers(map, { data, feedFetchedAt, failures }) {
     ];
     const counts = [];
     for (const provider of providers) {
+      if (disabledOutageFeeds.includes(provider.id)) continue;
       const group = groups[provider.id];
       group.clearLayers();
       const report = data[provider.id]?.[0];

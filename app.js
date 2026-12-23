@@ -1,9 +1,9 @@
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
 import { weatherForecast } from "./forecast.js?v=4";
-import { createMapLayers } from "./map-layers.js";
+import { createMapLayers } from "./map-layers.js?v=2";
 import { createLocationControls } from "./location.js";
-import { createReportStore } from "./reports.js";
+import { createReportStore } from "./reports.js?v=2";
 
 const plowAnimation = $("pixel-plow");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");

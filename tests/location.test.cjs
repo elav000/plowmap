@@ -17,15 +17,17 @@ const staticFiles = new Map([
   ['snowplow.png', 'image/png']
 ]);
 
-async function startTestServer() {
+async function startTestServer({ pages = false } = {}) {
   const server = createServer(async (request, response) => {
-    const filename = new URL(request.url, 'http://localhost').pathname.slice(1) || 'index.html';
+    const pathname = new URL(request.url, 'http://localhost').pathname;
+    const filename = (pages ? pathname.replace(/^\/plowmap\//, '') : pathname.slice(1)) || 'index.html';
     if (!staticFiles.has(filename)) {
       response.writeHead(404).end();
       return;
     }
     try {
-      const body = await readFile(path.join(root, filename));
+      const source = pages && filename === 'runtime-config.js' ? 'pages-config.js' : filename;
+      const body = await readFile(path.join(root, source));
       response.writeHead(200, { 'Content-Type': staticFiles.get(filename) }).end(body);
     } catch {
       response.writeHead(500).end();
@@ -233,5 +235,43 @@ test('a failed feed retains its previous report while other feeds update, and ta
   await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Partial update'));
   assert.equal(await page.locator('#camera-count').textContent(), '(3)');
   assert.match(await page.locator('#feed-issues').textContent(), /County cameras/);
+  assert.deepEqual(errors, []);
+});
+
+test('the Pages configuration works at a repository subpath with public-use restrictions', { timeout: 60000 }, async t => {
+  const { server, origin } = await startTestServer({ pages: true });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined, headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  const errors = [];
+  const restrictedRequests = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    const url = request.url();
+    if (/outagemap-data\.cloud\.coop|richardsondev\/pse-outages|KingCo_Aerial_2025/.test(url)) {
+      restrictedRequests.push(url);
+    }
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('eastside-winter-roads-basemap-v1', 'aerial');
+    localStorage.setItem('eastside-winter-roads-layer-visibility-v1', JSON.stringify({ pseOutages: true, tannerOutages: true }));
+  });
+  await page.goto(origin + '/plowmap/', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked'));
+  assert.equal(await page.locator('#basemap-current').textContent(), 'Street');
+  assert.equal(await page.locator('[data-basemap="aerial"]').evaluate(button => button.hidden), true);
+  assert.equal(await page.locator('[data-basemap="hybrid"]').evaluate(button => button.hidden), true);
+  assert.equal(await page.locator('#show-pseOutages').isDisabled(), true);
+  assert.equal(await page.locator('#show-tannerOutages').isDisabled(), true);
+  assert.equal(await page.locator('#outages-summary').textContent(), 'Official maps');
+  await page.locator('#legend-panel').evaluate(panel => { panel.open = true; });
+  await page.locator('#legend-all').click();
+  await page.locator('#legend-all').click();
+  assert.equal(await page.locator('#show-pseOutages').isChecked(), false);
+  assert.equal(await page.locator('#show-tannerOutages').isChecked(), false);
+  assert.deepEqual(restrictedRequests, []);
   assert.deepEqual(errors, []);
 });
