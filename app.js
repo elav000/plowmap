@@ -111,6 +111,42 @@ const defaults = {
 const VISIBILITY_KEY = "eastside-winter-roads-layer-visibility-v1";
 const groups = Object.fromEntries(["plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weather", "pseOutages", "tannerOutages"]
   .map(key => [key, L.layerGroup()]));
+const OUTAGE_COLORS_KEY = "eastside-winter-roads-outage-colors-v1";
+const outageColorControls = {
+  pseOutages: { property: "--cp-pse-outage", input: "pse-outage-color" },
+  tannerOutages: { property: "--cp-tanner-outage", input: "tanner-outage-color" }
+};
+const defaultOutageColors = Object.fromEntries(Object.entries(outageColorControls).map(([id, control]) => [id, css(control.property)]));
+const outageColors = { ...defaultOutageColors };
+let savedOutageColors;
+try { savedOutageColors = JSON.parse(localStorage.getItem(OUTAGE_COLORS_KEY)); } catch { /* Use the defaults. */ }
+
+function setOutageColor(id, color) {
+  if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) color = defaultOutageColors[id];
+  outageColors[id] = color.toLowerCase();
+  const control = outageColorControls[id];
+  document.documentElement.style.setProperty(control.property, outageColors[id]);
+  $(control.input).value = outageColors[id];
+  groups[id].eachLayer(layer => {
+    if (layer instanceof L.Polygon) layer.setStyle({ color: outageColors[id], fillColor: outageColors[id] });
+  });
+}
+
+function saveOutageColors() {
+  try { localStorage.setItem(OUTAGE_COLORS_KEY, JSON.stringify(outageColors)); } catch { /* Keep these colors for this session. */ }
+}
+
+for (const [id, control] of Object.entries(outageColorControls)) {
+  setOutageColor(id, savedOutageColors?.[id]);
+  $(control.input).addEventListener("input", event => {
+    setOutageColor(id, event.target.value);
+    saveOutageColors();
+  });
+}
+$("reset-outage-colors").addEventListener("click", () => {
+  for (const id of Object.keys(outageColorControls)) setOutageColor(id, defaultOutageColors[id]);
+  saveOutageColors();
+});
 const ageKeys = ["ageHour", "ageRecent", "ageOlder"];
 const trackAgeGroups = Object.fromEntries(["plows", "spreaders"].map(category => [
   category, Object.fromEntries(ageKeys.map(key => [key, L.layerGroup()]))
@@ -281,7 +317,7 @@ let tracks = [], cameraItems = [], alertItems = [], weatherItems = [];
 let refreshing = false;
 const MARKER_SIZE_KEY = "eastside-winter-roads-marker-size-v1";
 const DEFAULT_MARKER_SIZE = 80;
-const emojiMarkers = new Map();
+const resizableMarkers = new Map();
 
 function loadMarkerSize() {
   try {
@@ -656,9 +692,7 @@ const markerSymbols = {
   "reopened-pin": "✅",
   "plow-end": "🚚",
   "spreader-end": "🚚",
-  "redmond-end": "🚚",
-  "pse-outage": "⚡",
-  "tanner-outage": "🔌"
+  "redmond-end": "🚚"
 };
 
 function emojiIcon(className) {
@@ -669,10 +703,30 @@ function emojiIcon(className) {
   });
 }
 
-function emojiMarker(latlng, pane, className, label) {
-  const marker = L.marker(latlng, { pane, title: label, alt: label, icon: emojiIcon(className) });
-  emojiMarkers.set(marker, className);
+function resizableMarker(latlng, pane, label, makeIcon) {
+  const marker = L.marker(latlng, { pane, title: label, alt: label, icon: makeIcon() });
+  resizableMarkers.set(marker, makeIcon);
   return marker;
+}
+
+function emojiMarker(latlng, pane, className, label) {
+  return resizableMarker(latlng, pane, label, () => emojiIcon(className));
+}
+
+const compactCustomerCount = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+function outageCountLabel(count) {
+  if (!Number.isFinite(count) || count < 0) return "?";
+  return count < 1000 ? String(Math.round(count)) : compactCustomerCount.format(count).replace(/K$/, "k");
+}
+
+function outagePointIcon(providerId) {
+  const span = document.createElement("span");
+  span.className = "outage-point";
+  span.dataset.provider = providerId;
+  span.setAttribute("aria-hidden", "true");
+  const size = Math.round(26 * markerSize / 100);
+  return L.divIcon({ className: "", html: span, iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] });
 }
 
 function updateMarkerSize(size, persist = false) {
@@ -680,8 +734,8 @@ function updateMarkerSize(size, persist = false) {
   document.documentElement.style.setProperty("--cp-marker-scale", String(markerSize / 100));
   $("marker-size").value = markerSize;
   $("marker-size-value").textContent = markerSize + "%";
-  for (const [marker, className] of emojiMarkers) {
-    marker.setIcon(emojiIcon(className));
+  for (const [marker, makeIcon] of resizableMarkers) {
+    marker.setIcon(makeIcon());
     if (marker.isPopupOpen()) marker.getPopup().update();
   }
   if (persist) {
@@ -869,8 +923,8 @@ function renderWeather() {
 
 function renderPowerOutages() {
   const providers = [
-    { id: "pseOutages", name: "Puget Sound Energy", short: "PSE", icon: "pse-outage", color: css("--cp-pse-outage"), url: "https://www.pse.com/en/outage/outage-map/" },
-    { id: "tannerOutages", name: "Tanner Electric", short: "Tanner", icon: "tanner-outage", color: css("--cp-tanner-outage"), url: "https://tannerelectric.outagemap.coop/#/" }
+    { id: "pseOutages", name: "Puget Sound Energy", short: "PSE", url: "https://www.pse.com/en/outage/outage-map/" },
+    { id: "tannerOutages", name: "Tanner Electric", short: "Tanner", url: "https://tannerelectric.outagemap.coop/#/" }
   ];
   const counts = [];
   for (const provider of providers) {
@@ -906,10 +960,14 @@ function renderPowerOutages() {
         content.append(safeLink(provider.url, "View official outage map"));
         return content;
       };
+      const tooltip = outageCountLabel(item.customers);
+      const tooltipClass = "outage-tooltip " + provider.id;
       if (item.boundary.length >= 3) L.polygon(item.boundary, {
-        pane: "outages", color: provider.color, fillColor: provider.color, weight: 2, fillOpacity: .2, opacity: .9
-      }).bindPopup(details).addTo(group);
-      emojiMarker(item.center, "outageMarkers", provider.icon, title).bindPopup(details).addTo(group);
+        pane: "outages", color: outageColors[provider.id], fillColor: outageColors[provider.id], weight: 2, fillOpacity: .2, opacity: .85
+      }).bindTooltip(tooltip, { sticky: true, className: tooltipClass }).bindPopup(details).addTo(group);
+      const label = title + " · " + (Number.isFinite(item.customers) ? item.customers.toLocaleString() + " customers affected" : "Customer count unavailable");
+      resizableMarker(item.center, "outageMarkers", label, () => outagePointIcon(provider.id))
+        .bindTooltip(tooltip, { direction: "top", className: tooltipClass }).bindPopup(details).addTo(group);
     }
   }
   $("outages-summary").textContent = counts.join(" · ");
@@ -1044,7 +1102,7 @@ function renderList() {
 }
 
 function renderAll() {
-  emojiMarkers.clear();
+  resizableMarkers.clear();
   renderTracks();
   renderRedmondSnow();
   renderCameras();

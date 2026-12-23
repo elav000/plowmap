@@ -185,8 +185,8 @@
       --cp-spreader-track: #0a9294;
       --cp-closure-white: #ffffff;
       --cp-closure-outline: #8d1a2c;
-      --cp-pse-outage: #8852cf;
-      --cp-tanner-outage: #d34b92;
+      --cp-pse-outage: #783ac7;
+      --cp-tanner-outage: #eba522;
       --cp-marker-scale: .8;
       --cp-panel-strong: #fffdf3;
     }
@@ -314,6 +314,7 @@
     #map { border: 2px inset var(--cp-border); }
     .map-legend {
       left: 15px; bottom: 28px; border-radius: 0; border: 2px outset var(--cp-border);
+      max-height: calc(100% - 44px); overflow: auto;
       padding: 0; box-shadow: 2px 2px 0 var(--cp-border-strong); font: 11px/1.3 Verdana, Geneva, sans-serif;
     }
     .legend-body { padding: 8px 10px; }
@@ -343,9 +344,19 @@
       border: 1px solid var(--cp-closure-outline);
       background: repeating-linear-gradient(90deg, var(--cp-danger) 0 7px, var(--cp-closure-white) 7px 12px);
     }
-    .outage-swatch { display: inline-block; width: 15px; height: 9px; border: 1px solid; flex: 0 0 15px; }
-    .pse-outage-swatch { border-color: var(--cp-pse-outage); background: #8852cf33; }
-    .tanner-outage-swatch { border-color: var(--cp-tanner-outage); background: #d34b9233; }
+    .pse-outage-swatch, .outage-point[data-provider="pseOutages"], .outage-tooltip.pseOutages { --outage-color: var(--cp-pse-outage); }
+    .tanner-outage-swatch, .outage-point[data-provider="tannerOutages"], .outage-tooltip.tannerOutages { --outage-color: var(--cp-tanner-outage); }
+    .outage-swatch { display: inline-block; width: 15px; height: 9px; flex: 0 0 15px; border: 1px solid var(--outage-color); background: color-mix(in srgb, var(--outage-color) 28%, transparent); }
+    .outage-point { display: grid; place-items: center; width: 100%; height: 100%; }
+    .outage-point::before {
+      content: ""; width: calc(9px * var(--cp-marker-scale)); height: calc(9px * var(--cp-marker-scale)); border-radius: 50%;
+      background: var(--outage-color); border: 1px solid #fff; box-shadow: 0 0 1px #15213a;
+    }
+    .leaflet-tooltip.outage-tooltip {
+      background: var(--cp-surface); border: 1px solid var(--outage-color); border-radius: 0;
+      color: var(--cp-text);
+      font: bold 13px/1.2 Verdana, Geneva, sans-serif; padding: 4px 7px;
+    }
     .legend-emoji { display: inline-block; font: 15px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-align: center; }
     .map-pin.closed-pin, .map-pin.reopened-pin, .map-pin.alert-pin {
       font-size: calc(25px * var(--cp-marker-scale));
@@ -357,6 +368,10 @@
     .marker-size-control input { display: block; width: 100%; margin: 4px 0 0; accent-color: var(--cp-accent); cursor: pointer; }
     .remember-view { margin-top: 7px; font-size: 11px; gap: 5px; }
     .remember-view input { width: 13px; height: 13px; margin: 0; }
+    .outage-color-controls { display: grid; gap: 5px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--cp-border); }
+    .outage-color-controls label { justify-content: space-between; font-size: 11px; }
+    .outage-color-controls input[type="color"] { width: 36px; height: 23px; padding: 1px; cursor: pointer; border: 2px outset var(--cp-border); background: var(--cp-surface); }
+    #reset-outage-colors { justify-self: end; padding: 3px 6px; font-size: 10px; }
     .forecast-panel {
       position: absolute; top: 15px; right: 15px; z-index: 600; width: 224px;
       max-height: calc(100% - 80px); overflow: auto;
@@ -364,7 +379,7 @@
       box-shadow: 2px 2px 0 var(--cp-border-strong); font-size: 11px;
     }
     .forecast-panel > summary, .map-legend > summary, .basemap-picker > summary { cursor: pointer; padding: 7px 9px; background: var(--cp-chrome); color: var(--cp-chrome-text); font-weight: 600; font-family: "Courier New", Courier, monospace; list-style: none; display: flex; align-items: center; gap: 5px; }
-    .forecast-panel > summary { position: sticky; top: 0; z-index: 1; }
+    .forecast-panel > summary, .map-legend > summary { position: sticky; top: 0; z-index: 1; }
     .forecast-panel > summary::-webkit-details-marker, .map-legend > summary::-webkit-details-marker, .basemap-picker > summary::-webkit-details-marker { display: none; }
     .forecast-panel > summary::before, .map-legend > summary::before, .basemap-picker > summary::before { content: "▸"; }
     .forecast-panel[open] > summary::before, .map-legend[open] > summary::before, .basemap-picker[open] > summary::before { content: "▾"; }
@@ -386,7 +401,7 @@
     .leaflet-popup-content-wrapper { box-shadow: 3px 3px 0 var(--cp-border-strong); }
     .leaflet-popup-content h3 { font-family: "Courier New", Courier, monospace; }
     @media (max-width: 1050px) {
-      .map-legend { bottom: 76px; }
+      .map-legend { bottom: 76px; max-height: calc(100% - 90px); }
     }
     @media (max-width: 760px) {
       body { height: auto; }
@@ -402,7 +417,7 @@
       .brand-mark { width: 34px; height: 34px; flex-basis: 34px; font-size: 22px; }
       main { height: auto; min-height: 0; display: flex; flex-direction: column; }
       .map-wrap { order: -1; height: 51dvh; min-height: 310px; }
-      .map-legend { bottom: 88px; left: 10px; font-size: 10px; }
+      .map-legend { bottom: 88px; left: 10px; max-height: calc(100% - 102px); font-size: 10px; }
       .basemap-picker { bottom: 44px; right: 12px; }
       .forecast-panel { top: 12px; right: 12px; width: 210px; }
       .forecast-panel:not([open]) { width: 196px; }
@@ -485,11 +500,11 @@
       <section>
         <details id="outages-panel" class="sidebar-panel">
           <summary class="sidebar-summary"><span>Power outages</span><span id="outages-summary" class="panel-info collapsed-only">—</span></summary>
-          <label><input id="show-pseOutages" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">⚡</span> Puget Sound Energy</label>
+          <label><input id="show-pseOutages" type="checkbox" checked><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> Puget Sound Energy</label>
           <p id="pseOutages-summary" class="note">Checking outage feed…</p>
           <p class="note"><a href="https://www.pse.com/en/outage/outage-map/" target="_blank" rel="noopener">Official PSE outage map</a> · <a href="https://github.com/richardsondev/pse-outages" target="_blank" rel="noopener">Public data mirror</a></p>
           <hr>
-          <label><input id="show-tannerOutages" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🔌</span> Tanner Electric</label>
+          <label><input id="show-tannerOutages" type="checkbox" checked><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner Electric</label>
           <p id="tannerOutages-summary" class="note">Checking outage feed…</p>
           <p class="note"><a href="https://tannerelectric.outagemap.coop/#/" target="_blank" rel="noopener">Official Tanner outage map</a></p>
         </details>
@@ -607,8 +622,8 @@
             <button type="button" class="legend-item legend-toggle" data-layer="weather" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather station</button>
           </div>
           <div class="legend-row" style="margin-top:5px">
-            <button type="button" class="legend-item legend-toggle" data-layer="pseOutages" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⚡</span><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> PSE outages</button>
-            <button type="button" class="legend-item legend-toggle" data-layer="tannerOutages" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">🔌</span><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner outages</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="pseOutages" aria-pressed="true"><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> PSE outages</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="tannerOutages" aria-pressed="true"><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner outages</button>
             <button id="legend-all" type="button">Hide all</button>
           </div>
           <details id="legend-options" class="legend-options">
@@ -618,6 +633,11 @@
               <input id="marker-size" type="range" min="60" max="150" step="5" value="80">
             </div>
             <label class="remember-view"><input id="remember-view" type="checkbox"> Restore last map view on reload</label>
+            <div class="outage-color-controls">
+              <label for="pse-outage-color">PSE outage color <input id="pse-outage-color" type="color" value="#783ac7"></label>
+              <label for="tanner-outage-color">Tanner outage color <input id="tanner-outage-color" type="color" value="#eba522"></label>
+              <button id="reset-outage-colors" type="button">Reset colors</button>
+            </div>
           </details>
         </div>
       </details>
@@ -637,6 +657,6 @@
   <script src="forecast.js?v=2" defer></script>
   <script src="cities.js" defer></script>
   <script src="outages.js" defer></script>
-  <script src="app.js?v=3" defer></script>
+  <script src="app.js?v=5" defer></script>
 </body>
 </html>
