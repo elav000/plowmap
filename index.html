@@ -361,7 +361,8 @@
     .leaflet-tooltip.outage-tooltip {
       background: var(--cp-surface); border: 1px solid var(--outage-color); border-radius: 0;
       color: var(--cp-text);
-      font: bold 13px/1.2 Verdana, Geneva, sans-serif; padding: 4px 7px;
+      font: 12px/1.4 Verdana, Geneva, sans-serif; padding: 5px 8px;
+      width: max-content; max-width: min(340px, 76vw); white-space: normal; overflow-wrap: break-word;
     }
     .legend-emoji { display: inline-block; font: 15px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-align: center; }
     .map-pin.closed-pin, .map-pin.reopened-pin, .map-pin.alert-pin {
@@ -663,6 +664,6 @@
   <script src="forecast.js?v=2" defer></script>
   <script src="cities.js" defer></script>
   <script src="outages.js" defer></script>
-  <script src="app.js?v=7" defer></script>
+  <script src="app.js?v=8" defer></script>
 </body>
 </html>

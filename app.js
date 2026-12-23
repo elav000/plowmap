@@ -705,8 +705,9 @@ function emojiIcon(className) {
   });
 }
 
-function resizableMarker(latlng, pane, label, makeIcon) {
-  const marker = L.marker(latlng, { pane, title: label, alt: label, icon: makeIcon() });
+function resizableMarker(latlng, pane, label, makeIcon, options = {}) {
+  const marker = L.marker(latlng, { pane, title: label, alt: label, icon: makeIcon(), ...options });
+  marker.on("add", () => marker.getElement()?.setAttribute("aria-label", label));
   resizableMarkers.set(marker, makeIcon);
   return marker;
 }
@@ -800,6 +801,7 @@ function updateResizableMarker(marker, makeIcon) {
   const icon = makeIcon();
   if (marker.options.icon === icon) return;
   marker.setIcon(icon);
+  marker.getElement()?.setAttribute("aria-label", marker.options.alt);
   if (marker.isPopupOpen()) marker.getPopup().update();
 }
 
@@ -1033,14 +1035,19 @@ function renderPowerOutages() {
         content.append(safeLink(provider.url, "View official outage map"));
         return content;
       };
-      const tooltip = outageCountLabel(item.customers);
+      const countLabel = outageCountLabel(item.customers);
+      const label = title + " · " + (Number.isFinite(item.customers) ? item.customers.toLocaleString() + " customers affected" : "Customer count unavailable");
+      const tooltip = () => {
+        const content = document.createElement("span");
+        content.textContent = label;
+        return content;
+      };
       const tooltipClass = "outage-tooltip " + provider.id;
       const footprint = outageFootprint(item);
       if (footprint.area > 0) L.polygon(item.boundary, {
         pane: "outages", renderer: outageRenderer, color: outageColors[provider.id], fillColor: outageColors[provider.id], weight: 2, fillOpacity: .2, opacity: .85
       }).bindTooltip(tooltip, { sticky: true, className: tooltipClass }).bindPopup(details).addTo(group);
-      const label = title + " · " + (Number.isFinite(item.customers) ? item.customers.toLocaleString() + " customers affected" : "Customer count unavailable");
-      resizableMarker(footprint.center, "outageMarkers", label, makeOutageIcon(footprint, provider.id, tooltip))
+      resizableMarker(footprint.center, "outageMarkers", label, makeOutageIcon(footprint, provider.id, countLabel), { title: "" })
         .bindTooltip(tooltip, { direction: "top", className: tooltipClass }).bindPopup(details).addTo(group);
     }
   }
