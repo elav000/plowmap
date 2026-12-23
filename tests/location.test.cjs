@@ -997,3 +997,52 @@ test('Link shows shared stations, filters expired and unrelated alerts, and supp
   assert.equal(await station.textContent(), 'Westlake');
   assert.equal(await page.locator('.leaflet-popup-content a').count(), 2);
 });
+
+test('hidden rail and outage feeds pause independently of low data, and train badges follow icon size', { timeout: 30000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context, origin, []);
+  await context.route('**/api/link-positions.json', route => route.fulfill({ json: {
+    entity: ['100479', '2LINE'].map((route_id, i) => ({ vehicle: {
+      trip: { route_id, trip_id: String(i), direction_id: 0 }, stop_id: i ? 'E07-T2' : '623',
+      timestamp: Math.floor(Date.now() / 1000), position: { latitude: 47.61, longitude: -122.33 }
+    } }))
+  } }));
+  const page = await context.newPage();
+  const urls = [];
+  page.on('request', request => urls.push(request.url()));
+  await page.addInitScript(() => localStorage.setItem('eastside-winter-roads-layer-visibility-v1',
+    JSON.stringify({ rail: false, pseOutages: false, tannerOutages: false })));
+  await page.goto(origin);
+  const idle = () => page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  await idle();
+  const hidden = /link-positions|Sound_Transit_Link_Light_|alerts_pb|pse-outages|outagemap-data/;
+  assert.deepEqual(urls.filter(url => hidden.test(url)), []);
+  await page.click('[data-layer="rail"]');
+  const train = page.locator('.link-train.line-1');
+  await train.waitFor();
+  assert.equal(await train.locator('b').textContent(), '↓');
+  assert.equal(await page.locator('.link-train.line-2 b').textContent(), '');
+  const before = await train.boundingBox();
+  await page.locator('#marker-size').evaluate(el => { el.value = 150; el.dispatchEvent(new Event('input')); });
+  const after = await train.boundingBox();
+  assert.ok(after.width > before.width && after.height > before.height);
+  assert.equal(await train.locator('b').textContent(), '↓');
+  await idle();
+  await page.click('[data-layer="rail"]');
+  await page.click('[data-layer="pseOutages"]');
+  await idle();
+  assert.ok(urls.some(url => url.includes('pse-outages')));
+  assert.ok(!urls.some(url => url.includes('outagemap-data')));
+  await page.click('[data-layer="pseOutages"]');
+  urls.length = 0;
+  await page.click('#refresh');
+  await idle();
+  assert.deepEqual(urls.filter(url => hidden.test(url)), []);
+  await page.click('#low-data-toggle');
+  await idle();
+  assert.ok(urls.some(url => url.includes('outagemap-data')));
+});

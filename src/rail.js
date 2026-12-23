@@ -88,6 +88,7 @@ export function createRailLayer(map, group, reports, feedData) {
     const counts = [];
     for (const [id, label] of [["railMap", "Routes"], ["railAlerts", "Alerts"]]) {
       if (!reports.activeFeedIds.includes(id)) status.push(label + " disabled in Providers");
+      else if (reports.paused(id)) status.push(label + " paused while hidden");
       else if (reports.failures.has(id)) status.push(label + (feedData(id) ? " cached" : " unavailable"));
       else if (!feedData(id)) status.push("Loading " + label.toLowerCase() + "…");
     }

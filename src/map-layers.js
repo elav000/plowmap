@@ -144,6 +144,9 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
   }
 
   function applyLayerVisibility(persist = false) {
+    const hidden = ["pseOutages", "tannerOutages"].filter(id => !layerVisibility[id]);
+    if (!layerVisibility.rail) hidden.push("railMap", "railAlerts");
+    reports.setHiddenFeeds(hidden);
     for (const [key, group] of Object.entries(groups)) {
       if (layerVisibility[key] && !disabledOutageFeeds.includes(key)) group.addTo(map);
       else group.remove();
@@ -364,6 +367,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
   function resizableMarker(latlng, pane, label, makeIcon, options = {}) {
     const marker = L.marker(latlng, { pane, title: label, alt: label, icon: makeIcon(), ...options });
     marker.on("add", () => marker.getElement()?.setAttribute("aria-label", label));
+    if (pane === "trains") marker.once("remove", () => resizableMarkers.delete(marker));
     resizableMarkers.set(marker, makeIcon);
     return marker;
   }
@@ -705,6 +709,11 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
       group.clearLayers();
       const report = feedData(provider.id)?.[0];
       const summary = $(provider.id + "-summary");
+      if (reports.paused(provider.id) && reports.activeFeedIds.includes(provider.id)) {
+        summary.textContent = "Updates paused while hidden";
+        counts.push(provider.short + " paused");
+        continue;
+      }
       if (!report) {
         summary.textContent = !reports.activeFeedIds.includes(provider.id) ? "Disabled in Providers" : failures.has(provider.id) ? "Feed unavailable" : "Checking outage feed…";
         counts.push(provider.short + " —");
@@ -882,7 +891,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
     }
   });
   return {
-    setTrainsEnabled: createTrainLayer(map, groups.rail),
+    setTrainsEnabled: createTrainLayer(map, groups.rail, resizableMarker, () => markerSize / 100),
     renderDomain, showRail, showItem, showOutage, distanceToAlert, formatDistance, setTilesEnabled,
     get cameraItems() { return cameraItems; },
     get alertItems() { return alertItems; },

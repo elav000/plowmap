@@ -46,6 +46,25 @@ export function createReportStore({ onUpdate, onStatus, lowData = false, feedIds
   let pending = null;
   let controller;
   let started = false;
+  let hiddenFeeds = new Set();
+  const inFlight = new Map();
+  const paused = id => !lowData && hiddenFeeds.has(id);
+
+  function setHiddenFeeds(ids) {
+    const changed = selectedIds.filter(id => !lowData && paused(id) !== ids.includes(id));
+    const resumed = changed.some(id => paused(id));
+    hiddenFeeds = new Set(ids);
+    for (const [id, task] of inFlight) {
+      if (paused(id)) task.abort();
+    }
+    if (!started || !changed.length) return;
+    for (const domain of new Set(changed.map(id => domains[id]))) onUpdate(domain);
+    onStatus();
+    if (resumed && !document.hidden) {
+      // Wait for any cancelled requests to release their feed locks.
+      void Promise.resolve(pending).then(() => refresh());
+    }
+  }
 
   function current(feed) {
     if (feedFetchedAt.has(feed.id)) {
@@ -118,7 +137,11 @@ export function createReportStore({ onUpdate, onStatus, lowData = false, feedIds
     onStatus();
   }
 
-  async function updateFeed(feed, force, requestedAt, signal) {
+  async function updateFeed(feed, force, requestedAt, batchSignal) {
+    if (paused(feed.id)) return;
+    const task = new AbortController();
+    inFlight.set(feed.id, task);
+    const signal = AbortSignal.any([task.signal, batchSignal]);
     async function update() {
       const [stored, storedRetry] = await Promise.all([
         reportCache.read(feed.id), reportCache.read("retry:" + feed.id)
@@ -168,6 +191,7 @@ export function createReportStore({ onUpdate, onStatus, lowData = false, feedIds
       // A busy or suspended tab may hold the lock. Let the next normal refresh try again.
       if (!signal.aborted && error.name !== "TimeoutError") console.warn(feed.name, error);
     } finally {
+      inFlight.delete(feed.id);
       onStatus();
     }
   }
@@ -231,7 +255,7 @@ export function createReportStore({ onUpdate, onStatus, lowData = false, feedIds
   }
 
   return {
-    data, feedFetchedAt, failures, sources: reportSources, restore, refresh, start, setMode,
+    paused, setHiddenFeeds, data, feedFetchedAt, failures, sources: reportSources, restore, refresh, start, setMode,
     get activeFeedIds() { return [...selectedIds]; },
     get refreshing() { return pending !== null; }
   };

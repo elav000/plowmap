@@ -112,8 +112,10 @@ Map preferences and saved reports are stored locally in the browser. With locati
 
 ## Live trains
 
+Hiding Link in the legend pauses station, route, alert and train requests. Hiding either outage provider pauses its requests separately. Showing a layer again reuses fresh reports and refreshes stale ones. Low data uses its own provider choices regardless of map visibility.
+
 The full map requests `./api/link-positions.json` every 20 seconds while the Link layer is visible and the browser is online. Green markers show the 1 Line and blue markers show the 2 Line. Positions expire after two minutes. A missing marker does not establish whether a train is running.
 
 `npm start` serves this endpoint with a 15-second in-memory cache. For static hosting, configure a same-origin GET proxy at that path for [Sound Transit vehicle positions](https://feeds.soundtransit.org/vehicle_positions.json). Return the original GTFS Realtime JSON. Restrict the destination to this one URL, verify upstream TLS, and omit browser cookies and authorization headers. Without a proxy, disable live trains in **Providers** to skip the request.
 
-Arrows show route direction. The 1 Line uses north/south. The 2 Line switches between north/south and east/west at International District/Chinatown. When stopped there, the arrow shows the departing direction. The popup uses the standard stop order, which may differ during service changes. Update platform pairs in `src/link-stops.js` from the [Sound Transit schedule](https://www.soundtransit.org/GTFS-rail/40_gtfs.zip) when station patterns change.
+Side-facing trains point east or west. Front-facing trains carry a north or south arrow. **Legend → Map options → Icon size** scales train badges. The 1 Line uses north/south. The 2 Line switches between north/south and east/west at International District/Chinatown. When stopped there, the arrow shows the departing direction. The popup uses the standard stop order, which may differ during service changes. Update platform pairs in `src/link-stops.js` from the [Sound Transit schedule](https://www.soundtransit.org/GTFS-rail/40_gtfs.zip) when station patterns change.

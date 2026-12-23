@@ -433,7 +433,7 @@ function renderList() {
 function updateReportStatus() {
   syncMobileMenu();
   const { refreshing, feedFetchedAt } = reports;
-  const activeIds = new Set(reports.activeFeedIds);
+  const activeIds = new Set(reports.activeFeedIds.filter(id => !reports.paused(id)));
   const failures = new Map([...reports.failures].filter(([id]) => activeIds.has(id)));
   const times = [...feedFetchedAt].filter(([id]) => activeIds.has(id)).map(([, time]) => time);
   scheduleLowDataRender();

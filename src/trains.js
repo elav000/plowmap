@@ -48,7 +48,7 @@ export function linkTrains(data, now = Date.now()) {
   return trains;
 }
 
-export function createTrainLayer(map, rail) {
+export function createTrainLayer(map, rail, resizableMarker, getScale) {
   const status = $("train-status");
   const markers = new Map();
   let ready = false;
@@ -67,19 +67,31 @@ export function createTrainLayer(map, rail) {
       const travel = trainDirection(train);
       const title = train.line + " Line train";
       let marker = markers.get(id);
-      if (!marker || marker.options.title !== title) {
+      if (!marker || marker.options.line !== train.line) {
         marker?.remove();
-        const icon = L.divIcon({ className: "link-train line-" + train.line,
-          html: "<i></i>" + train.line + "<span></span>", iconSize: [46, 23], iconAnchor: [23, 33], popupAnchor: [0, -32] });
-        marker = L.marker(train.point, { icon, title, pane: "trains" }).addTo(map);
+        const face = document.createElement("span");
+        face.innerHTML = "<i></i><b></b>" + train.line;
+        const makeIcon = () => {
+          const scale = getScale();
+          return L.divIcon({
+            className: "link-train line-" + train.line, html: face,
+            iconSize: [40 * scale, 28 * scale], iconAnchor: [20 * scale, 28 * scale + 10],
+            popupAnchor: [0, -28 * scale - 10]
+          });
+        };
+        marker = resizableMarker(train.point, "trains", title, makeIcon, { line: train.line }).addTo(map);
         markers.set(id, marker);
       } else marker.setLatLng(train.point);
       const badge = marker.getElement();
+      const horizontal = travel.arrow === "←" || travel.arrow === "→";
       const emoji = badge.querySelector("i");
-      emoji.textContent = travel.arrow === "←" || travel.arrow === "→" ? "🚄" : "🚆";
+      emoji.textContent = horizontal ? "🚄" : "🚆";
       emoji.style.transform = travel.arrow === "→" ? "scaleX(-1)" : "";
-      badge.querySelector("span").textContent = travel.arrow || "";
-      badge.title = [title, travel.description, travel.station].filter(Boolean).join(" · ");
+      badge.querySelector("b").textContent = horizontal ? "" : travel.arrow || "";
+      const description = [title, travel.description, travel.station].filter(Boolean).join(" · ");
+      badge.title = marker.options.title = description;
+      marker.options.alt = description;
+      badge.setAttribute("aria-label", description);
       const content = popup(title, [
         train.label && "Train " + train.label, travel.description,
         travel.station || (train.stopped && "Stopped at station"), travel.next,

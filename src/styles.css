@@ -574,13 +574,12 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  border: 2px solid white;
-  border-radius: 6px;
+  border: max(1px, calc(2px * var(--cp-marker-scale))) solid white;
+  border-radius: calc(6px * var(--cp-marker-scale));
   color: white;
   background: #007655;
   box-shadow: 0 1px 4px #0009;
-  font: bold 13px/1 sans-serif;
+  font: bold calc(16px * var(--cp-marker-scale))/1 sans-serif;
 }
 .link-train.line-2 { background: #1751aa; }
 
@@ -620,5 +619,25 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   pointer-events: none;
 }
 .rail-close .link-station span, .link-station:is(:hover, :focus) span { display: block; }
-.link-train span { font: bold 17px/1 sans-serif; }
-.link-train i { font-style: normal; }
+.link-train span {
+  display: flex;
+  align-items: center;
+  gap: .12em;
+  position: relative;
+}
+.link-train i {
+  display: grid;
+  place-items: center;
+  width: 1.1em;
+  font: 1.25em/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+.link-train b {
+  position: absolute;
+  left: 0;
+  width: 1.1em;
+  text-align: center;
+  font: 900 1.25em/1 sans-serif;
+  color: white;
+  -webkit-text-stroke: 3px #101b32;
+  paint-order: stroke fill;
+}
