@@ -28,7 +28,7 @@ function outageGeometry(item) {
   return { type: "Polygon", coordinates: [coordinates] };
 }
 
-export function createLowDataView({ map, reports, layers, locationControls, forecastEnabled, onOutageSelect }) {
+export function createLowDataView({ reports, layers, locationControls, forecastEnabled, onOutageSelect }) {
   let outageLimit = PAGE_SIZE;
   let alertLimit = PAGE_SIZE;
 
@@ -55,8 +55,7 @@ export function createLowDataView({ map, reports, layers, locationControls, fore
 
   function render() {
     const selected = new Set(reports.activeFeedIds);
-    const view = locationControls.savedView || map.getCenter();
-    const place = locationControls.savedView ? "Saved view" : "Map center";
+    const { view, place } = locationControls.nearbyLocation;
     $("low-data-context").textContent = place + " · " + view.lat.toFixed(3) + ", " + view.lng.toFixed(3);
     $("low-data-status").textContent = !navigator.onLine ? "Offline · showing stored reports"
       : reports.refreshing ? "Refreshing priority feeds…" : "Selected sources · priority reports";

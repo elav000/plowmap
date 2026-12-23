@@ -4,7 +4,9 @@
 
 ## Features
 
-- Search for any of King County's 39 incorporated cities or look up unincorporated communities. Selecting a place centers the map and updates the local forecast.
+- In **Location**, enter a street number and street name with the city or ZIP code. The full map sends submitted street addresses to King County and shows candidate addresses when a match is uncertain. Select a result to zoom in and update the forecast. You can also search for communities or choose from the 39 incorporated cities if a lookup fails.
+- In low-data mode, **Locate me** uses browser geolocation. The city picker works offline. Selecting a city or device location changes the nearby reports for this session. **Saved view** returns to your saved center.
+- Click the moving snowplow to stop it. Right-click the stopped plow or focus it and press Shift+F10 to open the **Snowplow garage**. Pick a local image or a direct image URL, add up to five trailing plows, adjust the snow pile and set speed from 0.25× to 3×. Click **Apply**, then click the plow to resume. **Defaults** and **Apply** restore the original truck. Local images are resized and stored in the browser. URL images load from their hosts. Low-data mode displays the ASCII convoy.
 - Countywide reported plowing and spreading tracks from the past 12 hours, colored by treatment with solid and dashed age styles.
 - Redmond city roads colored using the city’s reported hours since plowing, with the same age styles as county tracks. City route popups include the source and approximate plowing time.
 - Last reported vehicle markers from Redmond GPS and county treatment-track endpoints. County markers estimate the last location of recorded treatment activity; Redmond markers use the city’s GPS reports.
@@ -24,10 +26,11 @@
 
 `cities.js` defines the coverage region, city bounds, and default place. The map owns the startup location and hands its selected center to `forecast.js`. The forecast panel can intentionally request a device location independently.
 
-The app uses native JavaScript modules and requires no build step.
+The application modules and stylesheet live in [src/](src/). The root `index.html` loads them directly without a build step.
 
 | Module | Responsibility |
 | --- | --- |
+| `plow.js` | Header animation and saved garage settings |
 | `app.js` | Dashboard layout, sidebar and application wiring |
 | `cities.js`, `location.js` | Coverage, default location, city search and saved views |
 | `feeds.js`, `outages.js` | Provider requests, pagination, normalization and validation |
@@ -82,6 +85,7 @@ The server listens on `127.0.0.1:8765` by default. Set `PLOWMAP_PORT` or `PLOWMA
 | Tanner Electric outages | [Tanner outage map](https://tannerelectric.outagemap.coop/#/) and [public outage feed](https://outagemap-data.cloud.coop/tannerelectric/Hosted_Outage_Map/summary.json) |
 | Local precipitation forecast | [Open-Meteo forecast API](https://open-meteo.com/en/docs) |
 | City map extents | [King County incorporated area boundaries](https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/CITY_KC_AREA_446/FeatureServer/0) |
+| Street addresses | [King County address points locator](https://gismaps.kingcounty.gov/arcgis/rest/services/Address/Address_Points_locator/GeocodeServer) |
 | Community lookup | [Open-Meteo geocoding API](https://open-meteo.com/en/docs/geocoding-api) |
 | Map tiles | [King County Generic Base](https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer), [2025 aerial imagery](https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_Aerial_2025/MapServer), [aerial road labels](https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_Aerial_Overlay/MapServer), [hillshade](https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_Hillshade/MapServer) |
 

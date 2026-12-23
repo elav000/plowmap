@@ -5,11 +5,11 @@ import { nextRetry } from "./retry.js";
 import { feeds, fetchFeedRecord, REFRESH_INTERVAL } from "./feeds.js?v=2";
 
 const files = new Map([
-  ["index.html", "text/html"], ["snowplow.png", "image/png"],
+  ["src/styles.css", "text/css"], ["index.html", "text/html"], ["snowplow.png", "image/png"],
   ["vendor/leaflet/leaflet.js", "text/javascript"], ["vendor/leaflet/leaflet.css", "text/css"],
   ...["layers-2x", "layers", "marker-icon-2x", "marker-icon", "marker-shadow"].map(name => ["vendor/leaflet/images/" + name + ".png", "image/png"]),
-  ...["app", "cache", "cities", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
-    .map(name => [name + ".js", "text/javascript"])
+  ...["app", "plow", "cache", "cities", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
+    .map(name => ["src/" + name + ".js", "text/javascript"])
 ]);
 
 export function createSharedFeedCache(enabledFeeds, {
@@ -51,7 +51,7 @@ export function createServer({ feedIds = [], load, now } = {}) {
   return createHttpServer(async (request, response) => {
     if (request.method !== "GET") return response.writeHead(405, { Allow: "GET" }).end();
     const pathname = new URL(request.url, "http://localhost").pathname;
-    if (pathname === "/runtime-config.js") {
+    if (pathname === "/src/runtime-config.js") {
       return response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" })
         .end("export const sharedFeedIds = " + JSON.stringify(enabledFeeds.map(feed => feed.id)) + ";\nexport const disabledOutageFeeds = [];\nexport const disabledBasemaps = [];");
     }
@@ -65,7 +65,7 @@ export function createServer({ feedIds = [], load, now } = {}) {
     const filename = pathname === "/" ? "index.html" : pathname.slice(1);
     if (!files.has(filename)) return response.writeHead(404).end();
     try {
-      const body = await readFile(new URL(filename, import.meta.url));
+      const body = await readFile(new URL("../" + filename, import.meta.url));
       response.writeHead(200, {
         "Content-Type": files.get(filename), "Cache-Control": "no-cache"
       }).end(body);

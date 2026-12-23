@@ -6,18 +6,7 @@ import { createLocationControls } from "./location.js?v=4";
 import { createReportStore, reportSources } from "./reports.js?v=4";
 import { createProviderControls } from "./providers.js";
 import { createLowDataView } from "./low-data.js?v=2";
-
-const plowAnimation = $("pixel-plow");
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-function pausePixelPlow(paused) {
-  plowAnimation.setAttribute("aria-pressed", String(paused));
-  plowAnimation.title = paused ? "Click to resume the plow" : "Click to pause the plow";
-}
-
-pausePixelPlow(reducedMotion.matches);
-plowAnimation.addEventListener("click", () => pausePixelPlow(plowAnimation.getAttribute("aria-pressed") !== "true"));
-reducedMotion.addEventListener("change", event => pausePixelPlow(event.matches));
+import { setupPlow } from "./plow.js";
 
 const mobileLayout = window.matchMedia("(max-width: 760px)");
 const LOW_DATA_KEY = "eastside-winter-roads-low-data-v1";
@@ -31,6 +20,7 @@ function updateLowDataPresentation() {
   $("low-data-toggle").setAttribute("aria-pressed", String(lowDataMode));
 }
 updateLowDataPresentation();
+const plow = setupPlow();
 const SIDEBAR_VISIBILITY_KEY = "eastside-winter-roads-sidebar-visible-v1";
 function layoutKey(key) {
   return key + (mobileLayout.matches ? "-mobile" : "");
@@ -245,7 +235,7 @@ mobileLayout.addEventListener("change", () => {
   toggleSidebar(readSidebarVisibility(), false);
 });
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && mobileLayout.matches && sidebarVisible) {
+  if (event.key === "Escape" && mobileLayout.matches && sidebarVisible && !document.querySelector("dialog[open]")) {
     toggleSidebar(false);
     $("sidebar-toggle").focus();
   }
@@ -285,9 +275,9 @@ const reports = createReportStore({
   onStatus: updateReportStatus
 });
 const layers = createMapLayers(map, reports, { tilesEnabled: !lowDataMode });
-const locationControls = createLocationControls(map, renderList);
+const locationControls = createLocationControls(map, renderList, lowDataMode);
 const lowDataView = createLowDataView({
-  map, reports, layers, locationControls, forecastEnabled,
+  reports, layers, locationControls, forecastEnabled,
   onOutageSelect(providerId, item, updatedAt) {
     setLowDataMode(false);
     if (mobileLayout.matches && sidebarVisible) toggleSidebar(false);
@@ -335,6 +325,8 @@ function setLowDataMode(enabled, persist = true) {
   }
   updateLowDataPresentation();
   updateSidebarVisibility();
+  locationControls.setLowData(enabled);
+  plow.render();
   layers.setTilesEnabled(!enabled);
   applyProviderSettings();
 }

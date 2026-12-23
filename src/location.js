@@ -2,13 +2,31 @@ import { $ } from "./ui.js";
 import { cityViews, defaultPlaceName, regionView } from "./cities.js?v=3";
 import { weatherForecast } from "./forecast.js?v=7";
 
-export function createLocationControls(map, onChange) {
+export function createLocationControls(map, onChange, lowData) {
   let selectedPlace = defaultPlaceName;
   const VIEW_STORAGE_KEY = "eastside-winter-roads-view-v1";
   const LAST_VIEW_KEY = "eastside-winter-roads-last-view-v1";
   const startupModes = ["last", "county", "saved", "location"];
   let locationRequest = 0;
   let recordingView = false;
+  let nearbyOverride = null;
+  let searchController;
+  const fallback = $("city-fallback");
+
+  function setLowData(enabled) {
+    lowData = enabled;
+    cancelLocationRequest();
+    $("city-form").hidden = enabled;
+    fallback.hidden = !enabled;
+    $("location-status").textContent = enabled
+      ? "Choose a city, use your device location or restore a saved view."
+      : "Search for a city, community or King County street address.";
+  }
+
+  function offerCities(message) {
+    fallback.hidden = false;
+    $("location-status").textContent = message + " Choose a city or use Locate me.";
+  }
 
   function validSavedView(view) {
     return view && Number.isFinite(view.lat) && Math.abs(view.lat) <= 85.05 &&
@@ -74,6 +92,12 @@ export function createLocationControls(map, onChange) {
 
   function cancelLocationRequest() {
     locationRequest++;
+    searchController?.abort();
+    $("address-choices").replaceChildren();
+    $("low-location-status").textContent = "";
+    $("low-locate").disabled = false;
+    fallback.hidden = !lowData;
+    fallback.value = "";
     $("city-go").disabled = false;
     if ($("locate").disabled) {
       $("locate").disabled = false;
@@ -93,43 +117,56 @@ export function createLocationControls(map, onChange) {
   function restoreView() {
     if (!viewSettings.saved) return;
     const view = viewSettings.saved;
+    nearbyOverride = null;
     applyView(view, "Saved view");
     $("location-status").textContent = "Showing your saved map view.";
+  }
+
+  function locationMessage(message) {
+    $("location-status").textContent = message;
+    if (lowData) $("low-location-status").textContent = message;
   }
 
   function locate() {
     cancelLocationRequest();
     if (!navigator.geolocation) {
-      $("location-status").textContent = "This browser does not support location access.";
+      locationMessage("This browser does not support location access.");
       return;
     }
     const request = ++locationRequest;
     $("locate").disabled = true;
-    $("location-status").textContent = "Requesting your location…";
+    $("low-locate").disabled = true;
+    locationMessage("Requesting your location…");
     navigator.geolocation.getCurrentPosition(position => {
       if (request !== locationRequest) return;
       $("locate").disabled = false;
+      $("low-locate").disabled = false;
       const { latitude, longitude, accuracy } = position.coords;
       map.closePopup();
+      nearbyOverride = { place: "My location", view: { lat: latitude, lng: longitude } };
       updatePlace("My location", false);
       map.setView([latitude, longitude], 14, { animate: false });
       syncForecastToMap("Your location");
-      $("location-status").textContent = "Centered on your location" + (Number.isFinite(accuracy) ? " (accuracy about " + Math.round(accuracy) + " m)." : ".");
+      locationMessage("Centered on your location" + (Number.isFinite(accuracy) ? " (accuracy about " + Math.round(accuracy) + " m)." : "."));
+      onChange();
     }, error => {
       if (request !== locationRequest) return;
       $("locate").disabled = false;
+      $("low-locate").disabled = false;
       const messages = {
         1: "Location permission was denied. You can save a map view manually.",
         2: "Your location is unavailable. You can save a map view manually.",
         3: "Location lookup timed out. You can try again or save a view."
       };
-      $("location-status").textContent = messages[error.code] || "Unable to locate you.";
+      locationMessage(messages[error.code] || "Unable to locate you.");
     }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
   }
 
+  $("low-locate").addEventListener("click", locate);
   $("locate").addEventListener("click", locate);
   $("save-view").addEventListener("click", () => {
     cancelLocationRequest();
+    nearbyOverride = null;
     const view = currentView();
     const persisted = saveViewSettings({ saved: view, startup: "saved" });
     updateViewControls();
@@ -167,6 +204,7 @@ export function createLocationControls(map, onChange) {
     selectedPlace = name;
     $("place-summary").textContent = name;
     $("city-input").value = namedPlace ? name : "";
+    if (lowData) fallback.value = Object.hasOwn(cityViews, name) ? name : "";
   }
 
   function syncForecastToMap(label) {
@@ -176,9 +214,11 @@ export function createLocationControls(map, onChange) {
 
   function centerOnCity(name) {
     cancelLocationRequest();
+    nearbyOverride = null;
     updatePlace(name);
     map.closePopup();
     map.fitBounds(cityViews[name], { padding: [18, 18], maxZoom: 14, animate: false });
+    if (recordingView) nearbyOverride = { place: name, view: map.getCenter() };
     syncForecastToMap(name === regionView.name ? name + " map center" : name);
     $("location-status").textContent = "Centered on " + name + ".";
     rememberLastView();
@@ -188,11 +228,61 @@ export function createLocationControls(map, onChange) {
     const option = document.createElement("option");
     option.value = name;
     $("city-list").append(option);
+    fallback.add(new Option(name, name));
   }
 
-  async function searchCity(event) {
+  fallback.addEventListener("change", () => {
+    if (fallback.value) centerOnCity(fallback.value);
+  });
+
+  function centerOnAddress(candidate) {
+    cancelLocationRequest();
+    map.closePopup();
+    nearbyOverride = { place: "Selected address", view: { lat: candidate.location.y, lng: candidate.location.x } };
+    updatePlace(candidate.address);
+    map.setView([candidate.location.y, candidate.location.x], 16, { animate: false });
+    syncForecastToMap("Selected address");
+    rememberLastView();
+    $("location-status").textContent = "Centered on " + candidate.address + ".";
+  }
+
+  async function searchAddress(term, request, signal) {
+    const params = new URLSearchParams({ SingleLine: term, outSR: "4326", maxLocations: "5", f: "json" });
+    const locator = "https://gismaps.kingcounty.gov/arcgis/rest/services/Address/Address_Points_locator/GeocodeServer";
+    const response = await fetch(locator + "/findAddressCandidates?" + params, {
+      signal, cache: "no-store"
+    });
+    if (!response.ok) throw new Error("Address service unavailable");
+    const result = await response.json();
+    if (request !== locationRequest) return;
+    if (!Array.isArray(result.candidates)) throw new Error("Invalid address response");
+    const region = L.latLngBounds(regionView.bounds);
+    const candidates = result.candidates.filter(candidate =>
+      candidate.address && candidate.score >= 85 && Number.isFinite(candidate.location?.x) &&
+      Number.isFinite(candidate.location?.y) && region.contains([candidate.location.y, candidate.location.x]));
+    if (!candidates.length) {
+      offerCities("No matching address. Check the street number, city and ZIP code.");
+      return;
+    }
+    if (candidates.length === 1 && candidates[0].score >= 98) {
+      centerOnAddress(candidates[0]);
+      return;
+    }
+    $("location-status").textContent = "Choose an address or refine your search.";
+    for (const candidate of candidates) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = candidate.address;
+      button.addEventListener("click", () => centerOnAddress(candidate));
+      $("address-choices").append(button);
+    }
+  }
+
+  async function searchLocation(event) {
     event.preventDefault();
-    const term = $("city-input").value.trim().replace(/,?\s+(?:WA|Washington)$/i, "").trim();
+    const input = $("city-input").value.trim();
+    const isAddress = /^\d/.test(input);
+    const term = isAddress ? input : input.replace(/,?\s+(?:WA|Washington)$/i, "").trim();
     if (!term) return;
     const names = Object.keys(cityViews);
     const exact = names.find(name => name.toLowerCase() === term.toLowerCase());
@@ -206,12 +296,22 @@ export function createLocationControls(map, onChange) {
       return;
     }
     cancelLocationRequest();
+    if (lowData || !navigator.onLine) {
+      offerCities("Online search is unavailable.");
+      return;
+    }
     const request = ++locationRequest;
+    searchController = new AbortController();
+    const signal = AbortSignal.any([searchController.signal, AbortSignal.timeout(12000)]);
     $("city-go").disabled = true;
     $("location-status").textContent = "Looking up " + term + "…";
     try {
+      if (isAddress) {
+        await searchAddress(term, request, signal);
+        return;
+      }
       const params = new URLSearchParams({ name: term + ", Washington", count: "25", language: "en", countryCode: "US" });
-      const response = await fetch("https://geocoding-api.open-meteo.com/v1/search?" + params, { signal: AbortSignal.timeout(12000) });
+      const response = await fetch("https://geocoding-api.open-meteo.com/v1/search?" + params, { signal });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const result = await response.json();
       if (request !== locationRequest) return;
@@ -221,24 +321,30 @@ export function createLocationControls(map, onChange) {
       const place = places.find(candidate => candidate.name.toLowerCase() === term.toLowerCase()) ||
         (places.length === 1 ? places[0] : null);
       if (!place) {
-        $("location-status").textContent = places.length > 1
+        offerCities(places.length > 1
           ? "Enter a more specific city or community name."
-          : "No matching King County city or community found.";
+          : "No matching King County city or community found.");
         return;
       }
       map.closePopup();
+      nearbyOverride = { place: place.name, view: { lat: place.latitude, lng: place.longitude } };
       updatePlace(place.name);
       map.setView([place.latitude, place.longitude], 13, { animate: false });
       syncForecastToMap(place.name);
       $("location-status").textContent = "Centered on " + place.name + ".";
       rememberLastView();
     } catch {
-      if (request === locationRequest) $("location-status").textContent = "Place lookup unavailable. Try a city from the suggestions.";
+      if (request === locationRequest) offerCities(isAddress ? "King County address lookup unavailable." : "Place lookup unavailable.");
     } finally {
       if (request === locationRequest) $("city-go").disabled = false;
     }
   }
-  $("city-form").addEventListener("submit", searchCity);
+  $("city-form").addEventListener("submit", searchLocation);
+  $("city-input").addEventListener("input", () => {
+    cancelLocationRequest();
+    $("location-status").textContent = "Include the city or ZIP code for a street address.";
+  });
+  setLowData(lowData);
   updateViewControls();
   if (viewSettings.startup === "saved") restoreView();
   else if (viewSettings.startup === "last" && viewSettings.last) {
@@ -258,5 +364,13 @@ export function createLocationControls(map, onChange) {
     onChange();
   });
   if (viewSettings.startup === "location") locate();
-  return { get savedView() { return viewSettings.saved; } };
+  return {
+    setLowData,
+    get savedView() { return viewSettings.saved; },
+    get nearbyLocation() {
+      if (nearbyOverride) return nearbyOverride;
+      if (viewSettings.saved) return { view: viewSettings.saved, place: "Saved view" };
+      return { view: map.getCenter(), place: "Map center" };
+    }
+  };
 }

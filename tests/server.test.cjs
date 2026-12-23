@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
 test('shared caching coalesces requests, preserves stale data, and retries after cooldown', async () => {
-  const { createSharedFeedCache } = await import('../server.js');
+  const { createSharedFeedCache } = await import('../src/server.js');
   let now = 1000;
   let calls = 0;
   let failing = false;
@@ -36,7 +36,7 @@ test('shared caching coalesces requests, preserves stale data, and retries after
 });
 
 test('the optional server exposes only explicitly enabled shared feeds', async t => {
-  const { createServer } = await import('../server.js');
+  const { createServer } = await import('../src/server.js');
   const server = createServer({
     feedIds: ['weather'],
     load: async feed => ({ id: feed.id, fetchedAt: Date.now(), data: [] })
@@ -44,7 +44,7 @@ test('the optional server exposes only explicitly enabled shared feeds', async t
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const origin = 'http://127.0.0.1:' + server.address().port;
-  assert.match(await (await fetch(origin + '/runtime-config.js')).text(), /\["weather"\]/);
+  assert.match(await (await fetch(origin + '/src/runtime-config.js')).text(), /\["weather"\]/);
   assert.equal((await fetch(origin + '/api/reports/weather')).status, 200);
   assert.equal((await fetch(origin + '/api/reports/pseOutages')).status, 404);
   assert.equal((await fetch(origin + '/package.json')).status, 404);
@@ -52,7 +52,7 @@ test('the optional server exposes only explicitly enabled shared feeds', async t
 });
 
 test('retry intervals grow, have a maximum, and honor a provider Retry-After', async () => {
-  const { nextRetry, httpError } = await import('../retry.js');
+  const { nextRetry, httpError } = await import('../src/retry.js');
   let state = null;
   for (const [index, expected] of [100, 200, 400, 500, 500].entries()) {
     state = nextRetry(state, null, { now: 1000, initialDelay: 100, maxDelay: 500, random: () => 0 });
@@ -67,7 +67,7 @@ test('retry intervals grow, have a maximum, and honor a provider Retry-After', a
 });
 
 test('shared cache backs off cold failures and resets the delay after recovery', async () => {
-  const { createSharedFeedCache } = await import('../server.js');
+  const { createSharedFeedCache } = await import('../src/server.js');
   let now = 1000;
   let calls = 0;
   let failing = true;

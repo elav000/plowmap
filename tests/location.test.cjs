@@ -11,12 +11,9 @@ const staticFiles = new Map([
   ['vendor/leaflet/leaflet.js', 'text/javascript'],
   ['vendor/leaflet/leaflet.css', 'text/css'],
   ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
-  ['app.js', 'text/javascript'],
-  ['cache.js', 'text/javascript'],
-  ['cities.js', 'text/javascript'],
-  ['forecast.js', 'text/javascript'],
-  ['outages.js', 'text/javascript'],
-  ...['feeds', 'reports', 'runtime-config', 'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => [name + '.js', 'text/javascript']),
+  ['src/styles.css', 'text/css'],
+  ...['app', 'plow', 'cache', 'cities', 'forecast', 'outages', 'feeds', 'reports', 'runtime-config',
+    'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => ['src/' + name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
 
@@ -29,7 +26,7 @@ async function startTestServer({ pages = false } = {}) {
       return;
     }
     try {
-      const source = pages && filename === 'runtime-config.js' ? 'pages-config.js' : filename;
+      const source = pages && filename === 'src/runtime-config.js' ? 'src/pages-config.js' : filename;
       const body = await readFile(path.join(root, source));
       response.writeHead(200, { 'Content-Type': staticFiles.get(filename) }).end(body);
     } catch {
@@ -236,7 +233,7 @@ test('a failed feed retains its previous report while other feeds update, and ta
   assert.equal(countyRequests, 2, 'a reload must respect the persisted cooldown');
 
   const { retryAt, failureCount } = await page.evaluate(async () =>
-    (await import('/cache.js?v=2')).reportCache.read('retry:countyCameras'));
+    (await import('/src/cache.js?v=2')).reportCache.read('retry:countyCameras'));
   assert.equal(failureCount, 1);
   await page.locator('#refresh').click();
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
@@ -247,7 +244,7 @@ test('a failed feed retains its previous report while other feeds update, and ta
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
   assert.equal(countyRequests, 3);
   const secondRetry = await page.evaluate(async () =>
-    (await import('/cache.js?v=2')).reportCache.read('retry:countyCameras'));
+    (await import('/src/cache.js?v=2')).reportCache.read('retry:countyCameras'));
   assert.equal(secondRetry.failureCount, 2);
   assert.ok(secondRetry.retryAt - secondRetry.fetchedAt >= 10 * 60000);
 
@@ -257,7 +254,7 @@ test('a failed feed retains its previous report while other feeds update, and ta
   await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked') && !document.querySelector('#refresh').disabled);
   assert.equal(countyRequests, 4);
   const recovered = await page.evaluate(async () =>
-    (await import('/cache.js?v=2')).reportCache.read('retry:countyCameras'));
+    (await import('/src/cache.js?v=2')).reportCache.read('retry:countyCameras'));
   assert.equal(recovered.failureCount, 0);
   assert.equal(recovered.retryAt, 0);
   assert.deepEqual(errors, []);
@@ -559,7 +556,7 @@ test('cold browser failures are shared by waiting tabs and recover after cooldow
     assert.match(await page.locator('#feed-issues').textContent(), /County cameras \(unavailable\)/);
   }
   assert.equal(requests, 1);
-  const retry = await second.evaluate(async () => (await import('/cache.js?v=2')).reportCache.read('retry:countyCameras'));
+  const retry = await second.evaluate(async () => (await import('/src/cache.js?v=2')).reportCache.read('retry:countyCameras'));
   assert.equal(retry.failureCount, 1);
   assert.ok(retry.retryAt - retry.fetchedAt >= 899000, 'honor Retry-After when a provider advertises it');
   failing = false;
@@ -590,7 +587,7 @@ test('forecast failure backoff survives reloads and location changes', { timeout
   const page = await context.newPage();
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(async () => {
-    const { reportCache } = await import('/cache.js?v=2');
+    const { reportCache } = await import('/src/cache.js?v=2');
     return Boolean((await reportCache.read('retry:forecast'))?.failureCount);
   });
   assert.equal(calls, 1);
@@ -601,7 +598,7 @@ test('forecast failure backoff survives reloads and location changes', { timeout
   await page.waitForFunction(() => document.querySelector('#forecast-location').textContent === 'Bellevue' &&
     document.querySelector('#forecast-status').textContent.includes('Retrying later'));
   assert.equal(calls, 1);
-  const retry = await page.evaluate(async () => (await import('/cache.js?v=2')).reportCache.read('retry:forecast'));
+  const retry = await page.evaluate(async () => (await import('/src/cache.js?v=2')).reportCache.read('retry:forecast'));
   failing = false;
   await page.evaluate(time => { Date.now = () => time; }, retry.retryAt + 1);
   await page.locator('#refresh').click();
@@ -858,4 +855,93 @@ test('low data prioritizes nearby outages, preserves cached reports offline, and
   assert.match(await page.locator('#low-outage-status').textContent(), /Cached/);
   assert.equal(requests.length, 0);
   assert.deepEqual(errors, []);
+});
+
+test('addresses resolve or offer local choices, and low data uses device or built-in locations', { timeout: 30000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext({
+    geolocation: { latitude: 47.52, longitude: -122.21 }, permissions: ['geolocation']
+  });
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  const lookups = [];
+  page.on('request', request => {
+    if (/findAddressCandidates|geocoding-api/.test(request.url())) lookups.push(request.url());
+  });
+  const match = { address: '400 BROAD ST, Seattle, WA, 98109', score: 100, location: { x: -122.3493, y: 47.6205 } };
+  await context.route('**/findAddressCandidates?*', route => {
+    const input = new URL(route.request().url()).searchParams.get('SingleLine');
+    if (input === '999 Missing') return route.abort();
+    const candidates = input === '400 Broad St' ? [match] : [match, { ...match, address: 'Second choice' }];
+    return route.fulfill({ json: { candidates }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto(origin);
+  async function search(value) {
+    await page.fill('#city-input', value);
+    await page.click('#city-go');
+    await page.waitForFunction(() => !document.querySelector('#city-go').disabled);
+  }
+  await search('400 Broad St');
+  assert.equal(await page.inputValue('#city-input'), match.address);
+  await page.click('#save-view');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('eastside-winter-roads-view-v1')).saved);
+  assert.equal(saved.zoom, 16);
+  assert.equal(saved.lat, match.location.y);
+  await search('123 Main St');
+  assert.equal(await page.locator('#address-choices button').count(), 2);
+  await page.click('#address-choices button:last-child');
+  assert.equal(await page.inputValue('#city-input'), 'Second choice');
+  await search('999 Missing');
+  assert.ok(await page.isVisible('#city-fallback'));
+  await page.selectOption('#city-fallback', 'Bellevue');
+  assert.equal(await page.inputValue('#city-input'), 'Bellevue');
+  await page.click('#low-data-toggle');
+  assert.ok(await page.isHidden('#city-form'));
+  await page.selectOption('#city-fallback', 'Redmond');
+  await page.waitForFunction(() => document.querySelector('#low-data-context').textContent.startsWith('Redmond'));
+  await page.click('#low-locate');
+  await page.waitForFunction(() => document.querySelector('#low-data-context').textContent.includes('47.520, -122.210'));
+  assert.equal(lookups.length, 3);
+  await page.click('#restore-view');
+  await page.waitForFunction(() => document.querySelector('#low-data-context').textContent.startsWith('Saved view'));
+});
+
+test('paused plow garage saves a local image and convoy, supports URL and reset', { timeout: 30000 }, async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  await page.goto(origin);
+  const truck = page.locator('#pixel-plow');
+  const garage = page.locator('#plow-dialog');
+  await truck.click({ button: 'right' });
+  await page.setInputFiles('#plow-file', path.join(root, 'snowplow.png'));
+  await page.press('#plow-count', 'ArrowRight');
+  await page.press('#plow-snow', 'End');
+  await page.press('#plow-speed', 'End');
+  await garage.locator('.primary').click();
+  await garage.waitFor({ state: 'hidden' });
+  await page.reload();
+  assert.equal(await truck.locator('img').count(), 2);
+  assert.match(await truck.locator('img').first().getAttribute('src'), /^data:image\/png/);
+  assert.equal(await truck.evaluate(t => t.getAnimations()[0].playbackRate), 3);
+  assert.ok((await truck.locator('.snow-bank').boundingBox()).width > 0);
+  await truck.click({ button: 'right' });
+  await page.fill('#plow-url', origin + '/snowplow.png');
+  await garage.locator('.primary').click();
+  await garage.waitFor({ state: 'hidden' });
+  assert.equal(await truck.locator('img').first().getAttribute('src'), origin + '/snowplow.png');
+  await truck.click({ button: 'right' });
+  await page.click('#plow-reset');
+  await garage.locator('.primary').click();
+  assert.equal(await truck.locator('img').count(), 1);
+  assert.equal(await truck.getAttribute('aria-pressed'), 'true');
+  await truck.click();
+  assert.equal(await truck.getAttribute('aria-pressed'), 'false');
 });

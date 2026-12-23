@@ -16,13 +16,15 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 Open [localhost:8765](http://localhost:8765) and leave the terminal running. Press **Ctrl+C** to stop the server.
 
-1. Open **Location** and enter a city or choose **Locate me**. On a phone, open **Reports** first.
+1. Open **Location** and enter a King County street address or city, or choose **Locate me**. On a phone, open **Reports** first.
 2. Pan and zoom to your area, then choose **Save view** to start there next time.
 3. Use **Legend** to show or hide map layers. Use **Providers** to choose which feeds the app downloads. The map and low-data view remember separate selections.
 
 ## Using a slow connection
 
 Choose **Low data** to skip map tiles and see outages within 10 miles of your saved view or map center, followed by road alerts sorted by distance. Select **View on map** to open an outage’s details.
+
+In this mode, use **Locate me** or pick a built-in city under **Location**. Address and community searches require the full map.
 
 If you lose internet access, keep the local server running and use the same browser to read previously cached reports. Check the timestamps to see how old they are. Live updates and map tiles require a connection.
 
