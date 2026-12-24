@@ -917,7 +917,7 @@ test('addresses resolve or offer local choices, and low data uses device or buil
   await page.waitForFunction(() => document.querySelector('#low-data-context').textContent.startsWith('Saved view'));
 });
 
-test('paused plow garage saves a local image and convoy, supports URL and reset', { timeout: 30000 }, async t => {
+test('paused plow garage saves custom images and built-in vehicles in a convoy, and supports reset', { timeout: 30000 }, async t => {
   const { server, origin } = await startTestServer();
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
@@ -949,8 +949,27 @@ test('paused plow garage saves a local image and convoy, supports URL and reset'
   await page.selectOption('#plow-style', 'train');
   await garage.locator('.primary').click();
   await page.reload();
-  assert.match(await truck.locator('img').first().getAttribute('src'), /^data:image\/svg/);
+  const trainImage = await truck.locator('img').first().getAttribute('src');
+  assert.match(trainImage, /^data:image\/svg/);
   await truck.click({ button: 'right' });
+  assert.equal(await page.locator('#plow-style option[value="golf"]').count(), 1);
+  await page.selectOption('#plow-style', 'golf');
+  await garage.locator('.primary').click();
+  await garage.waitFor({ state: 'hidden' });
+  await page.reload();
+  const golfImages = truck.locator('img');
+  assert.equal(await golfImages.count(), 2);
+  const golfImage = await golfImages.first().getAttribute('src');
+  assert.match(golfImage, /^data:image\/svg/);
+  assert.notEqual(golfImage, trainImage);
+  assert.ok(await golfImages.first().evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
+  await page.click('#low-data-toggle');
+  const ascii = truck.locator('.ascii-plow').first();
+  assert.ok(await ascii.isVisible());
+  assert.match(await ascii.textContent(), /_o_+o_/);
+  await page.click('#low-data-toggle');
+  await truck.click({ button: 'right' });
+  assert.equal(await page.inputValue('#plow-style'), 'golf');
   await page.click('#plow-reset');
   await garage.locator('.primary').click();
   assert.equal(await truck.locator('img').count(), 1);
@@ -1018,8 +1037,11 @@ test('hidden rail and outage feeds pause independently of low data, and train ba
   const context = await browser.newContext();
   await mockPublicServices(context, origin, []);
   await context.route('**/api/link-positions.json', route => route.fulfill({ json: {
-    entity: ['100479', '2LINE'].map((route_id, i) => ({ vehicle: {
-      trip: { route_id, trip_id: String(i), direction_id: 0 }, stop_id: i ? 'E07-T2' : '623',
+    entity: [
+      ['100479', '623', 0], ['100479', '623', 1],
+      ['2LINE', 'E07-T2', 0], ['2LINE', 'E07-T2', 1], ['100479', '623', undefined]
+    ].map(([route_id, stop_id, direction_id], i) => ({ vehicle: {
+      trip: { route_id, trip_id: String(i), direction_id }, stop_id,
       timestamp: Math.floor(Date.now() / 1000), position: { latitude: 47.61, longitude: -122.33 }
     } }))
   } }));
@@ -1034,11 +1056,28 @@ test('hidden rail and outage feeds pause independently of low data, and train ba
   const hidden = /link-positions|Sound_Transit_Link_Light_|alerts_pb|pse-outages|outagemap-data/;
   assert.deepEqual(urls.filter(url => hidden.test(url)), []);
   await page.click('[data-layer="rail"]');
-  const train = page.locator('.link-train.line-1');
-  await train.waitFor();
-  assert.equal(await train.locator('b').textContent(), '↓');
-  assert.equal(await page.locator('.link-train.line-2 b').textContent(), '');
-  assert.doesNotMatch(await train.textContent(), /[12]/);
+  const byDirection = direction => page.locator(`.link-train[aria-label*="${direction}"]`);
+  const train = byDirection('Southbound');
+  const arrowhead = badge => badge.locator('.train-heading');
+  const arrowheadSize = badge => arrowhead(badge).evaluate(el => getComputedStyle(el).fontSize);
+  assert.equal(await arrowheadSize(train), '9.6px');
+  for (const [direction, glyph] of [
+    ['Southbound', '▾'], ['Northbound', '▴'], ['Eastbound', '▸'], ['Westbound', '◂']
+  ]) {
+    const badge = byDirection(direction);
+    const emoji = badge.locator('i');
+    assert.equal(await emoji.textContent(), '🚆');
+    assert.equal(await emoji.evaluate(el => getComputedStyle(el).transform), 'none');
+    assert.equal(await arrowhead(badge).textContent(), glyph);
+    const icon = await emoji.boundingBox();
+    const tip = await arrowhead(badge).boundingBox();
+    const pin = await badge.boundingBox();
+    assert.ok(tip.y >= icon.y + icon.height && tip.y + tip.height <= pin.y + pin.height);
+    assert.ok(tip.height < icon.height);
+  }
+  const unknown = page.locator('.link-train.line-1:not([aria-label*="bound"])');
+  assert.equal(await unknown.textContent(), '🚆');
+  assert.equal(await arrowhead(unknown).isVisible(), false);
   assert.match(await train.getAttribute('aria-label'), /1 Line train/);
   await page.locator('#train-1-color').evaluate(el => { el.value = '#bb2211'; el.dispatchEvent(new Event('input')); });
   assert.equal(await train.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(187, 34, 17)');
@@ -1047,7 +1086,9 @@ test('hidden rail and outage feeds pause independently of low data, and train ba
   await page.locator('#marker-size').evaluate(el => { el.value = 150; el.dispatchEvent(new Event('input')); });
   const after = await train.boundingBox();
   assert.ok(after.width > before.width && after.height > before.height);
-  assert.equal(await train.locator('b').textContent(), '↓');
+  assert.equal(await arrowhead(train).textContent(), '▾');
+  assert.ok(await arrowhead(train).isVisible());
+  assert.equal(await arrowheadSize(train), '18px');
   await idle();
   await page.click('[data-layer="rail"]');
   await page.click('[data-layer="pseOutages"]');

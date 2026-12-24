@@ -621,27 +621,17 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   pointer-events: none;
 }
 .rail-close .link-station span, .link-station:is(:hover, :focus) span { display: block; }
-.link-train span {
-  display: flex;
-  align-items: center;
-  position: relative;
-}
-.link-train i {
+.train-face {
   display: grid;
-  place-items: center;
-  width: 1.1em;
-  font: 1.25em/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  justify-items: center;
 }
-.link-train b {
-  position: absolute;
-  left: 0;
-  width: 1.1em;
-  text-align: center;
-  font: 900 1.25em/1 sans-serif;
-  color: white;
-  -webkit-text-stroke: 3px #101b32;
-  paint-order: stroke fill;
+.train-face i {
+  font: 1.05em/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
+.train-heading {
+  font: bold .75em/.58 sans-serif;
+}
+.train-heading:empty { display: none; }
 
 .link-station.rail-warning::after {
   content: "⚠️";

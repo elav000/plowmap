@@ -15,13 +15,35 @@ const train = "data:image/svg+xml," + encodeURIComponent(`
     <path fill="#597593" d="M15 6h1v9h-1zM21 6h1v9h-1zM7 16h2v1H7zM32 16h2v1h-2z"/>
   </svg>`);
 
+// Original pixel-art Mk4 Golf: lowered hatchback, rear wing, and neon underglow.
+const golf = "data:image/svg+xml," + encodeURIComponent(`
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 18" shape-rendering="crispEdges">
+    <path fill="#11e9c2" opacity=".55" d="M5 16h32v1H5zM9 17h26v1H9z"/>
+    <path fill="#14213b" d="M2 4h8V3h14v1h3v1h2v2h2v1h5v1h3v2h2v4h-5v2h-5v-2H13v2H8v-2H3v-2H2V8h3V6H2z"/>
+    <path fill="#a5e632" d="M6 8h1V6h3V4h14v1h3v1h2v2h2v1h5v1h3v2h1v2h-3v-2h-2v-1h-4v1h-2v2H14v-2h-2v-1H8v1H6v2H4v-2H3V9h3z"/>
+    <path fill="#243950" d="M10 6h4v3H8V8h1V7h1zM15 5h8v1h3v1h2v2H15z"/>
+    <path fill="#64b5b9" d="M11 6h3v1h-3zM16 5h7v1h3v1H16z"/>
+    <path fill="#eaff83" d="M5 9h3v1H5zM16 10h12v1H16zM31 9h5v1h-5z"/>
+    <path fill="#629d23" d="M15 12h13v2H15zM37 13h3v1h-3z"/>
+    <path fill="#ff5371" d="M3 9h3v2H3z"/><path fill="#fff8cd" d="M36 10h3v2h-3z"/>
+    <path fill="#a8b5c5" d="M9 13h3v3H9zM32 13h3v3h-3z"/>
+    <path fill="#465870" d="M10 14h1v1h-1zM33 14h1v1h-1z"/>
+  </svg>`);
+
+const presets = new Map([
+  ["train", { image: train, ascii: "  __/\\_____  \n |[] [] [] \\_\n O========O>" }],
+  ["golf", { image: golf, ascii: "   ______\n _/[]___\\__\n|_o______o_|" }]
+]);
+
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved && typeof saved.image === "string" && /^(?:$|https?:\/\/|data:image\/png;base64,)/i.test(saved.image) &&
         [saved.count, saved.snow].every(value => Number.isInteger(value) && value >= 0 && value <= 5) &&
         Number.isFinite(saved.speed) && saved.speed >= .25 && saved.speed <= 3) {
-      if (!["custom", "train", "plow"].includes(saved.style)) saved.style = saved.image ? "custom" : "plow";
+      if (saved.style !== "custom" && saved.style !== "plow" && !presets.has(saved.style)) {
+        saved.style = saved.image ? "custom" : "plow";
+      }
       return saved;
     }
   } catch { /* Use the original truck. */ }
@@ -75,14 +97,14 @@ export function setupPlow() {
     const animation = truck.getAnimations()[0];
     const previousFront = initial ? innerWidth * .32 : truck.getBoundingClientRect().right;
     truck.replaceChildren();
+    const preset = presets.get(settings.style);
     for (let i = 0; i <= settings.count; i++) {
       const copy = unit.cloneNode(true);
       const img = copy.querySelector("img");
-      if (settings.style === "train") {
-        img.src = train;
-        copy.querySelector(".ascii-plow").textContent = "  __/\\_____  \n |[] [] [] \\_\n O========O>";
-      }
-      if (settings.style === "custom" && settings.image && !document.body.classList.contains("low-data")) {
+      if (preset) {
+        img.src = preset.image;
+        copy.querySelector(".ascii-plow").textContent = preset.ascii;
+      } else if (settings.style === "custom" && settings.image && !document.body.classList.contains("low-data")) {
         img.addEventListener("error", () => { img.src = "snowplow.png"; }, { once: true });
         img.src = settings.image;
       }

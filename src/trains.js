@@ -2,6 +2,7 @@ import { junction, linkStops } from "./link-stops.js";
 import { $, popup } from "./ui.js";
 
 const lifetime = 120000;
+const arrowheads = { "↑": "▴", "↓": "▾", "←": "◂", "→": "▸" };
 const clock = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Los_Angeles", timeStyle: "medium"
 });
@@ -70,7 +71,9 @@ export function createTrainLayer(map, rail, resizableMarker, getScale) {
       if (!marker || marker.options.line !== train.line) {
         marker?.remove();
         const face = document.createElement("span");
-        face.innerHTML = "<i></i><b></b>";
+        face.className = "train-face";
+        face.setAttribute("aria-hidden", "true");
+        face.innerHTML = '<i>🚆</i><span class="train-heading"></span>';
         const makeIcon = () => {
           const scale = getScale();
           return L.divIcon({
@@ -83,11 +86,7 @@ export function createTrainLayer(map, rail, resizableMarker, getScale) {
         markers.set(id, marker);
       } else marker.setLatLng(train.point);
       const badge = marker.getElement();
-      const horizontal = travel.arrow === "←" || travel.arrow === "→";
-      const emoji = badge.querySelector("i");
-      emoji.textContent = horizontal ? "🚄" : "🚆";
-      emoji.style.transform = travel.arrow === "→" ? "scaleX(-1)" : "";
-      badge.querySelector("b").textContent = horizontal ? "" : travel.arrow || "";
+      badge.querySelector(".train-heading").textContent = arrowheads[travel.arrow] || "";
       const description = [title, travel.description, travel.station].filter(Boolean).join(" · ");
       badge.title = marker.options.title = description;
       marker.options.alt = description;
