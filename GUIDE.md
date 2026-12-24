@@ -13,7 +13,7 @@
 - Last reported vehicle markers from Redmond GPS and county treatment-track endpoints. County markers estimate the last location of recorded treatment activity; Redmond markers use the city’s GPS reports.
 - Traffic camera snapshots supplied by King County, Redmond, and WSDOT. Click a map marker or camera in the list.
 - Collapsible map legend with independent layer and track-age toggles, Hide all / Show all, and adjustable emoji marker size. Legend, visibility and size preferences are saved in local storage.
-- Street, 2025 aerial imagery, hybrid aerial with road labels, and terrain basemaps from King County, with a saved basemap preference.
+- Street, 2025 aerial imagery, hybrid aerial with road labels, and terrain basemaps from King County, plus an optional OpenStreetMap street map. The app starts with King County Street and remembers your choice. OpenStreetMap tiles load only when selected and are subject to the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
 - Collapsible sidebar panels, with report counts, expand/collapse-all controls, and a full-width map mode. On phones the map initially fills the available screen, with a Reports menu that opens each section separately. The legend and forecast open in touch-friendly panels, and a compact basemap dropdown stays anchored in the lower-right corner. Mobile visibility preferences are saved separately from desktop preferences.
 - Local reported road closures with red-and-white striped lines, reopening notices with green check markers, other alerts, and WSDOT weather-station readings.
 - Independent PSE and Tanner Electric power-outage overlays with interactive shaded polygons, tiny dots for point-only outages, and compact customer counts inside polygons that are large enough at the current zoom or on hover. Causes and estimated restoration times are included when available. Provider colors can be changed in Map options and are saved in local storage. The PSE overlay reads a public snapshot archive because PSE's own API restricts cross-origin browser access. Each provider's report timestamp is shown, including when the source is older than 30 minutes.
@@ -58,7 +58,7 @@ Set `PLOWMAP_BROWSER` to the path of an installed Chromium-based browser executa
 
 GitHub Actions runs the test suite on pushes and pull requests to `main`. The project is intended for local use, and automatic GitHub Pages publishing has been disabled.
 
-The example `pages-config.js` restricts public hosting to official utility outage links and street and terrain basemaps while public-use rights for the outage overlays and licensed aerial imagery are being confirmed. The local version uses `runtime-config.js`.
+The example `pages-config.js` uses official utility outage links and disables aerial and hybrid imagery on public hosting while public-use rights for the outage overlays and licensed aerial imagery are being confirmed. The local version uses `runtime-config.js`.
 
 ## Optional shared feed cache
 

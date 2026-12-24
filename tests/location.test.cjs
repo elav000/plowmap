@@ -293,7 +293,7 @@ test('the Pages configuration works at a repository subpath with public-use rest
   await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked'));
   const basemapPicker = page.getByRole('combobox', { name: 'Map style' });
   assert.equal(await basemapPicker.inputValue(), 'street');
-  assert.deepEqual(await basemapPicker.locator('option').evaluateAll(options => options.map(option => option.value)), ['street', 'terrain']);
+  assert.deepEqual(await basemapPicker.locator('option').evaluateAll(options => options.map(option => option.value)), ['street', 'osm', 'terrain']);
   await basemapPicker.selectOption('terrain');
   assert.equal(await basemapPicker.inputValue(), 'terrain');
   assert.equal(await page.locator('#show-pseOutages').isDisabled(), true);
@@ -670,7 +670,8 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   assert.ok(metrics.forecastWidth < 248);
   assert.equal(await page.locator('#legend-panel > summary').textContent(), 'Legend');
   const basemapPicker = page.getByRole('combobox', { name: 'Map style' });
-  assert.deepEqual(await basemapPicker.locator('option').evaluateAll(options => options.map(option => option.value)), ['street', 'aerial', 'hybrid', 'terrain']);
+  assert.deepEqual(await basemapPicker.locator('option').evaluateAll(options => options.map(option => option.value)), ['street', 'osm', 'aerial', 'hybrid', 'terrain']);
+  assert.equal(await basemapPicker.inputValue(), 'street');
   const pickerBounds = await basemapPicker.boundingBox();
   for (const value of ['aerial', 'hybrid', 'terrain']) {
     await basemapPicker.selectOption(value);
@@ -714,12 +715,25 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   assert.equal(await page.locator('.map-wrap').evaluate(el => el.inert), false);
   assert.match(await page.locator('.leaflet-popup-content').textContent(), /Phone test camera/);
 
+  const osmTile = /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/;
+  const tileRequest = page.waitForRequest(osmTile);
+  await basemapPicker.selectOption('osm');
+  assert.equal((await tileRequest).headers().referer, origin + '/');
+  assert.deepEqual(await basemapPicker.boundingBox(), pickerBounds);
+  const osmCredit = page.locator('.leaflet-control-attribution').getByRole('link', { name: 'OpenStreetMap' });
+  assert.ok(await osmCredit.isVisible());
+  await page.click('#low-data-toggle');
+  assert.equal(await osmCredit.count(), 0);
+  assert.equal(await page.locator('.leaflet-tile-pane img').count(), 0);
+  await page.click('#low-data-toggle');
+  assert.ok(await osmCredit.isVisible());
   await page.locator('#sidebar-toggle').click();
   await page.locator('[data-mobile-report="resources-panel"]').click();
   await page.reload({ waitUntil: 'domcontentloaded' });
   assert.equal(await page.locator('#resources-panel').isVisible(), true);
   await page.locator('#sidebar-toggle').click();
-  assert.equal(await basemapPicker.inputValue(), 'terrain');
+  assert.equal(await basemapPicker.inputValue(), 'osm');
+  assert.ok(await osmCredit.isVisible());
 
   await page.setViewportSize({ width: 320, height: 568 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
@@ -742,6 +756,7 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   assert.ok(desktopSpacing.left <= 1 && desktopSpacing.top <= 1, JSON.stringify(desktopSpacing));
   const desktopPickerBounds = await basemapPicker.boundingBox();
   await basemapPicker.selectOption('street');
+  assert.equal(await osmCredit.count(), 0);
   assert.deepEqual(await basemapPicker.boundingBox(), desktopPickerBounds);
   const before = await page.evaluate(async () => {
     const { map } = await import(document.querySelector('script[type=module]').src);

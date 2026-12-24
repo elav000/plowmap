@@ -57,7 +57,11 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
   const aerial = basemapTile("KingCo_Aerial_2025", aerialAttribution);
   const labels = basemapTile("KingCo_Aerial_Overlay", "", 2);
   const terrain = basemapTile("KingCo_Hillshade", countyAttribution);
-  const basemaps = { street, aerial, hybrid: L.layerGroup([aerial, labels]), terrain: L.layerGroup([terrain, labels]) };
+  const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  });
+  const basemaps = { street, osm, aerial, hybrid: L.layerGroup([aerial, labels]), terrain: L.layerGroup([terrain, labels]) };
   for (const name of disabledBasemaps) delete basemaps[name];
   const BASEMAP_KEY = "eastside-winter-roads-basemap-v1";
   const basemapSelect = $("basemap-select");
