@@ -851,6 +851,7 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   await page.locator('#legend-panel > summary').click();
 
   await page.locator('#sidebar-toggle').click();
+  assert.equal(await page.locator('#sidebar-toggle').textContent(), '← Maps');
   assert.equal(await page.locator('#mobile-reports-menu button').count(), 6);
   assert.equal(await page.locator('#mobile-reports-menu').isVisible(), true);
   assert.equal(await page.locator('.map-wrap').evaluate(el => el.inert), true);
@@ -873,6 +874,9 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   assert.ok(await osmCredit.isVisible());
   await page.click('#low-data-toggle');
   assert.equal(await osmCredit.count(), 0);
+  await page.click('#sidebar-toggle');
+  assert.equal(await page.locator('#sidebar-toggle').textContent(), '← Low data');
+  await page.click('#sidebar-toggle');
   assert.equal(await page.locator('.leaflet-tile-pane img').count(), 0);
   await page.click('#low-data-toggle');
   assert.ok(await osmCredit.isVisible());
@@ -1081,6 +1085,43 @@ test('addresses resolve or offer local choices, and low data uses device or buil
   await page.waitForFunction(() => document.querySelector('#low-data-context').textContent.startsWith('Saved view'));
 });
 
+test('header starts with one centered, stationary vehicle and moves only on click', async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ reducedMotion: 'no-preference' });
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  await page.goto(origin);
+  const truck = page.locator('#pixel-plow');
+  const center = () => truck.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return box.x + box.width / 2;
+  });
+  assert.equal(await truck.getAttribute('aria-pressed'), 'true');
+  assert.equal(await truck.locator('.plow-unit').count(), 1);
+  assert.equal((await truck.locator('.snow-bank').boundingBox()).width, 0);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({width, height: 800});
+    assert.ok(Math.abs(await center() - width / 2) < 1);
+  }
+  await truck.click({button:'right'});
+  assert.equal(await page.inputValue('#plow-speed'), '0');
+  assert.equal(await page.inputValue('#plow-snow'), '0');
+  await page.click('#plow-dialog .primary');
+  await page.reload();
+  assert.equal(await truck.evaluate(el => el.getAnimations()[0].playbackRate), 0);
+  await truck.click();
+  await page.waitForFunction(() => document.querySelector('#pixel-plow').getBoundingClientRect().left > innerWidth / 2 - 25, null, {timeout:2000});
+  await truck.press('Enter');
+  assert.equal(await truck.getAttribute('aria-pressed'), 'true');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForTimeout(100);
+  assert.equal(await truck.getAttribute('aria-pressed'), 'true');
+});
+
 test('paused plow garage saves custom images and built-in vehicles in a convoy, and supports reset', { timeout: 30000 }, async t => {
   const { server, origin } = await startTestServer();
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
@@ -1103,6 +1144,7 @@ test('paused plow garage saves custom images and built-in vehicles in a convoy, 
   assert.equal(await truck.locator('img').count(), 2);
   assert.match(await truck.locator('img').first().getAttribute('src'), /^data:image\/png/);
   assert.equal(await truck.evaluate(t => t.getAnimations()[0].playbackRate), 3);
+  assert.equal(await truck.getAttribute('aria-pressed'), 'true');
   assert.ok((await truck.locator('.snow-bank').boundingBox()).width > 0);
   await truck.click({ button: 'right' });
   await page.fill('#plow-url', origin + '/snowplow.png');
@@ -1135,6 +1177,7 @@ test('paused plow garage saves custom images and built-in vehicles in a convoy, 
   await truck.click({ button: 'right' });
   assert.equal(await page.inputValue('#plow-style'), 'golf');
   await page.click('#plow-reset');
+  assert.equal(await page.inputValue('#plow-speed'), '0');
   await garage.locator('.primary').click();
   assert.equal(await truck.locator('img').count(), 1);
   assert.equal(await truck.getAttribute('aria-pressed'), 'true');

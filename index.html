@@ -22,7 +22,7 @@
   <header>
     <h1>King County Roads &amp; Rail</h1>
     <button id="refresh" class="primary">Refresh</button>
-    <div class="plow-lane"><button id="pixel-plow" class="pixel-plow" type="button" aria-label="Pause snowplow animation" title="Click to pause the plow"><span class="plow-unit"><img draggable="false" referrerpolicy="no-referrer" src="snowplow.png" width="84" height="36" alt=""><span class="ascii-plow" aria-hidden="true">  ____  __
+    <div class="plow-lane"><button id="pixel-plow" class="pixel-plow" type="button" aria-pressed="true" aria-label="Start vehicle animation" title="Click to start or right-click to customize"><span class="plow-unit"><img draggable="false" referrerpolicy="no-referrer" src="snowplow.png" width="84" height="36" alt=""><span class="ascii-plow" aria-hidden="true">  ____  __
  |____||__]_|
   O----O   \_&gt;</span></span><span class="snow-bank" aria-hidden="true"></span></button></div>
     <div class="pane-tools">
@@ -328,7 +328,8 @@
         <label for="plow-snow">Extra snow <output id="snow-value"></output></label>
         <input type="range" id="plow-snow" min="0" max="5">
         <label for="plow-speed">Speed <output id="speed-value"></output></label>
-        <input type="range" id="plow-speed" min="0.25" max="3" step="0.25">
+        <input type="range" id="plow-speed" min="0" max="3" step="0.25" value="0">
+        <p class="note">At 0×, click the parked vehicle to drive at 1×.</p>
         <p class="note" id="plow-status" role="status"></p>
       </div>
       <div class="provider-actions">

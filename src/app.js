@@ -6,7 +6,7 @@ import { createLocationControls } from "./location.js?v=5";
 import { createReportStore, reportSources } from "./reports.js?v=5";
 import { createProviderControls } from "./providers.js?v=2";
 import { createLowDataView } from "./low-data.js?v=3";
-import { setupPlow } from "./plow.js";
+import { setupPlow } from "./plow.js?v=2";
 
 const mobileLayout = window.matchMedia("(max-width: 760px)");
 const LOW_DATA_KEY = "eastside-winter-roads-low-data-v1";

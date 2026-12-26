@@ -1,7 +1,7 @@
 import { $ } from "./ui.js";
 
 const key = "eastside-winter-roads-plow-v1";
-const defaults = { style: "plow", image: "", count: 0, snow: 0, speed: 1 };
+const defaults = { style: "plow", image: "", count: 0, snow: 0, speed: 0 };
 
 // Original pixel-art train, on the same 42 by 18 grid as the plow.
 const train = "data:image/svg+xml," + encodeURIComponent(`
@@ -40,7 +40,7 @@ function loadSettings() {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved && typeof saved.image === "string" && /^(?:$|https?:\/\/|data:image\/png;base64,)/i.test(saved.image) &&
         [saved.count, saved.snow].every(value => Number.isInteger(value) && value >= 0 && value <= 5) &&
-        Number.isFinite(saved.speed) && saved.speed >= .25 && saved.speed <= 3) {
+        Number.isFinite(saved.speed) && saved.speed >= 0 && saved.speed <= 3) {
       if (saved.style !== "custom" && saved.style !== "plow" && !presets.has(saved.style)) {
         saved.style = saved.image ? "custom" : "plow";
       }
@@ -87,15 +87,21 @@ export function setupPlow() {
   let draftImage;
   let revision = 0;
 
+  function updateSpeed() {
+    const animation = truck.getAnimations()[0];
+    if (animation) animation.playbackRate = settings.speed || (truck.getAttribute("aria-pressed") === "true" ? 0 : 1);
+  }
+
   function pause(paused) {
     truck.setAttribute("aria-pressed", String(paused));
-    truck.title = paused ? "Click to resume or right-click to customize" : "Click to pause the vehicle";
+    updateSpeed();
+    truck.title = paused ? "Click to start or right-click to customize" : "Click to pause the vehicle";
     truck.setAttribute("aria-label", truck.title);
   }
 
   function render(initial = false) {
     const animation = truck.getAnimations()[0];
-    const previousFront = initial ? innerWidth * .32 : truck.getBoundingClientRect().right;
+    const previousFront = truck.getBoundingClientRect().right;
     truck.replaceChildren();
     const preset = presets.get(settings.style);
     for (let i = 0; i <= settings.count; i++) {
@@ -116,8 +122,9 @@ export function setupPlow() {
       const width = truck.offsetWidth;
       const timing = animation.effect.getTiming();
       const front = Math.min(innerWidth - 4, Math.max(width, previousFront));
-      animation.currentTime = timing.delay + timing.duration * front / (innerWidth + width);
-      animation.playbackRate = settings.speed;
+      // The CSS delay places time zero at the center, including after a resize.
+      animation.currentTime = initial ? 0 : timing.delay + timing.duration * front / (innerWidth + width);
+      updateSpeed();
     }
   }
 
@@ -149,7 +156,7 @@ export function setupPlow() {
   truck.addEventListener("keydown", event => {
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) openGarage(event);
   });
-  motion.addEventListener("change", () => pause(motion.matches));
+  motion.addEventListener("change", () => { if (motion.matches) pause(true); });
   form.addEventListener("input", () => { revision++; updateLabels(); });
   file.addEventListener("change", () => {
     if (file.files.length) {
@@ -183,13 +190,13 @@ export function setupPlow() {
       try { localStorage.setItem(key, JSON.stringify(next)); }
       catch { throw new Error("Browser storage is full or disabled. Couldn’t save garage settings."); }
       settings = next;
-      render();
+      render(settings.speed === 0);
       dialog.close();
     } catch (error) {
       if (request === revision) $("plow-status").textContent = error.message;
     }
   });
-  pause(motion.matches);
+  pause(true);
   render(true);
   return { render };
 }
