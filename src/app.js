@@ -40,7 +40,7 @@ function updateSidebarVisibility() {
   document.querySelector(".map-wrap").inert = mobileLayout.matches && sidebarVisible;
   const toggle = $("sidebar-toggle");
   const label = mobileLayout.matches
-    ? (sidebarVisible ? (lowDataMode ? "Back to low data" : "Back to map") : "Reports")
+    ? (sidebarVisible ? (lowDataMode ? "Low data" : "Maps") : "Reports")
     : (sidebarVisible ? "Hide pane" : "Show pane");
   toggle.setAttribute("aria-expanded", String(sidebarVisible));
   toggle.setAttribute("aria-label", label);
