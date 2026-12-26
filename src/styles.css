@@ -249,7 +249,7 @@ body.low-data .pixel-plow img { display: none; }
 body.low-data .pixel-plow .ascii-plow { display: block; }
 .low-data-view[hidden], .forecast-panel[hidden] { display: none; }
 body.low-data #map { visibility: hidden; }
-body.low-data .map-wrap > details, body.low-data .basemap-picker { display: none; }
+body.low-data .map-top-actions, body.low-data .map-wrap > details, body.low-data .basemap-picker { display: none; }
 .low-data-view {
   position: absolute; inset: var(--map-frame-padding); overflow: auto;
   border: 2px inset var(--cp-border); background: var(--cp-bg-elevated); padding: 14px;
@@ -417,9 +417,24 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 .map-color-controls label { justify-content: space-between; font-size: 11px; }
 .map-color-controls input[type="color"] { width: 36px; height: 23px; padding: 1px; cursor: pointer; border: 2px outset var(--cp-border); background: var(--cp-surface); }
 .map-color-controls button { justify-self: end; padding: 3px 6px; font-size: 10px; }
+.map-top-actions {
+  position: absolute; top: var(--map-control-inset); right: var(--map-control-inset); z-index: 600;
+  display: flex; align-items: flex-start; gap: 7px; max-width: calc(100% - 70px);
+  height: calc(100% - 80px); pointer-events: none;
+}
+.map-top-actions > button, .map-top-actions > details { pointer-events: auto; }
+#map-location-status:empty { display: none; }
+#map-locate {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0;
+  background: var(--cp-chrome); color: var(--cp-chrome-text); box-shadow: 2px 2px 0 var(--cp-border-strong);
+}
+#map-locate:disabled { cursor: progress; opacity: .7; }
+#map-location-status:not(:empty) {
+  position: absolute; z-index: 2; top: 50px; right: 0; width: min(260px, 75vw);
+  padding: 8px; background: var(--cp-panel-strong); color: var(--cp-text); border: 2px outset var(--cp-border);
+}
 .forecast-panel {
-  position: absolute; top: var(--map-control-inset); right: var(--map-control-inset); z-index: 600; width: 224px;
-  max-height: calc(100% - 80px); overflow: auto;
+  width: 224px; min-width: 0; max-height: 100%; overflow: auto;
   background: var(--cp-panel-strong); color: var(--cp-text); border: 2px outset var(--cp-border);
   box-shadow: 2px 2px 0 var(--cp-border-strong); font-size: 11px;
 }
@@ -505,13 +520,17 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
     right: var(--map-control-inset); max-width: none; z-index: 700;
   }
   .basemap-picker { bottom: 26px; height: 46px; }
-  .forecast-panel { width: max-content; max-width: calc(100% - 70px); }
+  #map-locate { width: 46px; height: 46px; }
+  .forecast-panel { width: max-content; }
+  .map-top-actions:has(.forecast-panel[open]:not([hidden])) {
+    left: var(--map-control-inset); max-width: none; height: calc(100% - 54px); z-index: 700;
+  }
   .forecast-panel:not([open]) .forecast-label-text {
     position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip-path: inset(50%); white-space: nowrap;
   }
   .forecast-panel[open] {
-    left: var(--map-control-inset); width: auto; max-width: none; max-height: calc(100% - 54px); z-index: 700;
+    width: 100%;
   }
   .forecast-panel > summary, .map-legend > summary {
     min-height: 42px; padding: 7px 9px; font-size: 12px;

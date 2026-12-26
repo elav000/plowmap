@@ -2,7 +2,7 @@ import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
 import { weatherForecast } from "./forecast.js?v=7";
 import { createMapLayers } from "./map-layers.js?v=9";
-import { createLocationControls } from "./location.js?v=4";
+import { createLocationControls } from "./location.js?v=5";
 import { createReportStore, reportSources } from "./reports.js?v=5";
 import { createProviderControls } from "./providers.js?v=2";
 import { createLowDataView } from "./low-data.js?v=3";

@@ -270,6 +270,17 @@ test('the map and weather share the selected startup location', { timeout: 60000
   await page.locator('#save-view').click();
   await verifyForecast('Saved view');
 
+  const shortcut = page.getByRole('button', {name:'Center map on my location'});
+  const buttonBox = await shortcut.boundingBox({timeout:1500});
+  const forecastBox = await page.locator('#forecast-panel').boundingBox();
+  assert.ok(buttonBox.x + buttonBox.width < forecastBox.x && buttonBox.y === forecastBox.y);
+  await shortcut.click();
+  await verifyForecast('Your location');
+  assert.deepEqual(forecastRequests.at(-1), ['47.52', '-122.21']);
+  assert.equal(await page.evaluate(async () => (await import('/src/app.js')).map.getZoom()), 14);
+  await page.click('#restore-view');
+  await verifyForecast('Saved view');
+
   // A retained saved view must not override an explicit county overview.
   await page.locator('#startup-mode').selectOption('county');
   await verifyForecast('King County map center');
@@ -796,6 +807,16 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   assert.ok(Math.abs(metrics.forecastRight - metrics.basemapRight) <= 1);
   assert.equal(metrics.weatherLabelWidth, 1);
   assert.ok(metrics.forecastWidth < 248);
+  const locate = page.locator('#map-locate');
+  const locationBox = await locate.boundingBox({timeout:1500});
+  assert.ok(locationBox.width >= 42 && locationBox.x + locationBox.width < metrics.forecastRight - metrics.forecastWidth);
+  await page.evaluate(() => {
+    navigator.geolocation.getCurrentPosition = (_, fail) => fail({code:1});
+  });
+  await locate.click();
+  assert.match(await page.locator('#map-location-status').innerText(), /permission was denied/);
+  assert.equal(await locate.isEnabled(), true);
+  assert.equal(await page.locator('#forecast-panel').evaluate(panel => panel.open),false);
   assert.equal(await page.locator('#legend-panel > summary').textContent(), 'Legend');
   const basemapPicker = page.getByRole('combobox', { name: 'Map style' });
   assert.deepEqual(await basemapPicker.locator('option').evaluateAll(options => options.map(option => option.value)), ['street', 'osm', 'aerial', 'hybrid', 'terrain']);
@@ -812,7 +833,7 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   await page.waitForFunction(() => document.querySelector('#forecast-status').textContent.startsWith('Fetched'));
   await page.locator('[data-forecast-range="10"]').click();
   assert.match(await page.locator('#forecast-caption').textContent(), /Daily totals/);
-  assert.equal(await page.evaluate(() => Boolean(document.elementFromPoint(30, document.querySelector('#forecast-panel').getBoundingClientRect().top + 20).closest('#forecast-panel'))), true);
+  assert.equal(await page.evaluate(() => Boolean(document.elementFromPoint(30, document.querySelector('#forecast-panel').getBoundingClientRect().top + 20).closest('#map-locate'))), true);
   await page.locator('#forecast-panel > summary').click();
   const legendToggle = page.locator('#legend-panel > summary');
   const closedLegend = await legendToggle.boundingBox();

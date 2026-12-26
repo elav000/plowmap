@@ -217,6 +217,14 @@
         <h3 id="low-other-heading" hidden>Other selected reports</h3>
         <div id="low-other-status" class="low-data-source-status"></div>
       </div>
+      <div class="map-top-actions">
+        <button type="button" id="map-locate" aria-label="Center map on my location" title="Center map on my location">
+          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/>
+            <path d="M12 0v5m0 14v5M0 12h5m14 0h5"/>
+          </svg>
+        </button>
+        <span id="map-location-status" role="status"></span>
       <details id="forecast-panel" class="forecast-panel" open>
         <summary><span><span aria-hidden="true">🌦</span> <span class="forecast-label-text">Weather</span></span> <span id="forecast-current" class="forecast-current">—</span></summary>
         <div class="forecast-body">
@@ -240,6 +248,7 @@
           <p class="forecast-note">Forecast by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
         </div>
       </details>
+      </div>
       <details id="legend-panel" class="map-legend" open>
         <summary>Legend</summary>
         <div class="legend-body">

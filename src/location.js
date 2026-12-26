@@ -90,17 +90,25 @@ export function createLocationControls(map, onChange, lowData) {
     catch { /* Keep the current view in this session. */ }
   }
 
+  const locateButtons = [$("locate"), $("low-locate"), $("map-locate")];
+  let messageTimer;
+  function setLocating(busy) {
+    for (const button of locateButtons) button.disabled = busy;
+    $("map-locate").setAttribute("aria-busy", String(busy));
+  }
+
   function cancelLocationRequest() {
     locationRequest++;
     searchController?.abort();
     $("address-choices").replaceChildren();
     $("low-location-status").textContent = "";
-    $("low-locate").disabled = false;
+    clearTimeout(messageTimer);
+    $("map-location-status").textContent = "";
     fallback.hidden = !lowData;
     fallback.value = "";
     $("city-go").disabled = false;
     if ($("locate").disabled) {
-      $("locate").disabled = false;
+      setLocating(false);
       $("location-status").textContent = "Location request canceled.";
     }
   }
@@ -127,43 +135,47 @@ export function createLocationControls(map, onChange, lowData) {
     if (lowData) $("low-location-status").textContent = message;
   }
 
-  function locate() {
+  function locate(event) {
     cancelLocationRequest();
+    function showMessage(message) {
+      locationMessage(message);
+      if (!fromMap) return;
+      $("map-location-status").textContent = message;
+      clearTimeout(messageTimer);
+      messageTimer = setTimeout(() => { $("map-location-status").textContent = ""; }, 5000);
+    }
+    const fromMap = event?.currentTarget === $("map-locate");
     if (!navigator.geolocation) {
-      locationMessage("This browser does not support location access.");
+      showMessage("This browser does not support location access.");
       return;
     }
     const request = ++locationRequest;
-    $("locate").disabled = true;
-    $("low-locate").disabled = true;
-    locationMessage("Requesting your location…");
+    setLocating(true);
+    showMessage("Requesting your location…");
     navigator.geolocation.getCurrentPosition(position => {
       if (request !== locationRequest) return;
-      $("locate").disabled = false;
-      $("low-locate").disabled = false;
+      setLocating(false);
       const { latitude, longitude, accuracy } = position.coords;
       map.closePopup();
       nearbyOverride = { place: "My location", view: { lat: latitude, lng: longitude } };
       updatePlace("My location", false);
       map.setView([latitude, longitude], 14, { animate: false });
       syncForecastToMap("Your location");
-      locationMessage("Centered on your location" + (Number.isFinite(accuracy) ? " (accuracy about " + Math.round(accuracy) + " m)." : "."));
+      showMessage("Centered on your location" + (Number.isFinite(accuracy) ? " (accuracy about " + Math.round(accuracy) + " m)." : "."));
       onChange();
     }, error => {
       if (request !== locationRequest) return;
-      $("locate").disabled = false;
-      $("low-locate").disabled = false;
+      setLocating(false);
       const messages = {
         1: "Location permission was denied. You can save a map view manually.",
         2: "Your location is unavailable. You can save a map view manually.",
         3: "Location lookup timed out. You can try again or save a view."
       };
-      locationMessage(messages[error.code] || "Unable to locate you.");
+      showMessage(messages[error.code] || "Unable to locate you.");
     }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
   }
 
-  $("low-locate").addEventListener("click", locate);
-  $("locate").addEventListener("click", locate);
+  for (const button of locateButtons) button.addEventListener("click", locate);
   $("save-view").addEventListener("click", () => {
     cancelLocationRequest();
     nearbyOverride = null;
