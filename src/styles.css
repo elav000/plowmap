@@ -273,6 +273,13 @@ body.low-data .map-top-actions, body.low-data .map-wrap > details, body.low-data
 }
 .providers-dialog::backdrop { background: #0008; }
 .providers-dialog h2 { margin: 0; padding: 10px 12px; background: var(--cp-chrome); color: var(--cp-chrome-text); }
+#tanner-updates {
+  display: block; margin: 0; padding: 6px 0; border: 0; background: none;
+  color: var(--cp-link); text-decoration: underline; box-shadow: none;
+}
+#tanner-dialog[open] { display: flex; flex-direction: column; height: min(690px, 100dvh - 32px); }
+#tanner-dialog form { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; }
+#tanner-dialog iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: white; }
 #providers-context { margin: 8px 12px; }
 #providers-form { display: flex; flex-direction: column; min-height: 0; }
 #provider-options { padding: 0 12px; max-height: 60dvh; overflow: auto; }

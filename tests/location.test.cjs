@@ -1106,6 +1106,49 @@ test('forecast failure backoff survives reloads and location changes', { timeout
   assert.equal(calls, 2);
 });
 
+test('Tanner Facebook updates are opt-in, dismissible and usable even when the embed is blocked', async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
+  t.after(() => browser.close());
+  for (const phone of [false, true]) {
+    const context = await browser.newContext(phone ? { viewport: { width: 320, height: 568 } } : {});
+    await mockPublicServices(context, origin, []);
+    const requests = [];
+    await context.route('https://www.facebook.com/**', route => {
+      requests.push(new URL(route.request().url()));
+      return phone ? route.abort() : route.fulfill({ contentType: 'text/html', body: 'Tanner timeline' });
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(3000);
+    await page.goto(origin);
+    if (phone) {
+      await page.click('#low-data-toggle');
+      await page.click('#sidebar-toggle');
+      await page.click('[data-mobile-report="outages-panel"]');
+    } else await page.click('#outages-panel > summary');
+    const trigger = page.getByRole('button', { name: 'Facebook updates' });
+    await trigger.waitFor();
+    assert.equal(requests.length, 0);
+    const dialog = page.getByRole('dialog', { name: 'Tanner Electric updates' });
+    for (const key of ['Escape', 'Close']) {
+      await Promise.all([page.waitForRequest('https://www.facebook.com/plugins/page.php?*'), trigger.click()]);
+      const link = dialog.getByRole('link', { name: 'Open on Facebook' });
+      await link.waitFor();
+      assert.equal(await link.getAttribute('href'), 'https://www.facebook.com/TEC7200');
+      assert.equal(requests.at(-1).searchParams.get('href'), await link.getAttribute('href'));
+      assert.equal(requests.at(-1).searchParams.get('tabs'), 'timeline');
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
+      if (key === 'Escape') await page.keyboard.press(key);
+      else await dialog.getByRole('button', { name: key }).click();
+      await page.locator('dialog iframe').waitFor({ state: 'detached' });
+      assert.ok(await trigger.evaluate(el => el === document.activeElement));
+    }
+    assert.equal(requests.length, 2);
+    await context.close();
+  }
+});
+
 test('phone layout opens reports and map controls as separate, usable panels', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));

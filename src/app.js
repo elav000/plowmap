@@ -257,6 +257,22 @@ $("sidebar-all").addEventListener("click", () => {
   updateSidebarAll();
 });
 updateSidebarAll();
+// Keep third-party content out of the page until explicitly requested.
+const tannerDialog = $("tanner-dialog");
+$("tanner-updates").addEventListener("click", () => {
+  tannerDialog.showModal();
+  const frame = document.createElement("iframe");
+  frame.title = "Tanner Electric Cooperative Facebook timeline";
+  frame.referrerPolicy = "no-referrer";
+  tannerDialog.append(frame);
+  const params = new URLSearchParams({
+    href: $("tanner-facebook").href, tabs: "timeline",
+    width: frame.clientWidth, height: frame.clientHeight, adapt_container_width: "true"
+  });
+  frame.src = "https://www.facebook.com/plugins/page.php?" + params;
+});
+tannerDialog.addEventListener("close", () => tannerDialog.querySelector("iframe")?.remove());
+
 let alertFilter = "all";
 const alertFilters = document.querySelectorAll("[data-alert-filter]");
 for (const button of alertFilters) {

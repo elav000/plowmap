@@ -141,6 +141,7 @@
           <label><input id="show-tannerOutages" type="checkbox" checked><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner Electric</label>
           <p id="tannerOutages-summary" class="note">Checking outage feed…</p>
           <p class="note"><a href="https://tannerelectric.outagemap.coop/#/" target="_blank" rel="noopener">Official Tanner outage map</a></p>
+          <button id="tanner-updates" class="note" type="button" aria-haspopup="dialog" aria-controls="tanner-dialog">Facebook updates</button>
         </details>
       </section>
       <section>
@@ -362,6 +363,13 @@
       </select>
     </div>
   </main>
+  <dialog id="tanner-dialog" class="providers-dialog" aria-labelledby="tanner-title">
+    <h2 id="tanner-title">Tanner Electric updates</h2>
+    <form method="dialog">
+      <a id="tanner-facebook" href="https://www.facebook.com/TEC7200" target="_blank" rel="noopener noreferrer">Open on Facebook ↗</a>
+      <button autofocus>Close</button>
+    </form>
+  </dialog>
   <dialog id="plow-dialog" class="providers-dialog" aria-labelledby="plow-title">
     <h2 id="plow-title">Header garage</h2>
     <form id="plow-form">
