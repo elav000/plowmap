@@ -1151,6 +1151,7 @@ test('PSE and Tanner social feeds are opt-in, dismissible and usable even when t
       const facebook = dialog.getByRole('button', { name: 'Facebook', exact: true });
       const x = dialog.getByRole('button', { name: 'X', exact: true });
       assert.equal(await facebook.getAttribute('aria-pressed'), 'true');
+      const facebookBounds = await dialog.boundingBox();
       await x.click();
       assert.equal(await x.getAttribute('aria-pressed'), 'true');
       assert.equal(await facebook.getAttribute('aria-pressed'), 'false');
@@ -1162,9 +1163,13 @@ test('PSE and Tanner social feeds are opt-in, dismissible and usable even when t
       await dialog.getByText('@' + handle, {exact:true}).waitFor();
       const refresh = dialog.getByRole('button', { name: 'Refresh', exact: true });
       assert.equal(await refresh.isVisible(), false);
-      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight < 420));
+      assert.deepEqual(await dialog.boundingBox(), facebookBounds);
+      await dialog.getByText(/rate limit.*HTTP 429/i).waitFor();
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
       if (key === 'Close') {
         await Promise.all([page.waitForRequest('https://www.facebook.com/plugins/page.php?*'), facebook.click()]);
+        assert.deepEqual(await dialog.boundingBox(), facebookBounds);
+        assert.equal(await dialog.getByText(/HTTP 429/).isVisible(), false);
         await Promise.all([page.waitForRequest('https://www.facebook.com/plugins/page.php?*'), refresh.click()]);
         assert.equal(await link.getAttribute('href'), 'https://www.facebook.com/' + account);
       }
