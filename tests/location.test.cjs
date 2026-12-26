@@ -150,8 +150,15 @@ test('legend colors open beside the matching layer without toggling it', async t
   assert.equal(await page.inputValue('#pse-outage-color'), '#783ac7');
   await page.click('#legend-outages [aria-controls=outage-colors]');
   assert.equal(await page.isVisible('#outage-colors'),false);
+  const checkAlignment = async () => {
+    const colors = await page.locator('#legend-rail .color-toggle').boundingBox();
+    const hide = await page.locator('[data-layer=rail]').boundingBox();
+    assert.equal(colors.y + colors.height / 2, hide.y + hide.height / 2);
+  };
+  await checkAlignment();
   await page.click('[data-layer=rail]', {button:'right'});
   assert.ok(await page.isVisible('#legend-rail #train-1-color'));
+  await checkAlignment();
   assert.equal(await page.locator('#legend-rail .group-count').innerText(), '1/1');
   await page.click('#legend-rail summary');
   assert.equal(await page.isVisible('#train-1-color'), false);
