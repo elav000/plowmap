@@ -1115,11 +1115,9 @@ test('PSE and Tanner social feeds are opt-in, dismissible and usable even when t
     const context = await browser.newContext(phone ? { viewport: { width: 320, height: 568 } } : {});
     await mockPublicServices(context, origin, []);
     const requests = [];
-    let widgets = 0;
-    await context.route('https://platform.twitter.com/widgets.js', route => {
-      widgets++;
-      return phone ? route.abort() : route.fulfill({ contentType: 'application/javascript',
-        body: "document.body.textContent = document.querySelector('a.twitter-timeline').href;" });
+    const xRequests = [];
+    context.on('request', request => {
+      if (/(^|\.)(twitter|x)\.com$/.test(new URL(request.url()).hostname)) xRequests.push(request.url());
     });
     await context.route('https://www.facebook.com/**', route => {
       requests.push(new URL(route.request().url()));
@@ -1134,13 +1132,11 @@ test('PSE and Tanner social feeds are opt-in, dismissible and usable even when t
       await page.click('[data-mobile-report="outages-panel"]');
     } else await page.click('#outages-panel > summary');
     assert.equal(requests.length, 0);
-    assert.equal(widgets, 0);
     for (const [utility, account, handle, key] of [
       ['Puget Sound Energy', 'pugetsoundenergy', 'PSETalk', 'Escape'],
       ['Tanner Electric', 'TEC7200', 'tannerelectric', 'Close']
     ]) {
       const trigger = page.getByRole('button', { name: `${utility} Social feeds` });
-      const before = widgets;
       const dialog = page.getByRole('dialog', { name: `${utility} updates` });
       await Promise.all([page.waitForRequest('https://www.facebook.com/plugins/page.php?*'), trigger.click()]);
       const link = dialog.getByRole('link', { name: 'Open on Facebook' });
@@ -1155,17 +1151,18 @@ test('PSE and Tanner social feeds are opt-in, dismissible and usable even when t
       const facebook = dialog.getByRole('button', { name: 'Facebook', exact: true });
       const x = dialog.getByRole('button', { name: 'X', exact: true });
       assert.equal(await facebook.getAttribute('aria-pressed'), 'true');
-      assert.equal(widgets, before);
-      await Promise.all([page.waitForRequest('https://platform.twitter.com/widgets.js'), x.click()]);
+      await x.click();
       assert.equal(await x.getAttribute('aria-pressed'), 'true');
       assert.equal(await facebook.getAttribute('aria-pressed'), 'false');
-      assert.equal(await dialog.getByRole('link', {name:'Open on X'}).getAttribute('href'), 'https://x.com/' + handle);
-      assert.equal(await dialog.locator('iframe').count(), 1);
-      assert.equal(await dialog.locator('iframe').getAttribute('title'), utility + ' X timeline');
-      if (!phone) await page.frameLocator('#updates-dialog iframe').getByText('https://twitter.com/' + handle).waitFor();
+      assert.equal(await dialog.locator('iframe').count(), 0);
+      assert.equal(await dialog.getByRole('link').count(), 1);
+      const profile = dialog.getByRole('link', { name: 'View latest posts on X' });
+      assert.equal(await profile.getAttribute('href'), 'https://x.com/' + handle);
+      assert.equal(await profile.getAttribute('target'), '_blank');
+      await dialog.getByText('@' + handle, {exact:true}).waitFor();
       const refresh = dialog.getByRole('button', { name: 'Refresh', exact: true });
-      await Promise.all([page.waitForRequest('https://platform.twitter.com/widgets.js'), refresh.click()]);
-      assert.equal(await x.getAttribute('aria-pressed'), 'true');
+      assert.equal(await refresh.isVisible(), false);
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight < 420));
       if (key === 'Close') {
         await Promise.all([page.waitForRequest('https://www.facebook.com/plugins/page.php?*'), facebook.click()]);
         await Promise.all([page.waitForRequest('https://www.facebook.com/plugins/page.php?*'), refresh.click()]);
@@ -1177,7 +1174,7 @@ test('PSE and Tanner social feeds are opt-in, dismissible and usable even when t
       assert.ok(await trigger.evaluate(el => el === document.activeElement));
     }
     assert.equal(requests.length, 4);
-    assert.equal(widgets, 4);
+    assert.deepEqual(xRequests, []);
     // A queued close event must not tear down a newly opened dialog.
     await page.evaluate(async () => {
       const dialog = document.querySelector('#updates-dialog');

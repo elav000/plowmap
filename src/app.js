@@ -266,30 +266,29 @@ function loadSocialFeed(network) {
   const { utility, facebook, x } = socialProvider;
   activeNetwork = network;
   for (const button of networks) button.setAttribute("aria-pressed", String(button.dataset.network === network));
-  const link = $("updates-link");
-  link.href = network === "X" ? "https://x.com/" + x : "https://www.facebook.com/" + facebook;
-  link.textContent = "Open on " + network + " ↗";
-
   updatesDialog.querySelector("iframe")?.remove();
-  const frame = document.createElement("iframe");
-  frame.title = utility + " " + network + " timeline";
-  frame.referrerPolicy = "no-referrer";
-  if (network === "X") {
-    // Keep X's widget script isolated from Plowmap's origin, storage and DOM.
-    frame.sandbox = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
-    updatesDialog.append(frame);
-    frame.srcdoc = `<meta name="referrer" content="no-referrer"><style>body{margin:0}</style>
-      <a class="twitter-timeline" data-dnt="true" data-height="${frame.clientHeight}"
-         target="_blank" rel="noopener noreferrer" href="https://twitter.com/${encodeURIComponent(x)}">Open on X</a>
-      <script async src="https://platform.twitter.com/widgets.js"></script>`;
-  } else {
-    updatesDialog.append(frame);
-    const params = new URLSearchParams({
-      href: link.href, tabs: "timeline",
-      width: frame.clientWidth, height: frame.clientHeight, adapt_container_width: "true"
-    });
-    frame.src = "https://www.facebook.com/plugins/page.php?" + params;
+  const showX = network === "X";
+  $("updates-x").hidden = !showX;
+  $("updates-note").hidden = showX;
+  $("updates-link").hidden = showX;
+  $("updates-refresh").hidden = showX;
+  if (showX) {
+    $("updates-handle").textContent = "@" + x;
+    $("updates-profile").href = "https://x.com/" + x;
+    return;
   }
+
+  const link = $("updates-link");
+  link.href = "https://www.facebook.com/" + facebook;
+  const frame = document.createElement("iframe");
+  frame.title = utility + " Facebook timeline";
+  frame.referrerPolicy = "no-referrer";
+  updatesDialog.append(frame);
+  const params = new URLSearchParams({
+    href: link.href, tabs: "timeline",
+    width: frame.clientWidth, height: frame.clientHeight, adapt_container_width: "true"
+  });
+  frame.src = "https://www.facebook.com/plugins/page.php?" + params;
 }
 
 for (const button of document.querySelectorAll(".social-feeds")) {

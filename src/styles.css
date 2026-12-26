@@ -278,8 +278,12 @@ body.low-data .map-top-actions, body.low-data .map-wrap > details, body.low-data
   color: var(--cp-link); text-decoration: underline; box-shadow: none;
 }
 #updates-dialog[open] { display: flex; flex-direction: column; height: min(690px, 100dvh - 32px); }
+#updates-dialog[open]:has(#updates-x:not([hidden])) { height: fit-content; }
+#updates-x { padding: 20px 12px 8px; text-align: center; }
+#updates-handle { display: block; margin-bottom: 14px; }
+#updates-profile { display: inline-block; padding: 12px 16px; text-decoration: none; }
 #updates-dialog .tabs, #updates-dialog .note { margin: 8px 12px 0; }
-#updates-dialog form { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 12px; }
+#updates-dialog form { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding: 6px 12px; }
 #updates-link { margin-right: auto; font-size: 12px; }
 #updates-dialog form button { font-size: 12px; padding: 8px 6px; }
 @media (max-width: 360px) {
