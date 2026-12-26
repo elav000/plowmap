@@ -5,10 +5,11 @@ import { nextRetry } from "./retry.js";
 import { feeds, fetchFeedRecord, REFRESH_INTERVAL } from "./feeds.js?v=3";
 
 const files = new Map([
+  ["after-hours.html", "text/html"],
   ["src/styles.css", "text/css"], ["index.html", "text/html"], ["snowplow.png", "image/png"],
   ["vendor/leaflet/leaflet.js", "text/javascript"], ["vendor/leaflet/leaflet.css", "text/css"],
   ...["layers-2x", "layers", "marker-icon-2x", "marker-icon", "marker-shadow"].map(name => ["vendor/leaflet/images/" + name + ".png", "image/png"]),
-  ...["app", "plow", "vehicles", "rail", "trains", "link-stops", "cache", "cities", "nws-alerts", "wind", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
+  ...["app", "plow", "vehicles", "after-hours", "racing", "race-art", "rail", "trains", "link-stops", "cache", "cities", "nws-alerts", "wind", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
     .map(name => ["src/" + name + ".js", "text/javascript"])
 ]);
 

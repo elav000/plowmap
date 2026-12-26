@@ -201,9 +201,32 @@ export function setupPlow() {
     showFollowers();
   }
 
+  // A plain link keeps the race engine and artwork off the map's load path.
+  const raceLink = $("after-hours");
+  const secret = ["ArrowUp","ArrowUp","ArrowDown","ArrowDown","ArrowLeft","ArrowRight","ArrowLeft","ArrowRight","b","a"];
+  let clicks = 0, matched = 0;
+  function unlock() {
+    raceLink.hidden = false;
+    raceLink.focus();
+  }
+  $("plow-title").addEventListener("click", () => {
+    if (++clicks === 5) unlock();
+  });
+  dialog.addEventListener("keydown", event => {
+    if (!dialog.open || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target.closest("input,select,textarea,[contenteditable]")) {
+      matched = 0;
+      return;
+    }
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    matched = key === secret[matched] ? matched + 1 : Number(key === secret[0]);
+    if (matched === secret.length) unlock();
+  });
+
   function openGarage(event) {
     if (truck.getAttribute("aria-pressed") !== "true") return;
     event.preventDefault();
+    clicks = matched = 0;
     fill(settings);
     dialog.showModal();
   }

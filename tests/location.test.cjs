@@ -7,12 +7,12 @@ const { chromium } = require('playwright-core');
 
 const root = path.resolve(__dirname, '..');
 const staticFiles = new Map([
-  ['index.html', 'text/html'],
+  ['index.html', 'text/html'], ['after-hours.html','text/html'],
   ['vendor/leaflet/leaflet.js', 'text/javascript'],
   ['vendor/leaflet/leaflet.css', 'text/css'],
   ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
   ['src/styles.css', 'text/css'],
-  ...['app', 'plow', 'vehicles', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'feeds', 'reports', 'runtime-config',
+  ...['app', 'plow', 'vehicles', 'after-hours', 'racing', 'race-art', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'feeds', 'reports', 'runtime-config',
     'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => ['src/' + name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
@@ -1572,6 +1572,65 @@ test('header starts with one centered, stationary vehicle and moves only on clic
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.waitForTimeout(100);
   assert.equal(await truck.getAttribute('aria-pressed'), 'true');
+});
+
+test('After Hours is isolated behind both garage secrets and supports local play', async t => {
+  const {server,origin} = await startTestServer();
+  t.after(() => {server.close();server.closeAllConnections();});
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context,origin,[]);
+  const page = await context.newPage();
+  page.setDefaultTimeout(4000);
+  const raceLoads = [];
+  page.on('request', r => { if (/after-hours|racing|race-art/.test(r.url())) raceLoads.push(r.url()); });
+  await page.goto(origin);
+  const garage = () => page.click('#pixel-plow',{button:'right'});
+  const link = page.locator('#after-hours');
+  await garage();
+  assert.equal(await link.isVisible(),false);
+  for (let i=0;i<4;i++) await page.click('#plow-title');
+  assert.equal(await link.isVisible(),false);
+  await page.click('#plow-title');
+  assert.ok(await link.isVisible());
+  assert.deepEqual(raceLoads,[]);
+  await page.reload();
+  await garage();
+  const code = ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
+  await page.focus('#plow-url');
+  for (const key of code) await page.keyboard.press(key);
+  assert.equal(await link.isVisible(),false);
+  await page.focus('#plow-title');
+  for (const key of code) await page.keyboard.press(key);
+  assert.ok(await link.isVisible());
+  await link.click();
+  await page.waitForURL('**/after-hours.html');
+  await page.locator('#circuit option').first().waitFor({state:'attached'});
+  assert.deepEqual(raceLoads.map(url => new URL(url).pathname).sort(),
+    ['/after-hours.html','/src/after-hours.js','/src/race-art.js','/src/racing.js']);
+  assert.equal(await page.locator('#circuit option').count(),6);
+  await page.selectOption('#players','2');
+  await page.selectOption('#bots','0');
+  await page.click('#start');
+  assert.equal(await page.locator('#standings li').count(),2);
+  await page.keyboard.down('w');
+  await page.keyboard.down('ArrowUp');
+  await page.waitForFunction(() => document.querySelectorAll('#standings li[data-moving="true"]').length === 2, null, {timeout:6500});
+  await page.keyboard.up('w');
+  await page.keyboard.up('ArrowUp');
+  await page.keyboard.down('Enter');
+  await page.keyboard.press('Escape');
+  await page.keyboard.down('Enter'); // repeat from P2 drifting must not activate Resume
+  await page.keyboard.up('Enter');
+  assert.ok(await page.locator('#resume').isVisible());
+  await page.click('#setup-again');
+  await page.selectOption('#players','1');
+  await page.click('#start');
+  await page.getByText('Time trial',{exact:true}).waitFor();
+  assert.equal(await page.locator('#standings li').count(),1);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.locator('#resume').waitFor();
 });
 
 test('garage collections preview and apply unique local sprites, icons and ASCII without changing the parked truck on cancel', async t => {

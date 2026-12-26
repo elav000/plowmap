@@ -1,0 +1,208 @@
+import { halfRoad, offset, branches } from './racing.js';
+
+// Paint the scenery once per circuit. All textures are generated locally.
+const palettes = {
+  valley: ['#699655','#84ad60','#396e48','#1c533e','#4f9154','#37454c','#ff6049'],
+  summit: ['#c7ddea','#e4eff5','#a2c4d6','#426577','#effaff','#586f85','#168bd6'],
+  forest: ['#326847','#4e8050','#275d3b','#103d35','#379760','#716259','#fcaf35'],
+  city: ['#516272','#647989','#364353','#294852','#477168','#303847','#ff8545'],
+  neon: ['#242441','#322957','#191c34','#132841','#2f5768','#272642','#ff489e'],
+  outage: ['#193239','#244147','#172636','#091b27','#235054','#2c3441','#f0a538']
+};
+const paints = {
+  skyline:'#4985ff',eclipse:'#9eee31',z350:'#ff852a',rx7:'#ca6aff',wrx:'#337bff',evo:'#f33d4c',
+  sx240:'#25e7cd',golf:'#b0ef48',cruiser:'#d0aa70',outback:'#43a87d',bronco:'#fc8026',
+  cherokee:'#c43755',unimog:'#ff893a',hilux:'#e2f7ff',snowcat:'#f74b45',sr5:'#485367'
+};
+export const markers = ['#ffdf54','#67f8ff','#ff83c5','#cbf992'];
+function box(g,color,x,y,w,h) {
+  g.fillStyle=color;
+  g.fillRect(Math.round(x),Math.round(y),w,h);
+}
+function polygon(g,color,points) {
+  g.fillStyle=color;
+  g.beginPath();
+  for(const [x,y] of points) g.lineTo(x,y);
+  g.closePath();
+  g.fill();
+}
+function stroke(g,path,color,width,dash=[]) {
+  g.strokeStyle=color;
+  g.lineWidth=width;
+  g.setLineDash(dash);
+  g.stroke(path);
+  g.setLineDash([]);
+}
+function pine(g,x,y,size,palette) {
+  g.save(); g.translate(x,y); g.scale(size,size);
+  box(g,'#1322374a',-7,-3,23,8);
+  box(g,'#503d30',-2,-7,4,9);
+  for(const dy of [0,-7,-13]) {
+    const w=10+dy/3;
+    polygon(g,palette[3],[[0,dy-20],[-w,dy-4],[w,dy-4]]);
+    polygon(g,palette[4],[[0,dy-20],[-w,dy-6],[0,dy-8]]);
+  }
+  g.restore();
+}
+function barn(g,x,y) {
+  box(g,'#122d374d',x+7,y+7,50,33);
+  box(g,'#f3dcc3',x,y,50,33);
+  box(g,'#a52e34',x+2,y+2,46,18);
+  box(g,'#f55c42',x+2,y+2,46,9);
+  box(g,'#722134',x+2,y+20,46,10);
+  box(g,'#fbe1bf',x+16,y+19,18,14);
+  box(g,'#432a32',x+18,y+21,14,12);
+  for(const dx of [6,39]) box(g,'#f9bf62',x+dx,y+22,5,5);
+  box(g,'#968d7d',x+53,y+5,12,24);
+  box(g,'#ecdfc1',x+53,y+3,12,7);
+}
+function block(g,x,y,w,h,night,random) {
+  const neon = random()>.5 ? '#fe53ae' : '#55f3ff';
+  box(g,'#10182766',x+10,y+11,w,h);
+  box(g,night?'#151936':'#2c4154',x,y,w,h);
+  for(let i=4;i<w-4;i+=8) for(let j=h-16;j<h;j+=7) {
+    box(g,random()>.54 ? '#ffe195' : '#647d96',x+i,y+j,4,4);
+  }
+  box(g,night?'#60538c':'#b2bdc2',x,y,w,h-19);
+  box(g,night?'#413c65':'#8497a4',x+3,y+3,w-6,h-25);
+  box(g,night?'#302b50':'#667589',x+8,y+8,14,10);
+  box(g,night?neon:'#c4d2dc',x,y,w,3);
+  if(night) box(g,neon,x,y,3,h-18);
+}
+
+export function scenery(track) {
+  const canvas=document.createElement('canvas');
+  canvas.width=1000; canvas.height=620;
+  const g=canvas.getContext('2d');
+  const {theme,line}=track;
+  const palette=palettes[theme];
+  const [ground,light,dark,,,road,curb]=palette;
+  const urban=theme==='city'||theme==='neon';
+  const valley=theme==='valley';
+  let seed=line.length;
+  const random=()=> (seed=seed*16807%2147483647)/2147483647;
+  box(g,ground,0,0,1000,620);
+  if(valley || urban) {
+    for(let x=-60;x<1000;x+=130) for(let y=-60;y<620;y+=98) {
+      box(g,random()>.5?dark:light,x,y,126,94);
+      if(valley) for(let j=3;j<92;j+=8) box(g,'#dcf18933',x,y+j,125,4);
+    }
+  }
+  for(let i=0;i<3500;i++) box(g,random()>.5?'#fffbe71a':'#0018341a',random()*1000,random()*620,2+Math.floor(random()*7),3);
+  if(valley) {
+    const river=new Path2D('M 245 -10 C 300 260 640 285 550 650');
+    stroke(g,river,'#468365',101); stroke(g,river,'#e8d592',87);
+    stroke(g,river,'#4286a7',77); stroke(g,river,'#50a7be',66); stroke(g,river,'#9de6da',3,[9,28,23,48]);
+  }
+  // Establish a no-build zone using the same road width as the physics.
+  const route=new Path2D();
+  line.forEach(p=>route.lineTo(p.x,p.y)); route.closePath();
+  g.lineJoin='round';
+  const clear=(x,y,r)=>!line.some(p=>(p.x-x)**2+(p.y-y)**2<(r+halfRoad)**2);
+  if(urban) {
+    for(let y=0;y<620;y+=66) for(let x=0;x<1000;x+=70) {
+      if(clear(x+24,y+24,41)) block(g,x,y,45+Math.floor(random()*14),52,theme==='neon',random);
+    }
+  }
+  if(valley) {
+    barn(g,245,292); barn(g,666,343); barn(g,30,480);
+    for(let i=0;i<18;i++) {
+      const x=217+i%6*22,y=348+Math.floor(i/6)*18;
+      box(g,'#33583477',x+3,y+4,14,12); box(g,'#325e35',x,y,14,12);
+      box(g,'#87b84d',x,y,10,8); box(g,'#e79945',x+6,y+5,3,3);
+    }
+  }
+  const trees=[];
+  for(let i=0;i<(urban?180:valley?480:1700);i++) {
+    const x=Math.floor(random()*1000),y=Math.floor(random()*646);
+    if(!clear(x,y,19) || (valley && (Math.abs(x-245-y*.63)<82 || (x>190&&x<370&&y>255&&y<412) || (x>633&&x<760&&y>300&&y<412)))) continue;
+    trees.push({x,y,size:.48+random()*.77});
+  }
+  trees.sort((a,b)=>a.y-b.y).forEach(t=>pine(g,t.x,t.y,t.size,palette));
+  stroke(g,route,'#0a192e66',110);
+  stroke(g,route,'#222b3d',102);
+  stroke(g,route,'#fff8dc',98);
+  stroke(g,route,curb,98,[13,13]);
+  stroke(g,route,'#20263c',89);
+  stroke(g,route,road,84);
+  stroke(g,route,'#ffffff08',63);
+  stroke(g,route,'#fff7ce87',2,[15,17]);
+  for(let i=0;i<line.length;i+=2) {
+    const p=offset(line[i],(random()-.5)*72);
+    box(g,'#0a132322',p.x,p.y,3,2);
+  }
+  for(let i=22;i<line.length-12;i+=46) {
+    const p=line[i];
+    g.save(); g.translate(p.x,p.y); g.rotate(p.angle);
+    for(const dx of [-5,3]) polygon(g,'#fffce0b0',[[dx-5,-9],[dx,-9],[dx+7,0],[dx,9],[dx-5,9],[dx+2,0]]);
+    g.restore();
+  }
+  if(theme==='outage') for(const b of branches(track)) {
+    stroke(g,new Path2D(`M${b.x-15} ${b.y-8}l30 16m-22 -11l3 -10m5 14l-9 5`),'#dfa661',5);
+  }
+  const start=line[0];
+  g.save(); g.translate(start.x,start.y); g.rotate(start.angle);
+  for(let i=0;i<14;i++) for(let j=0;j<2;j++) box(g,(i+j)%2?'#fff':'#111827',j*6,i*6-42,6,6);
+  for(const y of [-57,48]) box(g,'#ffdb53',-4,y,21,9);
+  g.restore();
+  return canvas;
+}
+
+function paintCar(g,car,label,cars) {
+  const {id,index,x,y,angle}=car;
+  const body=paints[id], tag=markers[index];
+  const pickup=['sr5','hilux','unimog'].includes(id);
+  const truck=pickup || ['cruiser','bronco','cherokee','snowcat','outback'].includes(id);
+  const w=truck?12:10;
+  g.save(); g.translate(x,y); g.rotate(angle);
+  box(g,'#0006',-15,3-w,34,2*w);
+  for(const dx of [-12,8]) box(g,'#101624',dx,-w-1,7,2*w+2);
+  box(g,'#101624',-17,1-w,34,2*w-2);
+  box(g,body,-15,2-w,30,2*w-4);
+  box(g,'#ffffff99',-14,2-w,28,2);
+  box(g,'#0c253e',-10,4-w,18,2*w-8);
+  box(g,'#72accc',5,4-w,2,2*w-8);
+  box(g,body,pickup?-2:-6,5-w,pickup?5:9,2*w-10);
+  if(pickup) box(g,'#151c2a',-14,4-w,10,2*w-8);
+  if(id==='sr5'||id==='cherokee') for(let i=-6;i<=6;i+=4) box(g,'#ffcd3c',-2,i,3,3);
+  if(!truck) box(g,'#0a1122',-14,-w,3,w*2);
+  if(id==='snowcat') box(g,'#b9cbdc',16,-14,4,28);
+  for(const side of [-1,1]) {
+    box(g,'#ffffcb',13,side*(w-4)-2,3,4);
+    box(g,'#ff394c',-16,side*(w-4)-2,3,4);
+  }
+  box(g,tag,-7,-2,10,4);
+  g.restore();
+  // Labels remain upright and high-contrast, including on the snow course.
+  const occupiedAbove = cars.some(other => other!==car && !other.finish &&
+    Math.abs(other.x-x)<30 && other.y<y && other.y>y-53);
+  const top = y<40 || (occupiedAbove && y<580) ? y+27 : y-27;
+  box(g,'#101624',x-15,top-10,30,20);
+  g.fillStyle=tag; g.textAlign='center'; g.font='bold 16px monospace'; g.fillText(label,x,top+5);
+}
+
+export function paint(g,background,race,labels) {
+  g.drawImage(background,0,0);
+  const {theme}=race.track;
+  if(theme==='outage' && race.time%8>4) {
+    box(g,'#02072388',0,0,1000,620);
+    for(const c of race.cars) {
+      g.save(); g.translate(c.x,c.y); g.rotate(c.angle);
+      polygon(g,'#ffe58e50',[[12,-7],[117,-40],[117,40],[12,7]]); g.restore();
+    }
+  }
+  if(theme==='summit'||theme==='neon') for(let i=0;i<138;i++) {
+    const t=race.time*(theme==='summit'?50:220);
+    box(g,'#ffffff70',(i*193+t*.4)%1000,(i*i*39+t)%620,2,theme==='summit'?3:9);
+  }
+  for(const c of race.cars) {
+    if(c.finish) continue;
+    if(c.sliding) for(const d of [-8,8]) {
+      const p=offset(c,d);
+      const trail=new Path2D(); trail.moveTo(p.x,p.y);
+      trail.lineTo(p.x-41*Math.cos(c.heading),p.y-41*Math.sin(c.heading));
+      stroke(g,trail,'#10132488',3);
+    }
+    paintCar(g,c,labels[c.index],race.cars);
+  }
+}
