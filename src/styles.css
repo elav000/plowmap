@@ -349,6 +349,8 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   .map-legend[open] { width: 288px; z-index: 1001; }
   #legend-alerts .legend-row { display: grid; grid-template-columns: 1fr 1fr; }
   .map-legend .legend-item { gap: 3px; }
+  #legend-local .legend-row { column-gap: 4px; }
+  #legend-local .legend-emoji { font-size: 13px; }
 }
 .map-legend[open]::details-content { grid-row: 1; min-height: 0; overflow-y: auto; }
 .legend-body { padding: 8px 10px; min-height: 0; overflow-y: auto; }
@@ -361,7 +363,9 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 }
 .group-count { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
 #legend-all { padding: 3px 6px; font-size: 10px; }
-.legend-group details > [data-toggle-group], #legend-outages .color-toggle { float: right; margin: 2px 0 0 5px; }
+/* Reserve the same space for Show and Hide so adjacent layers never reflow. */
+.legend-group [data-toggle-group] { min-width: 38px; }
+.legend-group details > [data-toggle-group], #legend-outages .color-toggle { float: right; margin: 2px 0 0 3px; }
 .legend-group [data-toggle-group], .color-toggle {
   padding: 2px 3px; min-height: 22px;
   border: none; background: transparent; color: var(--cp-link); font-size: 11px; text-decoration: underline;

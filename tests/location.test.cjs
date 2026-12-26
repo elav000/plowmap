@@ -189,6 +189,16 @@ test('legend sections remember layout separately from layer selections and resto
   assert.deepEqual(await page.locator('.legend-group details[open] summary .group-name').allTextContents(),
     ['Road & weather alerts','Winter activity','Link light rail','Power outages','Cameras & weather']);
   assert.equal(await isOpen('options'), false);
+  const localLayout = () => section('local').evaluate(el => ({
+    height: el.offsetHeight,
+    actionWidth: el.querySelector('[data-toggle-group]').offsetWidth,
+    rows: new Set([...el.querySelectorAll('[data-layer]')].map(button => button.offsetTop)).size
+  }));
+  const enabledLayout = await localLayout();
+  await page.click('[data-layer=cameras]');
+  assert.deepEqual(await localLayout(), enabledLayout);
+  assert.equal(enabledLayout.rows, 1);
+  await page.click('[data-layer=cameras]');
   await page.click('[data-layer=spreaders]');
   await page.click('[data-layer=ageOlder]');
   await toggle('winter');
