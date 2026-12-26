@@ -346,7 +346,7 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden;
 }
 @media (min-width: 761px) {
-  .map-legend[open] { width: 288px; }
+  .map-legend[open] { width: 288px; z-index: 1001; }
   #legend-alerts .legend-row { display: grid; grid-template-columns: 1fr 1fr; }
   .map-legend .legend-item { gap: 3px; }
 }
@@ -355,18 +355,20 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 .map-legend[open] > .legend-body { grid-row: 1; }
 .map-legend .legend-row { gap: 5px 7px; }
 .legend-group:not([hidden]) { display: flow-root; padding-block: 4px; }
-.legend-group + .legend-group, .legend-rail, .legend-rail + .legend-group { border-top: 1px solid var(--cp-border); }
+.legend-group + .legend-group { border-top: 1px solid var(--cp-border); }
 .legend-group summary {
   cursor: pointer; font-weight: 600; line-height: 24px;
 }
 .group-count { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
 #legend-all { padding: 3px 6px; font-size: 10px; }
-.legend-group [data-toggle-group] {
-  float: right; margin: 2px 0 0 5px; padding: 2px 3px; min-height: 22px;
+.legend-group [data-toggle-group], #legend-outages .color-toggle { float: right; margin: 2px 0 0 5px; }
+.legend-group [data-toggle-group], .color-toggle {
+  padding: 2px 3px; min-height: 22px;
   border: none; background: transparent; color: var(--cp-link); font-size: 11px; text-decoration: underline;
 }
 .legend-group .legend-row { margin-top: 3px; }
-.legend-rail { padding-block: 6px; font-weight: 600; }
+.color-toggle[aria-expanded="true"] { font-weight: bold; }
+#legend-rail .color-toggle { margin-left: auto; }
 #legend-all { float: right; margin-top: 10px; }
 .basemap-picker {
   position: absolute; bottom: 28px; right: var(--map-control-inset); z-index: 510;
@@ -576,7 +578,7 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   .forecast-table th, .forecast-table td small { font-size: 11px; }
   .legend-toggle { min-height: 34px; padding-inline: 4px; }
   .legend-group summary { line-height: 38px; }
-  .legend-group [data-toggle-group] { min-width: 44px; min-height: 38px; font-size: 12px; }
+  .legend-group [data-toggle-group], .color-toggle { min-width: 44px; min-height: 38px; font-size: 12px; }
   #legend-all, .map-color-controls button { min-height: 36px; font-size: 12px; }
   .legend-options summary, .remember-view { min-height: 36px; }
   .marker-size-control input { height: 28px; }

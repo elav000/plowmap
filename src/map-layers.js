@@ -124,6 +124,32 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     line1: { property: "--cp-train-1", input: "train-1-color" },
     line2: { property: "--cp-train-2", input: "train-2-color" }
   }, "reset-train-colors");
+  function showColors(button, open) {
+    $(button.getAttribute("aria-controls")).hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  }
+  for (const button of document.querySelectorAll(".color-toggle")) {
+    button.addEventListener("click", () => showColors(button, button.getAttribute("aria-expanded") !== "true"));
+  }
+  for (const [id, control] of Object.entries(outageColorControls)) {
+    const layer = document.querySelector('[data-layer="' + id + '"]');
+    layer.title = "Right-click to change the outage color";
+    layer.addEventListener("contextmenu", event => {
+      event.preventDefault();
+      showColors(document.querySelector("#legend-outages .color-toggle"), true);
+      const input = $(control.input);
+      input.focus();
+      // Keep the inline picker accessible if native picker activation is restricted.
+      try { input.showPicker?.(); } catch { /* Select the swatch manually. */ }
+    });
+  }
+  $("legend-rail").addEventListener("contextmenu", event => {
+    if (event.target.closest(".map-color-controls")) return;
+    event.preventDefault();
+    $("legend-rail").open = true;
+    showColors(document.querySelector("#legend-rail .color-toggle"), true);
+    $("train-1-color").focus();
+  });
   const ageKeys = ["ageHour", "ageRecent", "ageOlder"];
   const trackAgeGroups = Object.fromEntries(["plows", "spreaders"].map(category => [
     category, Object.fromEntries(ageKeys.map(key => [key, L.layerGroup()]))
@@ -196,7 +222,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     const enabledAlerts = alertCategories.filter(key => layerVisibility[key]).length;
     $("show-alerts").checked = enabledAlerts === alertCategories.length;
     $("show-alerts").indeterminate = enabledAlerts > 0 && enabledAlerts < alertCategories.length;
-    document.querySelectorAll(".legend-toggle").forEach(button => {
+    document.querySelectorAll("[data-layer]").forEach(button => {
       button.setAttribute("aria-pressed", String(layerVisibility[button.dataset.layer]));
     });
     const selectedAges = ageKeys.filter(key => layerVisibility[key]);

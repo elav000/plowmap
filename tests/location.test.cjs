@@ -104,6 +104,67 @@ async function mockPublicServices(context, origin, forecastRequests) {
   });
 }
 
+test('expanded legend receives clicks where it overlaps the zoom controls', async t => {
+  const {server, origin} = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const context = await browser.newContext({viewport:{width:1200,height:580}});
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  await page.goto(origin);
+  await page.click('#legend-options summary');
+  const zoom = page.locator('.leaflet-control-zoom-in');
+  const topPanel = () => zoom.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width/2, box.y + box.height/2).closest('#legend-panel, .leaflet-control-zoom')?.id;
+  });
+  assert.equal(await topPanel(),'legend-panel');
+  await page.click('#legend-panel > summary');
+  assert.equal(await topPanel(),'');
+  await zoom.click();
+});
+
+test('legend colors open beside the matching layer without toggling it', async t => {
+  const {server, origin} = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  await page.goto(origin);
+  assert.equal(await page.locator('#legend-options input[type=color]').count(), 0);
+  await page.evaluate(() => {
+    HTMLInputElement.prototype.showPicker = function () { window.lastPicker = this.id; };
+  });
+  for (const [id, input] of [['pseOutages','pse-outage-color'],['tannerOutages','tanner-outage-color']]) {
+    const layer = page.locator(`[data-layer=${id}]`);
+    await layer.click({button:'right'});
+    assert.equal(await page.evaluate(() => window.lastPicker), input);
+    assert.equal(await layer.getAttribute('aria-pressed'), 'true');
+    assert.ok(await page.locator('#legend-outages #' + input).isVisible());
+  }
+  await page.locator('#pse-outage-color').evaluate(input => { input.value = '#114477'; input.dispatchEvent(new Event('input')); });
+  await page.click('#reset-outage-colors');
+  assert.equal(await page.inputValue('#pse-outage-color'), '#783ac7');
+  await page.click('#legend-outages [aria-controls=outage-colors]');
+  assert.equal(await page.isVisible('#outage-colors'),false);
+  await page.click('[data-layer=rail]', {button:'right'});
+  assert.ok(await page.isVisible('#legend-rail #train-1-color'));
+  assert.equal(await page.locator('#legend-rail .group-count').innerText(), '1/1');
+  await page.click('#legend-rail summary');
+  assert.equal(await page.isVisible('#train-1-color'), false);
+  await page.reload();
+  assert.equal(await page.locator('#legend-rail').evaluate(el => el.open), false);
+  await page.click('#legend-rail summary');
+  assert.equal(await page.getAttribute('[data-layer=rail]', 'aria-pressed'), 'true');
+  await page.setViewportSize({width:390,height:844});
+  await page.click('#legend-panel > summary');
+  await page.locator('#legend-outages [aria-controls=outage-colors]').press('Enter');
+  assert.ok(await page.isVisible('#tanner-outage-color'));
+});
+
 test('legend sections remember layout separately from layer selections and restore mixed choices', async t => {
   const {server, origin} = await startTestServer();
   t.after(() => { server.close(); server.closeAllConnections(); });
@@ -119,7 +180,7 @@ test('legend sections remember layout separately from layer selections and resto
   const toggle = key => section(key).locator('summary').click();
   const pressed = key => page.locator('[data-layer="' + key + '"]').getAttribute('aria-pressed');
   assert.deepEqual(await page.locator('.legend-group details[open] summary .group-name').allTextContents(),
-    ['Road & weather alerts','Winter activity','Power outages','Cameras & weather']);
+    ['Road & weather alerts','Winter activity','Link light rail','Power outages','Cameras & weather']);
   assert.equal(await isOpen('options'), false);
   await page.click('[data-layer=spreaders]');
   await page.click('[data-layer=ageOlder]');

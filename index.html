@@ -294,16 +294,34 @@
               </div>
             </details>
           </div>
-          <div class="legend-row legend-rail">
-            <button type="button" class="legend-item legend-toggle" data-layer="rail" aria-pressed="true"><i class="swatch rail-swatch"></i> Link light rail</button>
+          <div class="legend-group">
+            <details id="legend-rail" open>
+              <summary><span class="group-name">Link light rail</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="rail" data-layer="rail" aria-pressed="true">Hide</button>
+              <div class="legend-row">
+                <span class="legend-item"><i class="swatch rail-swatch"></i> Routes &amp; stations</span>
+                <button type="button" class="color-toggle" aria-controls="train-colors" aria-expanded="false" aria-label="Train colors">Colors</button>
+              </div>
+              <div id="train-colors" hidden class="map-color-controls">
+                <label for="train-1-color">1 Line train color <input id="train-1-color" type="color" value="#007655"></label>
+                <label for="train-2-color">2 Line train color <input id="train-2-color" type="color" value="#1751aa"></label>
+                <button id="reset-train-colors" type="button">Reset train colors</button>
+              </div>
+            </details>
           </div>
           <div class="legend-group">
             <details id="legend-outages" open>
               <summary><span class="group-name">Power outages</span><span class="group-count"></span></summary>
               <button type="button" data-toggle-group="outages">Hide</button>
+              <button type="button" class="color-toggle" aria-controls="outage-colors" aria-expanded="false" aria-label="Outage colors">Colors</button>
               <div class="legend-row">
                 <button type="button" class="legend-item legend-toggle" data-layer="pseOutages" aria-pressed="true"><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> PSE outages</button>
                 <button type="button" class="legend-item legend-toggle" data-layer="tannerOutages" aria-pressed="true"><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner outages</button>
+              </div>
+              <div id="outage-colors" hidden class="map-color-controls outage-color-controls">
+                <label for="pse-outage-color">PSE outage color <input id="pse-outage-color" type="color" value="#783ac7"></label>
+                <label for="tanner-outage-color">Tanner outage color <input id="tanner-outage-color" type="color" value="#eba522"></label>
+                <button id="reset-outage-colors" type="button">Reset outage colors</button>
               </div>
             </details>
           </div>
@@ -331,16 +349,6 @@
               <input id="marker-size" type="range" min="60" max="150" step="5" value="80">
             </div>
             <label class="remember-view"><input id="remember-view" type="checkbox"> Restore last map view on reload</label>
-            <div class="map-color-controls">
-              <label for="train-1-color">1 Line train color <input id="train-1-color" type="color" value="#007655"></label>
-              <label for="train-2-color">2 Line train color <input id="train-2-color" type="color" value="#1751aa"></label>
-              <button id="reset-train-colors" type="button">Reset train colors</button>
-            </div>
-            <div class="map-color-controls outage-color-controls">
-              <label for="pse-outage-color">PSE outage color <input id="pse-outage-color" type="color" value="#783ac7"></label>
-              <label for="tanner-outage-color">Tanner outage color <input id="tanner-outage-color" type="color" value="#eba522"></label>
-              <button id="reset-outage-colors" type="button">Reset outage colors</button>
-            </div>
           </details>
         </div>
       </details>
