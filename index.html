@@ -269,6 +269,7 @@
           <div class="legend-group">
             <details id="legend-alerts" open>
               <summary><span class="group-name">Road &amp; weather alerts</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="alerts">Hide</button>
               <div class="legend-row">
                 <button type="button" class="legend-item legend-toggle" data-layer="closed" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⛔</span><i class="closure-swatch"></i> Closed</button>
                 <button type="button" class="legend-item legend-toggle" data-layer="reopened" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">✅</span> Reopened</button>
@@ -276,11 +277,11 @@
                 <button type="button" class="legend-item legend-toggle" data-layer="weatherAlerts" aria-pressed="true"><i class="wind-swatch"></i> Weather alerts</button>
               </div>
             </details>
-            <button type="button" data-toggle-group="alerts">Hide</button>
           </div>
           <div class="legend-group">
             <details id="legend-winter" open>
               <summary><span class="group-name">Winter activity</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="winter">Hide</button>
               <div class="legend-row">
                 <button type="button" class="legend-item legend-toggle" data-layer="plows" aria-pressed="true"><i class="swatch"></i> Plowed</button>
                 <button type="button" class="legend-item legend-toggle" data-layer="spreaders" aria-pressed="true"><i class="swatch spreader"></i> Treated</button>
@@ -292,7 +293,6 @@
                 <button type="button" class="legend-item legend-toggle" data-layer="ageOlder" aria-pressed="true"><i class="age-line age-old"></i> 3–12 hours</button>
               </div>
             </details>
-            <button type="button" data-toggle-group="winter">Hide</button>
           </div>
           <div class="legend-row legend-rail">
             <button type="button" class="legend-item legend-toggle" data-layer="rail" aria-pressed="true"><i class="swatch rail-swatch"></i> Link light rail</button>
@@ -300,16 +300,17 @@
           <div class="legend-group">
             <details id="legend-outages" open>
               <summary><span class="group-name">Power outages</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="outages">Hide</button>
               <div class="legend-row">
                 <button type="button" class="legend-item legend-toggle" data-layer="pseOutages" aria-pressed="true"><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> PSE outages</button>
                 <button type="button" class="legend-item legend-toggle" data-layer="tannerOutages" aria-pressed="true"><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner outages</button>
               </div>
             </details>
-            <button type="button" data-toggle-group="outages">Hide</button>
           </div>
           <div class="legend-group">
             <details id="legend-local" open>
               <summary><span class="group-name">Cameras &amp; weather</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="local">Hide</button>
               <div class="legend-row">
                 <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>
                 <button type="button" class="legend-item legend-toggle" data-layer="wind" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">➜</span> Wind</button>
@@ -321,7 +322,6 @@
                 <span id="wind-status" role="status"></span>
               </div>
             </details>
-            <button type="button" data-toggle-group="local">Hide</button>
           </div>
           <button id="legend-all" type="button">Hide all</button>
           <details id="legend-options" class="legend-options">

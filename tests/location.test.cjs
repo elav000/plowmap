@@ -126,13 +126,19 @@ test('legend sections remember layout separately from layer selections and resto
   await toggle('winter');
   assert.equal(await pressed('plows'), 'true');
   assert.equal(await section('winter').locator('.group-count').innerText(), '4/6');
+  assert.equal(await group('winter').isVisible(),false);
+  assert.equal(await page.isVisible('#legend-all'),true);
+  await toggle('winter');
   await group('winter').click();
-  assert.equal(await isOpen('winter'),false);
+  assert.equal(await isOpen('winter'),true);
+  await toggle('winter');
   assert.equal(await page.isChecked('#show-plows'),false);
   assert.equal(await pressed('ageHour'),'false');
   assert.equal(await pressed('cameras'),'true');
   await page.reload();
   assert.equal(await isOpen('winter'),false);
+  assert.equal(await group('winter').isVisible(),false);
+  await toggle('winter');
   assert.equal(await group('winter').innerText(),'Show');
   await group('winter').click();
   assert.equal(await pressed('spreaders'),'false');
@@ -147,7 +153,6 @@ test('legend sections remember layout separately from layer selections and resto
   assert.equal(await pressed('ageOlder'),'false');
   assert.equal(await pressed('spreaders'),'false');
   await group('winter').click();
-  await toggle('winter');
   await page.click('[data-layer=units]');
   await page.click('[data-layer=spreaders]');
   assert.equal(await pressed('ageRecent'),'true');
@@ -168,6 +173,7 @@ test('legend sections remember layout separately from layer selections and resto
   await page.click('#legend-panel > summary');
   assert.equal(await isOpen('winter'),true);
   await toggle('alerts');
+  assert.equal(await group('alerts').isVisible(),false);
   await page.reload();
   assert.equal(await isOpen('alerts'),false);
   assert.equal(await isOpen('winter'),true);
