@@ -409,9 +409,8 @@ function renderList() {
   syncMobileMenu();
   scheduleLowDataRender();
   if ($("alerts-panel").open) {
-    const origin = locationControls.savedView || center;
     const alerts = alertItems.filter(item => matchesAlertFilter(item.providerId))
-      .map(item => ({ ...item, distance: layers.distanceToAlert(item, origin) }))
+      .map(item => ({ ...item, distance: layers.distanceToAlert(item, center) }))
       .sort((a, b) => a.distance - b.distance);
     renderReportList($("alert-list"), "alerts", alerts, alertSources.filter(source => matchesAlertFilter(source.id)));
   }
@@ -450,7 +449,7 @@ function renderReportList(list, group, items, alertSources = []) {
   const sortNote = document.createElement("p");
   sortNote.className = "sort-note";
   sortNote.textContent = group === "alerts"
-    ? (locationControls.savedView ? "Nearest your saved view" : "Nearest map center") + " · straight-line distance"
+    ? "Nearest map center · straight-line distance"
     : "In the current map view · nearest first";
   content.append(sortNote);
   for (const item of items) {

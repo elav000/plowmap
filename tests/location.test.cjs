@@ -214,6 +214,37 @@ test('NWS source failure is not presented as a successful empty report', async t
   }
 });
 
+test('filtered alerts follow map center and Locate me instead of the saved startup view', async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext({geolocation:{latitude:47.5, longitude:-122.3}, permissions:['geolocation']});
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem('eastside-winter-roads-view-v1', JSON.stringify({
+    startup:'saved', saved:{lat:47.7,lng:-122.3,zoom:11}
+  })));
+  await context.route('**/Traffic/Alerts/FeatureServer/0/query?*', route => route.fulfill({
+    headers:{'access-control-allow-origin':'*'}, json:{type:'FeatureCollection', features:['North','South'].map((name,i) => ({
+      type:'Feature', properties:{AlertID:i, AlertName:name}, geometry:{type:'Point', coordinates:[-122.3, i ? 47.5 : 47.7]}
+    }))}
+  }));
+  await page.goto(origin);
+  await page.click('#alerts-panel > summary');
+  await page.click('[data-alert-filter=road]');
+  const first = page.locator('#alert-list button').first();
+  assert.match(await first.innerText(), /North/);
+  await page.click('#map-locate');
+  await page.waitForFunction(() => document.querySelector('#location-status').textContent.startsWith('Centered on your location'));
+  assert.match(await first.innerText(), /South/);
+  await page.evaluate(async () => (await import('/src/app.js')).map.panTo([47.69,-122.3], {animate:false}));
+  assert.match(await first.innerText(), /North/);
+  assert.match(await page.locator('#alert-list .sort-note').innerText(), /Nearest map center/);
+  assert.equal(await page.getAttribute('[data-alert-filter=road]', 'aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('eastside-winter-roads-view-v1')).saved.lat),47.7);
+});
+
 test('wind and road alerts share both lists and expire offline without hiding untimed alerts', { timeout: 25000 }, async t => {
   const { server, origin } = await startTestServer({pages: true});
   t.after(() => { server.close(); server.closeAllConnections(); });

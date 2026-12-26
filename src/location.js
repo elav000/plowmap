@@ -378,7 +378,6 @@ export function createLocationControls(map, onChange, lowData) {
   if (viewSettings.startup === "location") locate();
   return {
     setLowData,
-    get savedView() { return viewSettings.saved; },
     get nearbyLocation() {
       if (nearbyOverride) return nearbyOverride;
       if (viewSettings.saved) return { view: viewSettings.saved, place: "Saved view" };
