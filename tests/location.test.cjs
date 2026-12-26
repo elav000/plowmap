@@ -103,6 +103,50 @@ async function mockPublicServices(context, origin, forecastRequests) {
   });
 }
 
+test('wind shading remains clickable below rail and road paths, and recovered boundaries update details', async t => {
+  const {server,origin} = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context,origin,[]);
+  const page = await context.newPage();
+  const geometry = {type:'Polygon',coordinates:[[[-123,47],[-121,47],[-121,48],[-123,48],[-123,47]]]};
+  const notice = {id:'https://api.weather.gov/alerts/urn:oid:99',properties:{status:'Actual',event:'Wind Advisory',
+    areaDesc:'Eastside',expires:new Date(Date.now()+3600000).toISOString()},geometry:null};
+  const reply = (route,json) => route.fulfill({json,headers:{'access-control-allow-origin':'*'}});
+  await context.route('**/alerts/active?*',route => reply(route,{features:[notice]}));
+  await context.route('**/Traffic/Alerts/FeatureServer/1/query?*',route => reply(route,{type:'FeatureCollection',features:[
+    {type:'Feature',properties:{AlertID:7,AlertName:'Road work'},geometry:{type:'LineString',coordinates:[[-122.2,47.55],[-122.1,47.54]]}}
+  ]}));
+  await page.goto(origin);
+  const idle = () => page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  await idle();
+  await page.evaluate(() => {document.querySelector('#local-data-panel').open=true;document.querySelector('[data-tab=alerts]').click();});
+  await page.locator('#details button').filter({hasText:'Eastside'}).click();
+  assert.match(await page.locator('.wind-details').innerText(), /boundary unavailable/);
+  notice.geometry = geometry;
+  await page.click('#refresh');
+  await idle();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.wind-details').filter({hasText:'boundary unavailable'}).count(),0);
+  if (await page.locator('.leaflet-popup-close-button').count()) await page.click('.leaflet-popup-close-button');
+  await page.locator('.leaflet-popup-content').waitFor({state:'detached'});
+  const box = await page.locator('#map').boundingBox();
+  await page.mouse.click(box.x+box.width*0.6,box.y+box.height*0.4);
+  await page.locator('.wind-details').waitFor({timeout:2000});
+  assert.match(await page.locator('.wind-details').innerText(),/Eastside/);
+  await page.click('.leaflet-popup-close-button');
+  await page.locator('.leaflet-popup-content').waitFor({state:'detached'});
+  const road = await page.evaluate(async () => {
+    const {map} = await import('/src/app.js');
+    return map.latLngToContainerPoint([47.545,-122.15]);
+  });
+  await page.mouse.click(box.x + road.x, box.y + road.y);
+  await page.locator('.leaflet-popup-content').filter({hasText:'Road work'}).waitFor({timeout:2000});
+  assert.equal(await page.locator('.wind-details').count(),0);
+});
+
 test('NWS source failure is not presented as a successful empty report', async t => {
   const { server, origin } = await startTestServer();
   t.after(() => { server.close(); server.closeAllConnections(); });

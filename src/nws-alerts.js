@@ -12,7 +12,8 @@ function validPolygon(g) {
   return g?.type === 'Polygon' && Array.isArray(g.coordinates) && g.coordinates.length > 0 &&
     g.coordinates.every(ring => Array.isArray(ring) && ring.length >= 4 && ring.every(point =>
       Array.isArray(point) && Number.isFinite(point[0]) && Math.abs(point[0]) <= 180 &&
-      Number.isFinite(point[1]) && Math.abs(point[1]) <= 90));
+      Number.isFinite(point[1]) && Math.abs(point[1]) <= 90) &&
+      ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]);
 }
 
 // Clip each segment to the region for intersection testing, not for drawing.
@@ -41,7 +42,7 @@ function intersects({ coordinates }) {
 function polygons(g) {
   const parts = g?.type === 'MultiPolygon' && Array.isArray(g.coordinates)
     ? g.coordinates.map(coordinates => ({type:'Polygon', coordinates})) : [g];
-  if (!parts.length || !parts.every(validPolygon)) throw new Error('Invalid NWS boundary');
+  if (!parts.length || !parts.every(validPolygon)) return null;
   return parts.filter(intersects);
 }
 
@@ -53,18 +54,21 @@ export function validateNwsAlerts(records) {
   return records;
 }
 
-export async function loadNwsAlerts(signal, { fetcher = fetch, now = Date.now } = {}) {
-  async function get(url, cache) {
-    const response = await fetcher(url, { signal, cache, redirect: 'error' });
+export async function loadNwsAlerts(signal, { fetcher = fetch, now = Date.now, zoneTimeoutMs = 6000 } = {}) {
+  async function get(url, cache, requestSignal) {
+    const response = await fetcher(url, { signal: requestSignal, cache, redirect: 'error' });
     if (!response.ok) throw httpError(response);
     return response.json();
   }
-  const { features } = await get(countyAlerts, 'no-cache');
+  const { features } = await get(countyAlerts, 'no-cache', signal);
   if (!Array.isArray(features)) throw new Error('Invalid NWS response');
+  // Optional outlines must not consume the whole feed's deadline.
+  const timeout = AbortSignal.timeout(zoneTimeoutMs);
+  const zoneSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const zones = new Map();
   function boundary(url) {
     if (typeof url !== 'string' || !officialZone.test(url)) return null;
-    if (!zones.has(url)) zones.set(url, get(url, 'default').then(zone => polygons(zone.geometry)).catch(error => {
+    if (!zones.has(url)) zones.set(url, get(url, 'default', zoneSignal).then(zone => polygons(zone.geometry)).catch(error => {
       if (signal?.aborted) throw error;
       return null;
     }));

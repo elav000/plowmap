@@ -45,6 +45,25 @@ test('failed or untrusted zones preserve county-scoped text without a partial ou
   assert.deepEqual(calls,[zone]);
   assert.deepEqual(rows.map(row => row.geometries), [[],[]]);
 });
+test('stalled zone retains county text alongside mapped alerts before outer deadline', async () => {
+  const { loadNwsAlerts } = await import('../src/nws-alerts.js');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 500);
+  try {
+    const rows = await loadNwsAlerts(controller.signal, {zoneTimeoutMs: 20, fetcher: (url, {signal}) =>
+      url === zone ? new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+        : Response.json({features:[feature(1),feature(2,{},polygon)]})});
+    assert.deepEqual(rows.map(row => row.geometries.length), [0,1]);
+    assert.equal(controller.signal.aborted, false);
+  } finally { clearTimeout(timer); }
+});
+
+test('unclosed rings never generate a false local outline', async () => {
+  const invalid = {type:'Polygon',coordinates:[[[-119,46],[-118,46],[-118,48],[-119,48]]]};
+  const rows = await load([feature(1,{},invalid),feature(2)], () => Response.json({geometry:invalid}));
+  assert.deepEqual(rows.map(row => row.geometries), [[],[]]);
+});
+
 test('expired, cancelled, non-wind and test events are excluded; malformed data fails closed', async () => {
   assert.deepEqual(await load([{ends:iso(-1)}, {expires:iso(0)}, {status:'Test'}, {messageType:'Cancel'}, {event:'Flood Watch'}].map((p,i) => feature(i,p))), []);
   await assert.rejects(load([feature(1,{ends:null,expires:null})]));

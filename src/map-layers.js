@@ -559,6 +559,15 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   });
   map.on("popupclose", () => { openAlert = null; });
 
+  // Transparent pixels in a higher Leaflet canvas still intercept pointer events.
+  // Only handle background clicks, never clicks on roads, trains or other features.
+  map.on("click", event => {
+    if (event.sourceTarget !== map || event.layer || !layerVisibility.weatherAlerts) return;
+    const hit = alertItems.find(item => item.providerId === "nwsAlerts" && item.layer &&
+      distanceToAlert(item, event.latlng) === 0);
+    if (hit) L.popup().setLatLng(event.latlng).setContent(hit.popup()).openOn(map);
+  });
+
   function renderAlerts() {
     clearTimeout(expiryTimer);
     const now = Date.now();
@@ -652,10 +661,11 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
         content.append(safeLink(item.url, "View official alert"));
         return content;
       };
+      if (openAlert?.key === key) openAlert.popup.setContent(alertPopup());
       if (item.providerId === "nwsAlerts") {
         const layer = item.features.length ? L.geoJSON(item.features, {
-          pane: "weatherAlerts", style: { color: "#8560c0", weight: 2, dashArray: "6 4", fillOpacity: .12 }
-        }).bindPopup(alertPopup).addTo(alertGroup) : null;
+          pane: "weatherAlerts", interactive: false, style: { color: "#8560c0", weight: 2, dashArray: "6 4", fillOpacity: .12 }
+        }).addTo(alertGroup) : null;
         alertItems.push({ ...item, layer, popup: alertPopup });
         continue;
       }
