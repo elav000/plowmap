@@ -297,32 +297,33 @@
           <div class="legend-group">
             <details id="legend-rail" open>
               <summary><span class="group-name">Link light rail</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="rail">Hide</button>
               <div class="legend-row">
-                <span class="legend-item"><i class="swatch rail-swatch"></i> Routes &amp; stations</span>
-                <button type="button" class="color-toggle" aria-controls="train-colors" aria-expanded="false" aria-label="Train colors">Colors</button>
-                <button type="button" data-toggle-group="rail" data-layer="rail" aria-pressed="true">Hide</button>
+                <span class="legend-item">
+                  <input type="color" class="layer-color" id="rail-color" value="#7941ad" title="Change route and station color" aria-label="Route and station color">
+                  <button type="button" class="legend-toggle" data-layer="rail" aria-pressed="true">Routes &amp; stations</button>
+                </span>
+                <label class="train-color"><input id="train-1-color" class="layer-color" type="color" value="#007655" aria-label="1 Line train color" title="Change 1 Line train color">1</label>
+                <label class="train-color"><input id="train-2-color" class="layer-color" type="color" value="#1751aa" aria-label="2 Line train color" title="Change 2 Line train color">2</label>
               </div>
-              <div id="train-colors" hidden class="map-color-controls">
-                <label for="train-1-color">1 Line train color <input id="train-1-color" type="color" value="#007655"></label>
-                <label for="train-2-color">2 Line train color <input id="train-2-color" type="color" value="#1751aa"></label>
-                <button id="reset-train-colors" type="button">Reset train colors</button>
-              </div>
+              <button id="reset-train-colors" class="color-reset" type="button" hidden>Reset rail colors</button>
             </details>
           </div>
           <div class="legend-group">
             <details id="legend-outages" open>
               <summary><span class="group-name">Power outages</span><span class="group-count"></span></summary>
               <button type="button" data-toggle-group="outages">Hide</button>
-              <button type="button" class="color-toggle" aria-controls="outage-colors" aria-expanded="false" aria-label="Outage colors">Colors</button>
               <div class="legend-row">
-                <button type="button" class="legend-item legend-toggle" data-layer="pseOutages" aria-pressed="true"><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> PSE outages</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="tannerOutages" aria-pressed="true"><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner outages</button>
+                <span class="legend-item">
+                  <input id="pse-outage-color" class="layer-color" type="color" value="#783ac7" title="Change PSE outage color" aria-label="PSE outage color">
+                  <button type="button" class="legend-toggle" data-layer="pseOutages" aria-pressed="true">PSE outages</button>
+                </span>
+                <span class="legend-item">
+                  <input id="tanner-outage-color" class="layer-color" type="color" value="#eba522" title="Change Tanner outage color" aria-label="Tanner outage color">
+                  <button type="button" class="legend-toggle" data-layer="tannerOutages" aria-pressed="true">Tanner outages</button>
+                </span>
               </div>
-              <div id="outage-colors" hidden class="map-color-controls outage-color-controls">
-                <label for="pse-outage-color">PSE outage color <input id="pse-outage-color" type="color" value="#783ac7"></label>
-                <label for="tanner-outage-color">Tanner outage color <input id="tanner-outage-color" type="color" value="#eba522"></label>
-                <button id="reset-outage-colors" type="button">Reset outage colors</button>
-              </div>
+              <button id="reset-outage-colors" class="color-reset" type="button" hidden>Reset outage colors</button>
             </details>
           </div>
           <div class="legend-group">

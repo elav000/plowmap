@@ -164,6 +164,7 @@ label input { width: 15px; height: 15px; accent-color: var(--cp-accent); }
   --cp-spreader-track: #0a9294;
   --cp-closure-white: #ffffff;
   --cp-closure-outline: #8d1a2c;
+  --cp-rail: #7941ad;
   --cp-train-1: #007655;
   --cp-train-2: #1751aa;
   --cp-pse-outage: #783ac7;
@@ -299,8 +300,7 @@ main { flex: 1; height: auto; min-height: 0; grid-template-columns: 354px minmax
 body.sidebar-hidden main { grid-template-columns: minmax(0, 1fr); }
 #sidebar[hidden] { display: none; }
 .mobile-reports-menu, .mobile-report-back { display: none; }
-.legend-item[hidden], .map-color-controls[hidden],
-.map-color-controls label[hidden] { display: none; }
+.legend-item[hidden] { display: none; }
 aside {
   background: repeating-linear-gradient(0deg, var(--cp-bg), var(--cp-bg) 3px, var(--cp-bg-elevated) 3px, var(--cp-bg-elevated) 4px);
   border-right: 3px ridge var(--cp-border);
@@ -365,14 +365,12 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 #legend-all { padding: 3px 6px; font-size: 10px; }
 /* Reserve the same space for Show and Hide so adjacent layers never reflow. */
 .legend-group [data-toggle-group] { min-width: 38px; }
-.legend-group details > [data-toggle-group], #legend-outages .color-toggle { float: right; margin: 2px 0 0 3px; }
-.legend-group [data-toggle-group], .color-toggle {
+.legend-group details > [data-toggle-group] { float: right; margin: 2px 0 0 3px; }
+.legend-group [data-toggle-group] {
   padding: 2px 3px; min-height: 22px;
   border: none; background: transparent; color: var(--cp-link); font-size: 11px; text-decoration: underline;
 }
 .legend-group .legend-row { margin-top: 3px; }
-.color-toggle[aria-expanded="true"] { font-weight: bold; }
-#legend-rail .color-toggle { margin-left: auto; }
 #legend-all { float: right; margin-top: 10px; }
 .basemap-picker {
   position: absolute; bottom: 28px; right: var(--map-control-inset); z-index: 510;
@@ -420,9 +418,9 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   border: 1px solid var(--cp-closure-outline);
   background: repeating-linear-gradient(90deg, var(--cp-danger) 0 7px, var(--cp-closure-white) 7px 12px);
 }
-.pse-outage-swatch, .outage-marker[data-provider="pseOutages"], .outage-tooltip.pseOutages { --outage-color: var(--cp-pse-outage); }
-.tanner-outage-swatch, .outage-marker[data-provider="tannerOutages"], .outage-tooltip.tannerOutages { --outage-color: var(--cp-tanner-outage); }
-.outage-swatch { display: inline-block; width: 15px; height: 9px; flex: 0 0 15px; border: 1px solid var(--outage-color); background: color-mix(in srgb, var(--outage-color) 28%, transparent); }
+.outage-marker[data-provider="pseOutages"], .outage-tooltip.pseOutages { --outage-color: var(--cp-pse-outage); }
+.outage-marker[data-provider="tannerOutages"], .outage-tooltip.tannerOutages { --outage-color: var(--cp-tanner-outage); }
+
 .outage-marker { display: grid; place-items: center; width: 100%; height: 100%; }
 .outage-marker-hidden { display: none !important; }
 .outage-point::before {
@@ -451,10 +449,13 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 .marker-size-control input { display: block; width: 100%; margin: 4px 0 0; accent-color: var(--cp-accent); cursor: pointer; }
 .remember-view { margin-top: 7px; font-size: 11px; gap: 5px; }
 .remember-view input { width: 13px; height: 13px; margin: 0; }
-.map-color-controls { display: grid; gap: 5px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--cp-border); }
-.map-color-controls label { justify-content: space-between; font-size: 11px; }
-.map-color-controls input[type="color"] { width: 36px; height: 23px; padding: 1px; cursor: pointer; border: 2px outset var(--cp-border); background: var(--cp-surface); }
-.map-color-controls button { justify-self: end; padding: 3px 6px; font-size: 10px; }
+.layer-color {
+  width: 22px; height: 24px; padding: 6px 0; border: none; background: transparent; cursor: pointer;
+}
+.layer-color::-webkit-color-swatch-wrapper { padding: 0; }
+.layer-color::-webkit-color-swatch { border: 1px solid var(--cp-border-strong); }
+.train-color { display: inline-flex; gap: 2px; align-items: center; cursor: pointer; font-size: 11px; }
+.color-reset { padding: 3px 6px; font-size: 10px; margin-top: 4px; }
 .map-top-actions {
   position: absolute; top: var(--map-control-inset); right: var(--map-control-inset); z-index: 600;
   display: flex; align-items: flex-start; gap: 7px; max-width: calc(100% - 70px);
@@ -582,11 +583,11 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   .forecast-table th, .forecast-table td small { font-size: 11px; }
   .legend-toggle { min-height: 34px; padding-inline: 4px; }
   .legend-group summary { line-height: 38px; }
-  .legend-group [data-toggle-group], .color-toggle { min-width: 44px; min-height: 38px; font-size: 12px; }
-  #legend-all, .map-color-controls button { min-height: 36px; font-size: 12px; }
+  .legend-group [data-toggle-group] { min-width: 44px; min-height: 38px; font-size: 12px; }
+  #legend-all, .color-reset { min-height: 36px; font-size: 12px; }
   .legend-options summary, .remember-view { min-height: 36px; }
   .marker-size-control input { height: 28px; }
-  .map-color-controls input[type="color"] { width: 44px; height: 36px; }
+  .layer-color { width: 32px; height: 38px; padding: 10px 1px; }
   .leaflet-control-zoom a { width: 40px !important; height: 40px !important; line-height: 40px !important; }
   .leaflet-tooltip.outage-tooltip {
     max-width: min(220px, calc(100vw - 36px)); overflow-wrap: anywhere;
@@ -627,7 +628,6 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   width: 100%; padding: 7px; color: var(--cp-text); background: var(--cp-surface);
   border: 2px inset var(--cp-border); font-size: 13px;
 }
-.rail-swatch { background: #7941ad; }
 #rail-notices { font-size: 12px; overflow-wrap: anywhere; }
 #rail-notices details { padding: 8px 0; border-top: 1px solid var(--cp-border); }
 #rail-notices summary { cursor: pointer; }
@@ -666,7 +666,7 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   width: 9px;
   height: 9px;
   background: white;
-  border: 3px solid #482470;
+  border: 3px solid var(--cp-rail);
   border-radius: 50%;
   box-shadow: 0 0 0 1px white, 0 1px 4px #0009;
 }

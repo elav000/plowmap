@@ -1,4 +1,4 @@
-import { unexpiredNotices } from "./rail.js?v=2";
+import { unexpiredNotices } from "./rail.js?v=3";
 import { $, stamp, safeLink } from "./ui.js";
 import { disabledOutageFeeds } from "./runtime-config.js?v=2";
 

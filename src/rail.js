@@ -1,4 +1,4 @@
-import { $, popup, safeLink, stamp } from "./ui.js";
+import { $, css, popup, safeLink, stamp } from "./ui.js";
 
 // Seattle GIS retains several construction-era station names.
 const stationNames = new Map([
@@ -84,7 +84,7 @@ export function createRailLayer(map, group, reports, feedData, onAlertChange) {
         stations.set(name, marker);
       } else {
         const route = L.geoJSON({ type: "Feature", geometry, properties }, {
-          pane: "rail", style: { color: "#7941ad", weight: 4, opacity: .9 }
+          pane: "rail", style: { color: css("--cp-rail"), weight: 4, opacity: .9 }
         });
         route.bindPopup(() => popup("Link light rail", [properties.DESCRIPTION, "Sound Transit · Seattle GIS"])).addTo(group);
       }

@@ -1,7 +1,7 @@
 import { $, css, stamp, age, cleanText, popup, safeLink, httpsImage } from "./ui.js";
 import { createWindLayer } from "./wind.js";
 import { createTrainLayer } from "./trains.js";
-import { createRailLayer } from "./rail.js?v=2";
+import { createRailLayer } from "./rail.js?v=3";
 import { HOUR, countyAlertPrefix } from "./feeds.js?v=3";
 import { disabledOutageFeeds, disabledBasemaps } from "./runtime-config.js?v=2";
 
@@ -16,6 +16,7 @@ function setupColors(key, controls, resetId, onChange) {
     colors[id] = typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : defaults[id];
     document.documentElement.style.setProperty(property, colors[id]);
     $(input).value = colors[id];
+    $(resetId).hidden = Object.keys(colors).every(key => colors[key] === defaults[key]);
     onChange?.(id, colors[id]);
   }
   function save() {
@@ -121,35 +122,23 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     });
   });
   setupColors("eastside-winter-roads-train-colors-v1", {
+    route: { property: "--cp-rail", input: "rail-color" },
     line1: { property: "--cp-train-1", input: "train-1-color" },
     line2: { property: "--cp-train-2", input: "train-2-color" }
-  }, "reset-train-colors");
-  function showColors(button, open) {
-    $(button.getAttribute("aria-controls")).hidden = !open;
-    button.setAttribute("aria-expanded", String(open));
-  }
-  for (const button of document.querySelectorAll(".color-toggle")) {
-    button.addEventListener("click", () => showColors(button, button.getAttribute("aria-expanded") !== "true"));
-  }
-  for (const [id, control] of Object.entries(outageColorControls)) {
-    const layer = document.querySelector('[data-layer="' + id + '"]');
-    layer.title = "Right-click to change the outage color";
+  }, "reset-train-colors", (id, color) => {
+    if (id === "route") groups.rail.eachLayer(layer => {
+      if (layer instanceof L.GeoJSON) layer.setStyle({ color });
+    });
+  });
+  // Keep right-click as a shortcut, with a separate native picker for touch and keyboard.
+  for (const input of document.querySelectorAll(".legend-item .layer-color")) {
+    const layer = input.nextElementSibling;
     layer.addEventListener("contextmenu", event => {
       event.preventDefault();
-      showColors(document.querySelector("#legend-outages .color-toggle"), true);
-      const input = $(control.input);
       input.focus();
-      // Keep the inline picker accessible if native picker activation is restricted.
-      try { input.showPicker?.(); } catch { /* Select the swatch manually. */ }
+      try { input.showPicker?.(); } catch { /* The swatch remains directly accessible. */ }
     });
   }
-  $("legend-rail").addEventListener("contextmenu", event => {
-    if (event.target.closest(".map-color-controls")) return;
-    event.preventDefault();
-    $("legend-rail").open = true;
-    showColors(document.querySelector("#legend-rail .color-toggle"), true);
-    $("train-1-color").focus();
-  });
   const ageKeys = ["ageHour", "ageRecent", "ageOlder"];
   const trackAgeGroups = Object.fromEntries(["plows", "spreaders"].map(category => [
     category, Object.fromEntries(ageKeys.map(key => [key, L.layerGroup()]))
@@ -195,13 +184,11 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     layerVisibility[id] = false;
     $("show-" + id).disabled = true;
     $(id + "-summary").textContent = "Live data available on the official map.";
-    document.querySelector('[data-layer="' + id + '"]').hidden = true;
-    $(outageColorControls[id].input).closest("label").hidden = true;
+    $(outageColorControls[id].input).closest(".legend-item").hidden = true;
   }
   const allOutagesDisabled = Object.keys(outageColorControls).every(id => disabledOutageFeeds.includes(id));
   if (allOutagesDisabled) {
     $("outages-summary").textContent = "Official maps";
-    document.querySelector(".outage-color-controls").hidden = true;
   }
 
   function applyLayerVisibility(persist = false) {

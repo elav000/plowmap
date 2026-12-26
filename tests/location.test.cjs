@@ -135,30 +135,40 @@ test('legend colors open beside the matching layer without toggling it', async t
   const page = await context.newPage();
   await page.goto(origin);
   assert.equal(await page.locator('#legend-options input[type=color]').count(), 0);
+  assert.equal(await page.locator('.color-toggle').count(), 0);
   await page.evaluate(() => {
-    HTMLInputElement.prototype.showPicker = function () { window.lastPicker = this.id; };
+    // Observe real pointer targets without opening a native modal in the test.
+    document.addEventListener('click', event => {
+      if (event.target.type !== 'color') return;
+      event.preventDefault();
+      window.clickedColor = event.target.id;
+    });
   });
-  for (const [id, input] of [['pseOutages','pse-outage-color'],['tannerOutages','tanner-outage-color']]) {
+  for (const [id, input] of [['pseOutages','pse-outage-color'],['tannerOutages','tanner-outage-color'],['rail','rail-color']]) {
     const layer = page.locator(`[data-layer=${id}]`);
-    await layer.click({button:'right'});
-    assert.equal(await page.evaluate(() => window.lastPicker), input);
+    const picker = page.locator('#' + input);
+    await picker.click();
+    assert.equal(await page.evaluate(() => window.clickedColor), input);
     assert.equal(await layer.getAttribute('aria-pressed'), 'true');
-    assert.ok(await page.locator('#legend-outages #' + input).isVisible());
+    await layer.click();
+    assert.equal(await layer.getAttribute('aria-pressed'), 'false');
+    await picker.click();
+    assert.equal(await layer.getAttribute('aria-pressed'), 'false');
+    await layer.click();
   }
+  assert.ok(await page.isVisible('#legend-rail #train-1-color'));
+  assert.ok(await page.isVisible('#legend-rail #train-2-color'));
+  assert.equal(await page.isVisible('#reset-outage-colors'), false);
   await page.locator('#pse-outage-color').evaluate(input => { input.value = '#114477'; input.dispatchEvent(new Event('input')); });
   await page.click('#reset-outage-colors');
   assert.equal(await page.inputValue('#pse-outage-color'), '#783ac7');
-  await page.click('#legend-outages [aria-controls=outage-colors]');
-  assert.equal(await page.isVisible('#outage-colors'),false);
-  const checkAlignment = async () => {
-    const colors = await page.locator('#legend-rail .color-toggle').boundingBox();
-    const hide = await page.locator('[data-layer=rail]').boundingBox();
-    assert.equal(colors.y + colors.height / 2, hide.y + hide.height / 2);
-  };
-  await checkAlignment();
-  await page.click('[data-layer=rail]', {button:'right'});
-  assert.ok(await page.isVisible('#legend-rail #train-1-color'));
-  await checkAlignment();
+  await page.locator('#rail-color').evaluate(input => { input.value = '#775544'; input.dispatchEvent(new Event('input')); });
+  assert.equal(await page.evaluate(async () => {
+    const {map} = await import('/src/app.js');
+    let color;
+    map.eachLayer(layer => { if (layer instanceof L.Path && layer.options.pane === 'rail') color = layer.options.color; });
+    return color;
+  }), '#775544');
   assert.equal(await page.locator('#legend-rail .group-count').innerText(), '1/1');
   await page.click('#legend-rail summary');
   assert.equal(await page.isVisible('#train-1-color'), false);
@@ -168,7 +178,9 @@ test('legend colors open beside the matching layer without toggling it', async t
   assert.equal(await page.getAttribute('[data-layer=rail]', 'aria-pressed'), 'true');
   await page.setViewportSize({width:390,height:844});
   await page.click('#legend-panel > summary');
-  await page.locator('#legend-outages [aria-controls=outage-colors]').press('Enter');
+  assert.equal(await page.inputValue('#rail-color'), '#775544');
+  await page.locator('[data-layer=tannerOutages]').press('Enter');
+  assert.equal(await page.getAttribute('[data-layer=tannerOutages]', 'aria-pressed'), 'false');
   assert.ok(await page.isVisible('#tanner-outage-color'));
 });
 
