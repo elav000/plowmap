@@ -251,11 +251,24 @@ $("sidebar-all").addEventListener("click", () => {
   updateSidebarAll();
 });
 updateSidebarAll();
-document.querySelectorAll(".tab").forEach(button => {
+let alertFilter = "all";
+const alertFilters = document.querySelectorAll("[data-alert-filter]");
+for (const button of alertFilters) {
+  button.addEventListener("click", () => {
+    alertFilter = button.dataset.alertFilter;
+    for (const option of alertFilters) option.setAttribute("aria-pressed", String(option === button));
+    renderList();
+  });
+}
+function matchesAlertFilter(providerId) {
+  return alertFilter === "all" || (providerId === "nwsAlerts" ? "weather" : "road") === alertFilter;
+}
+
+document.querySelectorAll("[data-tab]").forEach(button => {
   button.setAttribute("aria-pressed", String(button.dataset.tab === activeTab));
   button.addEventListener("click", () => {
     activeTab = button.dataset.tab;
-    document.querySelectorAll(".tab").forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
+    document.querySelectorAll("[data-tab]").forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
     renderList();
   });
 });
@@ -397,9 +410,10 @@ function renderList() {
   scheduleLowDataRender();
   if ($("alerts-panel").open) {
     const origin = locationControls.savedView || center;
-    const alerts = alertItems.map(item => ({ ...item, distance: layers.distanceToAlert(item, origin) }))
+    const alerts = alertItems.filter(item => matchesAlertFilter(item.providerId))
+      .map(item => ({ ...item, distance: layers.distanceToAlert(item, origin) }))
       .sort((a, b) => a.distance - b.distance);
-    renderReportList($("alert-list"), "alerts", alerts, alertSources);
+    renderReportList($("alert-list"), "alerts", alerts, alertSources.filter(source => matchesAlertFilter(source.id)));
   }
   if ($("local-data-panel").open) {
     const items = activeTab === "cameras" ? cameras : weather;
@@ -422,8 +436,13 @@ function renderReportList(list, group, items, alertSources = []) {
   if (!items.length) {
     const empty = document.createElement("p");
     empty.className = "empty";
-    empty.textContent = reports.refreshing ? "Checking feeds…" : group === "cameras" ? "No cameras in this map view. Try zooming out." :
-      group === "weather" ? "No weather stations in this map view. Try zooming out." : !alertSources.length ? "No alert sources selected." : unavailable.length ? "Alert coverage incomplete." : "No alerts returned by the regional feeds.";
+    const kind = alertFilter === "all" ? "" : alertFilter + " ";
+    if (reports.refreshing) empty.textContent = "Checking feeds…";
+    else if (group === "cameras") empty.textContent = "No cameras in this map view. Try zooming out.";
+    else if (group === "weather") empty.textContent = "No weather stations in this map view. Try zooming out.";
+    else if (!alertSources.length) empty.textContent = "No " + kind + "alert sources selected.";
+    else if (unavailable.length) empty.textContent = "Alert coverage incomplete.";
+    else empty.textContent = "No " + kind + "alerts returned by the regional feeds.";
     list.replaceChildren(content, empty);
     $("sidebar").scrollTop = scrollTop;
     return;

@@ -79,6 +79,11 @@
       <section>
         <details id="alerts-panel" class="sidebar-panel">
           <summary class="sidebar-summary"><span>Road &amp; weather alerts</span><span id="alert-count" class="panel-info">—</span></summary>
+          <div class="tabs" role="group" aria-label="Filter alerts">
+            <button type="button" class="tab" data-alert-filter="all" aria-pressed="true" aria-controls="alert-list">All</button>
+            <button type="button" class="tab" data-alert-filter="road" aria-pressed="false" aria-controls="alert-list">Road</button>
+            <button type="button" class="tab" data-alert-filter="weather" aria-pressed="false" aria-controls="alert-list">Weather</button>
+          </div>
           <div id="alert-list" class="list" aria-live="polite"><p class="empty">Loading alerts…</p></div>
         </details>
       </section>
