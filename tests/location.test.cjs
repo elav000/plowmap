@@ -12,7 +12,7 @@ const staticFiles = new Map([
   ['vendor/leaflet/leaflet.css', 'text/css'],
   ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
   ['src/styles.css', 'text/css'],
-  ...['app', 'plow', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'feeds', 'reports', 'runtime-config',
+  ...['app', 'plow', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'feeds', 'reports', 'runtime-config',
     'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => ['src/' + name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
@@ -47,9 +47,10 @@ function forecastFixture() {
   const values = (length, value) => Array(length).fill(value);
   return {
     utc_offset_seconds: -28800,
-    current: { temperature_2m: 35, weather_code: 3 },
+    current: { temperature_2m: 35, weather_code: 3, wind_speed_10m: 12, wind_direction_10m: 270, wind_gusts_10m: 28 },
     hourly: {
       time: Array.from({ length: 24 }, (_, i) => nextHour + i * 3600),
+      wind_speed_10m: values(24, 14), wind_direction_10m: values(24, 90), wind_gusts_10m: values(24, 32),
       precipitation_probability: values(24, 10),
       precipitation: values(24, 0),
       snowfall: values(24, 0)
@@ -102,6 +103,54 @@ async function mockPublicServices(context, origin, forecastRequests) {
     return route.abort();
   });
 }
+
+test('wind layer requests modeled mph only when visible, points downwind and distinguishes observations', async t => {
+  const {server,origin} = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context,origin,[]);
+  const page = await context.newPage();
+  const requests = [];
+  const reply = (route,json) => route.fulfill({json,headers:{'access-control-allow-origin':'*'}});
+  await context.route('**/TravelInfoCamerasWeather/FeatureServer/1/query?*', route => reply(route, {type:'FeatureCollection',features:[
+    {type:'Feature',geometry:{type:'Point',coordinates:[-121.8,47.44]},properties:{WeatherStationDescription:'Highway',WindSpeed:'0'}}
+  ]}));
+  await context.route('https://api.open-meteo.com/**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params);
+    if (params.has('hourly')) return reply(route,forecastFixture());
+    return reply(route,params.get('latitude').split(',').map((_,i) => ({current:{time:Math.floor(Date.now()/1000),wind_speed_10m:i ? 12 : 35,wind_gusts_10m:i ? 28 : null,wind_direction_10m:270}})));
+  });
+  await page.goto(origin);
+  await page.waitForFunction(() => document.querySelector('#forecast-status').textContent.startsWith('Fetched'));
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].get('wind_speed_unit'),'mph');
+  assert.match(requests[0].get('hourly'),/wind_gusts_10m/);
+  assert.match(await page.locator('#forecast-wind').innerText(),/W.*12 mph.*28/);
+  await page.click('[data-forecast-range=wind]');
+  assert.equal(await page.locator('#forecast-rows tr').count(),6);
+  assert.deepEqual((await page.locator('#forecast-rows tr').first().locator('td').allTextContents()).slice(1),['E','14','32']);
+  await page.click('[data-forecast-range=hourly]');
+  assert.match(await page.locator('.forecast-table thead').innerText(),/Precip/);
+  await page.click('[data-layer=wind]');
+  await page.locator('.wind-reading').first().waitFor({timeout:3000});
+  assert.equal(requests.length,2);
+  assert.equal(requests[1].get('wind_speed_unit'),'mph');
+  assert.ok(await page.locator('.wind-reading').count() > 1);
+  assert.match(await page.locator('.wind-reading').last().textContent(),/12.*G28/);
+  assert.match(await page.locator('.wind-reading .wind-arrow').first().evaluate(el=>el.style.transform),/90deg/);
+  assert.doesNotMatch(await page.locator('.wind-reading').first().innerText(),/G0/);
+  await page.evaluate(() => {document.querySelector('#local-data-panel').open=true;document.querySelector('[data-tab=weather]').click();});
+  assert.match(await page.locator('#details').innerText(),/Observed wind 0 mph/);
+  await page.click('[data-layer=wind]');
+  assert.equal(await page.locator('.wind-reading').count(),0);
+  await page.click('[data-layer=wind]');
+  await page.locator('.wind-reading').first().waitFor({timeout:3000});
+  await page.click('#low-data-toggle');
+  assert.equal(await page.locator('.wind-reading').count(),0);
+});
 
 test('wind shading remains clickable below rail and road paths, and recovered boundaries update details', async t => {
   const {server,origin} = await startTestServer();
@@ -1157,6 +1206,7 @@ test('paused plow garage saves custom images and built-in vehicles in a convoy, 
   await page.reload();
   const trainImage = await truck.locator('img').first().getAttribute('src');
   assert.match(trainImage, /^data:image\/svg/);
+  assert.equal(await page.locator('link[rel=icon]').getAttribute('href'),trainImage);
   await truck.click({ button: 'right' });
   assert.equal(await page.locator('#plow-style option[value="golf"]').count(), 1);
   await page.selectOption('#plow-style', 'golf');
@@ -1168,6 +1218,7 @@ test('paused plow garage saves custom images and built-in vehicles in a convoy, 
   const golfImage = await golfImages.first().getAttribute('src');
   assert.match(golfImage, /^data:image\/svg/);
   assert.notEqual(golfImage, trainImage);
+  assert.equal(await page.locator('link[rel=icon]').getAttribute('href'),golfImage);
   assert.ok(await golfImages.first().evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
   await page.click('#low-data-toggle');
   const ascii = truck.locator('.ascii-plow').first();
@@ -1180,6 +1231,7 @@ test('paused plow garage saves custom images and built-in vehicles in a convoy, 
   assert.equal(await page.inputValue('#plow-speed'), '0');
   await garage.locator('.primary').click();
   assert.equal(await truck.locator('img').count(), 1);
+  assert.equal(await page.locator('link[rel=icon]').getAttribute('href'),'snowplow.png');
   assert.equal(await truck.getAttribute('aria-pressed'), 'true');
   await truck.click();
   assert.equal(await truck.getAttribute('aria-pressed'), 'false');

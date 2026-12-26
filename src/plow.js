@@ -104,6 +104,9 @@ export function setupPlow() {
     const previousFront = truck.getBoundingClientRect().right;
     truck.replaceChildren();
     const preset = presets.get(settings.style);
+    // Don't send a separate favicon request to a custom image host.
+    const localImage = settings.style === "custom" && settings.image.startsWith("data:image/");
+    document.querySelector('link[rel="icon"]').setAttribute("href", preset?.image || (localImage ? settings.image : "snowplow.png"));
     for (let i = 0; i <= settings.count; i++) {
       const copy = unit.cloneNode(true);
       const img = copy.querySelector("img");

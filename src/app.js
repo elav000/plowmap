@@ -1,12 +1,12 @@
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
-import { weatherForecast } from "./forecast.js?v=7";
-import { createMapLayers } from "./map-layers.js?v=9";
-import { createLocationControls } from "./location.js?v=5";
+import { weatherForecast } from "./forecast.js?v=8";
+import { createMapLayers } from "./map-layers.js?v=10";
+import { createLocationControls } from "./location.js?v=6";
 import { createReportStore, reportSources } from "./reports.js?v=5";
 import { createProviderControls } from "./providers.js?v=2";
 import { createLowDataView } from "./low-data.js?v=3";
-import { setupPlow } from "./plow.js?v=2";
+import { setupPlow } from "./plow.js?v=3";
 
 const mobileLayout = window.matchMedia("(max-width: 760px)");
 const LOW_DATA_KEY = "eastside-winter-roads-low-data-v1";
@@ -276,6 +276,10 @@ const reports = createReportStore({
   onStatus: updateReportStatus
 });
 const layers = createMapLayers(map, reports, { tilesEnabled: !lowDataMode, onAlertChange: renderList });
+function updateWind() {
+  layers.wind.setEnabled(!lowDataMode && forecastEnabled());
+}
+updateWind();
 function updateTrains() {
   layers.setTrainsEnabled(!lowDataMode && providerControls.selected(false).includes("railPositions"));
 }
@@ -327,6 +331,7 @@ function startOptionalForecast(afterReports) {
 
 function applyProviderSettings() {
   updateTrains();
+  updateWind();
   weatherForecast.setPaused(!forecastEnabled() || lowDataMode);
   const refresh = reports.setMode(lowDataMode, providerControls.selected(lowDataMode));
   $("forecast-panel").hidden = !forecastEnabled();
@@ -477,6 +482,7 @@ async function startReports() {
   initial.then(restoreSidebarScroll);
 }
 $("refresh").addEventListener("click", () => {
+  void layers.wind.refresh();
   const refresh = reports.refresh(true);
   if (forecastEnabled()) {
     if (lowDataMode) void refresh.then(() => weatherForecast.refresh(true));

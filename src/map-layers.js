@@ -1,4 +1,5 @@
 import { $, css, stamp, age, cleanText, popup, safeLink, httpsImage } from "./ui.js";
+import { createWindLayer } from "./wind.js";
 import { createTrainLayer } from "./trains.js";
 import { createRailLayer } from "./rail.js?v=2";
 import { HOUR, countyAlertPrefix } from "./feeds.js?v=3";
@@ -92,7 +93,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     else map.removeLayer(activeBasemap);
   }
 
-  const panes = { weatherAlerts: 401, rail: 420, railStops: 530, trains: 560, cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
+  const panes = { wind: 535, weatherAlerts: 401, rail: 420, railStops: 530, trains: 560, cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
   for (const [name, z] of Object.entries(panes)) {
     map.createPane(name);
     map.getPane(name).style.zIndex = z;
@@ -101,13 +102,14 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   const outageRenderer = L.svg({ pane: "outages" });
   const defaults = {
     plows: true, spreaders: true, units: true, cameras: true,
-    closed: true, reopened: true, alerts: true, weatherAlerts: true, weather: false,
+    closed: true, reopened: true, alerts: true, weatherAlerts: true, wind: false, weather: false,
     pseOutages: true, tannerOutages: true, rail: true,
     ageHour: true, ageRecent: true, ageOlder: true
   };
   const VISIBILITY_KEY = "eastside-winter-roads-layer-visibility-v1";
-  const groups = Object.fromEntries(["rail", "plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weatherAlerts", "weather", "pseOutages", "tannerOutages"]
+  const groups = Object.fromEntries(["rail", "plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weatherAlerts", "wind", "weather", "pseOutages", "tannerOutages"]
     .map(key => [key, L.layerGroup()]));
+  const wind = createWindLayer(map, groups.wind);
   const OUTAGE_COLORS_KEY = "eastside-winter-roads-outage-colors-v1";
   const outageColorControls = {
     pseOutages: { property: "--cp-pse-outage", input: "pse-outage-color" },
@@ -128,7 +130,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   ]));
   const redmondUnits = L.layerGroup();
   const alertCategories = ["closed", "reopened", "alerts"];
-  const checkboxKeys = ["rail", "plows", "spreaders", "units", "cameras", "weatherAlerts", "weather", "pseOutages", "tannerOutages"];
+  const checkboxKeys = ["rail", "plows", "spreaders", "units", "cameras", "weatherAlerts", "wind", "weather", "pseOutages", "tannerOutages"];
 
   function loadVisibility() {
     const initial = { ...defaults };
@@ -713,10 +715,12 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
       const temp = p.TemperatureFarhenheit;
       const road = p.SurfaceTemperature;
       const reading = temp && temp !== "N/A" ? temp + "°F air" : "Air temperature unavailable";
-      const item = { name, source: reading + " · WSDOT", layer: marker };
+      const speed = String(p.WindSpeed ?? "").trim();
+      const observation = /^\d+(\.\d+)?(\s*mph)?$/i.test(speed) ? "Observed wind " + parseFloat(speed) + " mph" : "";
+      const item = { name, source: [reading, observation, "WSDOT"].filter(Boolean).join(" · "), layer: marker };
       marker.bindPopup(() => popup(name, [
         reading, road && road !== "N/A" ? "Reported surface temperature " + road : "Road surface temperature unavailable",
-        "Wind: " + (p.WindSpeed || "N/A"), "Visibility: " + (p.Visibility || "N/A"),
+        observation || "Wind unavailable", "Visibility: " + (p.Visibility || "N/A"),
         "Report " + stamp(p.WeatherReportDateTime), "Data provided by WSDOT"
       ])).addTo(groups.weather);
       weatherItems.push(item);
@@ -977,6 +981,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     }
   });
   return {
+    wind,
     setTrainsEnabled: createTrainLayer(map, groups.rail, resizableMarker, () => markerSize / 100),
     renderDomain, showRail, showItem, showOutage, distanceToAlert, alertDistanceLabel, formatDistance, setTilesEnabled,
     get cameraItems() { return cameraItems; },

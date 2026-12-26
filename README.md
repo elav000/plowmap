@@ -22,6 +22,8 @@ Open [localhost:8765](http://localhost:8765) and leave the terminal running. Pre
 
 Click a train to see its line and when Sound Transit last reported its position. Static hosting without the [train endpoint](GUIDE.md#live-trains) still supports routes and alerts.
 
+Select **Wind** in the legend to see modeled wind from Open-Meteo. Arrows point downwind; **12 G28** means 12 mph with gusts to 28 mph. **Weather → Wind** shows the hourly forecast, with the direction wind comes from. WSDOT station reports are observations, not the model. The optional wind grid uses the Open-Meteo forecast provider and pauses in Low data.
+
 **Alerts** includes National Weather Service wind advisories, watches and warnings for King County. Toggle **Weather alerts** in the legend to hide the shading without hiding the list. A missing boundary means the affected area cannot be mapped, not that you are outside it. Alerts with official end times expire even offline. Estimated reopening times do not confirm that a road has reopened.
 
 Open **Link light rail** to fit the 1 or 2 Line on the map, jump to a station or check service alerts. The header plow starts parked. Click to start or pause it, or right-click while parked to swap it for a train.

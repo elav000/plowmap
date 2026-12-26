@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>King County Roads &amp; Rail</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20x%3D%2250%22%20y%3D%2250%22%20dominant-baseline%3D%22central%22%20text-anchor%3D%22middle%22%20font-size%3D%2282%22%3E%E2%9D%84%EF%B8%8F%3C%2Ftext%3E%3C%2Fsvg%3E">
+  <link rel="icon" href="snowplow.png">
   <script>
     (() => {
       const param = new URLSearchParams(window.location.search).get("scoutTheme");
@@ -93,6 +93,7 @@
               <label><input id="show-cameras" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">📷</span> Traffic cameras</label>
               <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Road closures, alerts and reopenings</label>
               <label><input id="show-weatherAlerts" type="checkbox" checked><i class="wind-swatch"></i> Weather alerts</label>
+              <label><input id="show-wind" type="checkbox"><span aria-hidden="true">➜</span> Wind speeds and gusts</label>
               <label><input id="show-weather" type="checkbox"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather stations</label>
             </div>
             <p class="note">County truck markers are estimated from the last treatment track. Redmond markers show the city's last reported GPS positions. City route ages use Redmond’s reported hours since plowing.</p>
@@ -230,8 +231,10 @@
         <div class="forecast-body">
           <p id="forecast-location" class="forecast-location">Map location</p>
           <p id="forecast-status" class="forecast-note" role="status">Loading forecast…</p>
+          <p id="forecast-wind" hidden></p>
           <div class="forecast-ranges" role="group" aria-label="Forecast range">
             <button type="button" data-forecast-range="hourly" aria-pressed="true">Hourly</button>
+            <button type="button" data-forecast-range="wind" aria-pressed="false">Wind</button>
             <button type="button" data-forecast-range="1" aria-pressed="false">1 day</button>
             <button type="button" data-forecast-range="5" aria-pressed="false">5 days</button>
             <button type="button" data-forecast-range="10" aria-pressed="false">10 days</button>
@@ -270,6 +273,7 @@
           </div>
           <div class="legend-row" style="margin-top:5px">
             <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="wind" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">➜</span> Wind</button>
             <button type="button" class="legend-item legend-toggle" data-layer="weather" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather station</button>
           </div>
           <div class="legend-row" style="margin-top:5px">
@@ -277,6 +281,11 @@
             <button type="button" class="legend-item legend-toggle" data-layer="tannerOutages" aria-pressed="true"><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner outages</button>
             <button type="button" class="legend-item legend-toggle" data-layer="rail" aria-pressed="true"><i class="swatch rail-swatch"></i> Link rail</button>
             <button id="legend-all" type="button">Hide all</button>
+          </div>
+          <div id="wind-key" hidden>
+            <div>Wind → blowing toward · G = gusts · mph</div>
+            <span class="wind-light">0–14</span> <span class="wind-brisk">15–29</span> <span class="wind-strong">30+</span>
+            <span id="wind-status" role="status"></span>
           </div>
           <details id="legend-options" class="legend-options">
             <summary>Map options</summary>

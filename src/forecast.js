@@ -1,3 +1,4 @@
+import { windFields, windFrom, windSpeed } from "./wind.js";
 import { reportCache } from "./cache.js?v=2";
 import { nextRetry, httpError } from "./retry.js";
 
@@ -6,7 +7,7 @@ import { nextRetry, httpError } from "./retry.js";
 export const weatherForecast = (() => {
   const $forecast = id => document.getElementById(id);
   const rangeKey = "eastside-winter-roads-forecast-range-v1";
-  const ranges = ["hourly", "1", "5", "10"];
+  const ranges = ["hourly", "wind", "1", "5", "10"];
   const dailyFields = ["precipitation_probability_max", "precipitation_sum", "snowfall_sum", "temperature_2m_max", "temperature_2m_min"];
   let location = null;
   let cached = null;
@@ -60,6 +61,13 @@ export const weatherForecast = (() => {
       ? Math.round(current.temperature_2m) + "°F" + (isCached ? " · cached" : condition(current.weather_code) ? " · " + condition(current.weather_code) : "")
       : "—";
     $forecast("forecast-status").textContent = status;
+    const wind = $forecast("forecast-wind");
+    const speed = windSpeed(current?.wind_speed_10m);
+    const gust = windSpeed(current?.wind_gusts_10m);
+    const from = speed ? windFrom(current?.wind_direction_10m) : "";
+    wind.hidden = !times.length || speed === null;
+    wind.textContent = wind.hidden ? "" : "Wind " + (from ? "from " + from + " " : "") + speed + " mph" +
+      (gust === null ? "" : " · gusts " + gust + " mph");
     const rows = $forecast("forecast-rows");
     rows.replaceChildren();
     const percent = value => Number.isFinite(value) ? Math.round(value) + "%" : "—";
@@ -67,11 +75,20 @@ export const weatherForecast = (() => {
     const degrees = value => Number.isFinite(value) ? Math.round(value) + "°" : "—";
     const daily = forecast.daily;
     const hourlyView = range === "hourly";
-    $forecast("forecast-caption").textContent = hourlyView ? "Hourly precipitation forecast" : "Daily totals · max chance · high/low °F";
-    $forecast("forecast-by").textContent = hourlyView ? "By" : "Day";
+    const windView = range === "wind";
+    $forecast("forecast-caption").textContent = windView ? "Hourly wind forecast · mph" :
+      hourlyView ? "Hourly precipitation forecast" : "Daily totals · max chance · high/low °F";
+    const headings = windView ? ["Time", "From", "Wind", "Gusts"] : [hourlyView ? "By" : "Day", "Chance", "Precip.", "Snow"];
+    rows.closest("table").querySelectorAll("th").forEach((cell, i) => { cell.textContent = headings[i]; });
     const empty = $forecast("forecast-empty");
     empty.hidden = true;
-    if (hourlyView) {
+    if (windView) {
+      for (const { time, i } of times) {
+        const mph = windSpeed(hourly.wind_speed_10m?.[i]);
+        appendRow(rows, [localTime(time), mph ? windFrom(hourly.wind_direction_10m?.[i]) || "—" : "—",
+          mph ?? "—", windSpeed(hourly.wind_gusts_10m?.[i]) ?? "—"]);
+      }
+    } else if (hourlyView) {
       for (const { time, i } of times) {
         appendRow(rows, [localTime(time), percent(hourly.precipitation_probability[i]),
           inches(hourly.precipitation[i]), inches(hourly.snowfall[i])]);
@@ -151,6 +168,7 @@ export const weatherForecast = (() => {
     } else {
       displayed = null;
       $forecast("forecast-current").textContent = "—";
+      $forecast("forecast-wind").hidden = true;
       $forecast("forecast-hours").hidden = true;
       $forecast("forecast-empty").hidden = true;
       $forecast("forecast-status").textContent = "Checking forecast…";
@@ -168,8 +186,9 @@ export const weatherForecast = (() => {
     try {
       const params = new URLSearchParams({
         latitude: place.latitude, longitude: place.longitude,
-        current: "temperature_2m,weather_code",
-        hourly: "precipitation_probability,precipitation,snowfall",
+        current: "temperature_2m,weather_code," + windFields,
+        hourly: "precipitation_probability,precipitation,snowfall," + windFields,
+        wind_speed_unit: "mph",
         daily: dailyFields.join(","),
         forecast_days: "10",
         temperature_unit: "fahrenheit", precipitation_unit: "inch",
