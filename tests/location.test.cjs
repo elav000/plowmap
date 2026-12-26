@@ -171,8 +171,8 @@ test('wind shading remains clickable below rail and road paths, and recovered bo
   await page.goto(origin);
   const idle = () => page.waitForFunction(() => !document.querySelector('#refresh').disabled);
   await idle();
-  await page.evaluate(() => {document.querySelector('#local-data-panel').open=true;document.querySelector('[data-tab=alerts]').click();});
-  await page.locator('#details button').filter({hasText:'Eastside'}).click();
+  await page.click('#alerts-panel > summary',{timeout:1500});
+  await page.locator('#alert-list button').filter({hasText:'Eastside'}).click();
   assert.match(await page.locator('.wind-details').innerText(), /boundary unavailable/);
   notice.geometry = geometry;
   await page.click('#refresh');
@@ -208,8 +208,8 @@ test('NWS source failure is not presented as a successful empty report', async t
     const page = await context.newPage();
     await page.goto(origin);
     await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
-    await page.evaluate(() => {document.querySelector('#local-data-panel').open = true; document.querySelector('[data-tab=alerts]').click();});
-    assert.match(await page.locator('#details').innerText(), unavailable ? /National Weather Service · unavailable/ : /No alerts returned/);
+    await page.click('#alerts-panel > summary',{timeout:1500});
+    await page.locator('#alert-list').getByText(unavailable ? /National Weather Service · unavailable/ : /No alerts returned/).waitFor({timeout:3000});
     await context.close();
   }
 });
@@ -241,13 +241,16 @@ test('wind and road alerts share both lists and expire offline without hiding un
       properties:{AlertID:id,AlertName:name,AlertEndDate:[now-1000,now+30000,null][id]}}))}));
   await page.goto(origin + '/plowmap/');
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
-  await page.evaluate(() => {document.querySelector('#local-data-panel').open = true; document.querySelector('[data-tab=alerts]').click();});
-  const list = page.locator('#details');
+  assert.deepEqual(await page.locator('.sidebar-panel').evaluateAll(nodes => nodes.slice(0,3).map(n => n.id)), ['location-panel','alerts-panel','winter-panel']);
+  await page.click('#alerts-panel > summary');
+  const list = page.locator('#alert-list');
+  await list.locator('button').first().waitFor();
+  assert.doesNotMatch(await page.locator('#local-data-panel summary').innerText(),/alerts/i);
   assert.match(await list.innerText(), /Wind Advisory.*Eastside/);
   assert.match(await list.innerText(), /In alert area/);
   assert.match(await list.innerText(), /Map boundary unavailable/);
   assert.doesNotMatch(await list.innerText(), /Expired/);
-  assert.equal(await page.locator('#alert-count').textContent(), '(4)');
+  assert.equal(await page.locator('#alert-count').textContent(), '2 weather · 2 road');
   await page.click('[data-layer=weatherAlerts]');
   assert.equal(await page.locator('#show-weatherAlerts').isChecked(),false);
   await list.getByText(/Wind Advisory.*Eastside/).first().click();
@@ -268,7 +271,7 @@ test('wind and road alerts share both lists and expire offline without hiding un
   await page.waitForFunction(() => !document.querySelector('#low-alert-list').textContent.includes('Eastside'));
   assert.match(await low.innerText(), /Untimed/);
   await page.click('#low-data-toggle');
-  assert.equal(await page.locator('#alert-count').textContent(), '(1)');
+  assert.equal(await page.locator('#alert-count').textContent(), '0 weather · 1 road');
   await page.locator('.leaflet-popup-content').waitFor({state:'detached',timeout:2000});
   await page.click('#providers-toggle');
   await page.uncheck('[value=nwsAlerts]');
@@ -635,7 +638,7 @@ test('winter tracks, closures, and outage footprints render real-shaped provider
   assert.equal(await page.locator('#unit-count').textContent(), '2');
   assert.match(await page.locator('#winter-summary').textContent(), /3 tracks · 1 city routes/);
   assert.match(await page.locator('#redmond-plow-time').textContent(), /1 reporting vehicles/);
-  assert.equal(await page.locator('#alert-count').textContent(), '(2)');
+  assert.equal(await page.locator('#alert-count').textContent(), '0 weather · 2 road');
   assert.equal(await page.locator('.closed-pin').count(), 1);
   assert.equal(await page.locator('.reopened-pin').count(), 1);
   const layers = await page.evaluate(async () => {
@@ -901,7 +904,12 @@ test('phone layout opens reports and map controls as separate, usable panels', {
 
   await page.locator('#sidebar-toggle').click();
   assert.equal(await page.locator('#sidebar-toggle').textContent(), '← Maps');
-  assert.equal(await page.locator('#mobile-reports-menu button').count(), 6);
+  assert.equal(await page.locator('#mobile-reports-menu button').count(), 7);
+  const alertMenu = page.locator('#mobile-reports-menu button').nth(1);
+  assert.match(await alertMenu.innerText(), /Road & weather alerts/);
+  await alertMenu.click();
+  assert.equal(await page.locator('#alerts-panel').isVisible(), true);
+  await page.click('#mobile-report-back');
   assert.equal(await page.locator('#mobile-reports-menu').isVisible(), true);
   assert.equal(await page.locator('.map-wrap').evaluate(el => el.inert), true);
   await page.locator('[data-mobile-report="location-panel"]').click();

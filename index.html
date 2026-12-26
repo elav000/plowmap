@@ -37,10 +37,11 @@
     <aside id="sidebar" aria-label="Map controls">
       <nav id="mobile-reports-menu" class="mobile-reports-menu" aria-label="Reports" hidden>
         <button type="button" data-mobile-report="location-panel" aria-controls="location-panel"><span>📍 Location <small class="mobile-report-info" data-mobile-info="place-summary"></small></span></button>
+        <button type="button" data-mobile-report="alerts-panel" aria-controls="alerts-panel"><span>⚠️ Road &amp; weather alerts <small class="mobile-report-info" data-mobile-info="alert-count"></small></span></button>
         <button type="button" data-mobile-report="winter-panel" aria-controls="winter-panel"><span>❄️ Winter activity <small class="mobile-report-info" data-mobile-info="winter-summary"></small></span></button>
         <button type="button" data-mobile-report="rail-panel"><span>Link light rail <small class="mobile-report-info" data-mobile-info="rail-summary"></small></span></button>
         <button type="button" data-mobile-report="outages-panel" aria-controls="outages-panel"><span>⚡ Power outages <small class="mobile-report-info" data-mobile-info="outages-summary"></small></span></button>
-        <button type="button" data-mobile-report="local-data-panel" aria-controls="local-data-panel"><span>📷 Cameras, alerts &amp; weather <small class="mobile-report-info" data-mobile-info="local-data-counts"></small></span></button>
+        <button type="button" data-mobile-report="local-data-panel" aria-controls="local-data-panel"><span>📷 Cameras &amp; weather <small class="mobile-report-info" data-mobile-info="local-data-counts"></small></span></button>
         <button type="button" data-mobile-report="resources-panel" aria-controls="resources-panel"><span>🔗 Resources</span></button>
       </nav>
       <button id="mobile-report-back" class="mobile-report-back" type="button" hidden>← All reports</button>
@@ -73,6 +74,12 @@
             </select>
           </label>
           <p id="location-status" class="note" role="status">Search a city, use your location, or pan and zoom to save a view.</p>
+        </details>
+      </section>
+      <section>
+        <details id="alerts-panel" class="sidebar-panel">
+          <summary class="sidebar-summary"><span>Road &amp; weather alerts</span><span id="alert-count" class="panel-info">—</span></summary>
+          <div id="alert-list" class="list" aria-live="polite"><p class="empty">Loading alerts…</p></div>
         </details>
       </section>
       <section>
@@ -133,10 +140,9 @@
       </section>
       <section>
         <details id="local-data-panel" class="sidebar-panel">
-          <summary class="sidebar-summary"><span>Cameras, alerts &amp; weather</span><span id="local-data-counts" class="panel-info">—</span></summary>
+          <summary class="sidebar-summary"><span>Cameras &amp; weather</span><span id="local-data-counts" class="panel-info">—</span></summary>
           <div class="tabs" aria-label="Local data">
             <button class="tab" data-tab="cameras" aria-pressed="true">Cameras <span id="camera-count"></span></button>
-            <button class="tab" data-tab="alerts" aria-pressed="false">Alerts <span id="alert-count"></span></button>
             <button class="tab" data-tab="weather" aria-pressed="false">Weather <span id="weather-count"></span></button>
           </div>
           <div id="details" class="list" aria-live="polite"><p class="empty">Loading local feeds…</p></div>

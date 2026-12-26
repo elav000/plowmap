@@ -95,7 +95,7 @@ map.on("popupopen", () => {
 const SIDEBAR_SCROLL_KEY = "eastside-winter-roads-sidebar-scroll-v1";
 let pendingSidebarView = null;
 try { pendingSidebarView = JSON.parse(sessionStorage.getItem(SIDEBAR_SCROLL_KEY)); } catch { /* Start at the top. */ }
-let activeTab = ["cameras", "alerts", "weather"].includes(pendingSidebarView?.tab) ? pendingSidebarView.tab : "cameras";
+let activeTab = ["cameras", "weather"].includes(pendingSidebarView?.tab) ? pendingSidebarView.tab : "cameras";
 function restoreSidebarScroll() {
   if (!pendingSidebarView || !sidebarVisible) return;
   $("sidebar").scrollTop = Number(pendingSidebarView.top) || 0;
@@ -115,6 +115,7 @@ for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
 // Preserve the independently selected state of every sidebar disclosure.
 const sidebarPanels = {
   "location-panel": "eastside-winter-roads-location-panel-v1",
+  "alerts-panel": "eastside-winter-roads-alerts-panel-v1",
   "winter-panel": "eastside-winter-roads-winter-panel-v1",
   "layer-settings": "eastside-winter-roads-layer-settings-panel-v1",
   "local-data-panel": "eastside-winter-roads-local-panel-v1",
@@ -194,7 +195,7 @@ for (const [id] of Object.entries(sidebarPanels)) {
     if (event.target !== panel) return;
     savePanelState(id);
     updateSidebarAll();
-    if (id === "local-data-panel" && panel.open) renderList();
+    if ((id === "local-data-panel" || id === "alerts-panel") && panel.open) renderList();
   });
 }
 for (const button of document.querySelectorAll("[data-mobile-report]")) {
@@ -378,28 +379,39 @@ function renderList() {
   const cameras = cameraItems.filter(inView);
   const weather = weatherItems.filter(inView);
   $("camera-count").textContent = "(" + cameras.length + ")";
-  $("alert-count").textContent = "(" + alertItems.length + ")";
+  const windCount = alertItems.filter(item => item.providerId === "nwsAlerts").length;
+  const alertSources = reports.sources.filter(source => source.domain === "alerts" && reports.activeFeedIds.includes(source.id));
+  function countAlerts(isWeather, count) {
+    const sources = alertSources.filter(source => (source.id === "nwsAlerts") === isWeather);
+    if (!sources.length) return "Off";
+    if (!sources.some(source => reports.feedFetchedAt.has(source.id))) return "—";
+    return count;
+  }
+  $("alert-count").textContent = countAlerts(true, windCount) + " weather · " +
+    countAlerts(false, alertItems.length - windCount) + " road";
   $("weather-count").textContent = "(" + weather.length + ")";
   const counts = $("local-data-counts");
-  counts.textContent = "📷 " + cameras.length + " · ⚠️ " + alertItems.length + " · 🌡️ " + weather.length;
-  counts.setAttribute("aria-label", cameras.length + " cameras in view, " + alertItems.length + " regional alerts, " + weather.length + " weather stations in view");
+  counts.textContent = "📷 " + cameras.length + " · 🌡️ " + weather.length;
+  counts.setAttribute("aria-label", cameras.length + " cameras in view, " + weather.length + " weather stations in view");
   syncMobileMenu();
   scheduleLowDataRender();
-  if (!$("local-data-panel").open) return;
-  const sortedBySavedView = Boolean(locationControls.savedView);
-  const alerts = activeTab === "alerts"
-    ? alertItems.map(item => ({ ...item, distance: layers.distanceToAlert(item, locationControls.savedView || center) }))
-      .sort((a, b) => a.distance - b.distance)
-    : alertItems;
-  if (activeTab === "cameras") cameras.sort(byMapDistance);
-  if (activeTab === "weather") weather.sort(byMapDistance);
-  const items = { cameras, alerts, weather }[activeTab];
-  const list = $("details");
+  if ($("alerts-panel").open) {
+    const origin = locationControls.savedView || center;
+    const alerts = alertItems.map(item => ({ ...item, distance: layers.distanceToAlert(item, origin) }))
+      .sort((a, b) => a.distance - b.distance);
+    renderReportList($("alert-list"), "alerts", alerts, alertSources);
+  }
+  if ($("local-data-panel").open) {
+    const items = activeTab === "cameras" ? cameras : weather;
+    renderReportList($("details"), activeTab, items.sort(byMapDistance));
+  }
+}
+
+function renderReportList(list, group, items, alertSources = []) {
   const content = document.createDocumentFragment();
   const scrollTop = $("sidebar").scrollTop;
-  const unavailable = activeTab === "alerts" ? reports.sources.filter(source =>
-    source.domain === "alerts" && reports.activeFeedIds.includes(source.id) &&
-    (reports.failures.has(source.id) || (!navigator.onLine && !reports.feedFetchedAt.has(source.id)))) : [];
+  const unavailable = alertSources.filter(source => reports.failures.has(source.id) ||
+    (!navigator.onLine && !reports.feedFetchedAt.has(source.id)));
   if (unavailable.length) {
     const note = document.createElement("p");
     note.className = "note";
@@ -410,16 +422,16 @@ function renderList() {
   if (!items.length) {
     const empty = document.createElement("p");
     empty.className = "empty";
-    empty.textContent = reports.refreshing ? "Checking feeds…" : activeTab === "cameras" ? "No cameras in this map view. Try zooming out." :
-      activeTab === "weather" ? "No weather stations in this map view. Try zooming out." : unavailable.length ? "Alert coverage incomplete." : "No alerts returned by the regional feeds.";
+    empty.textContent = reports.refreshing ? "Checking feeds…" : group === "cameras" ? "No cameras in this map view. Try zooming out." :
+      group === "weather" ? "No weather stations in this map view. Try zooming out." : !alertSources.length ? "No alert sources selected." : unavailable.length ? "Alert coverage incomplete." : "No alerts returned by the regional feeds.";
     list.replaceChildren(content, empty);
     $("sidebar").scrollTop = scrollTop;
     return;
   }
   const sortNote = document.createElement("p");
   sortNote.className = "sort-note";
-  sortNote.textContent = activeTab === "alerts"
-    ? (sortedBySavedView ? "Nearest your saved view" : "Nearest map center") + " · straight-line distance"
+  sortNote.textContent = group === "alerts"
+    ? (locationControls.savedView ? "Nearest your saved view" : "Nearest map center") + " · straight-line distance"
     : "In the current map view · nearest first";
   content.append(sortNote);
   for (const item of items) {
@@ -427,7 +439,7 @@ function renderList() {
     button.className = "list-item";
     button.textContent = item.name;
     const sub = document.createElement("small");
-    sub.textContent = [item.source, item.status, activeTab === "alerts" ? layers.alertDistanceLabel(item, item.distance) : ""].filter(Boolean).join(" · ");
+    sub.textContent = [item.source, item.status, group === "alerts" ? layers.alertDistanceLabel(item, item.distance) : ""].filter(Boolean).join(" · ");
     button.append(sub);
     button.addEventListener("click", () => {
       if (lowDataMode) setLowDataMode(false);
@@ -436,7 +448,7 @@ function renderList() {
         for (const id of mapPanels) $(id).open = false;
         map.getContainer().focus({ preventScroll: true });
       }
-      layers.showItem(item, activeTab);
+      layers.showItem(item, group);
     });
     content.append(button);
   }
