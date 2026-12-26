@@ -12,7 +12,7 @@ const staticFiles = new Map([
   ['vendor/leaflet/leaflet.css', 'text/css'],
   ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
   ['src/styles.css', 'text/css'],
-  ...['app', 'plow', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'feeds', 'reports', 'runtime-config',
+  ...['app', 'plow', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'feeds', 'reports', 'runtime-config',
     'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => ['src/' + name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
@@ -82,6 +82,7 @@ async function mockPublicServices(context, origin, forecastRequests) {
       return json(route, { type: 'FeatureCollection', features: [{ type: 'Feature', properties, geometry }] });
     }
     if (url.pathname.endsWith('/query')) return json(route, { type: 'FeatureCollection', features: [] });
+    if (url.hostname === 'api.weather.gov') return json(route, { features: [] });
     if (url.hostname === 's3.amazonaws.com') return json(route, { header: { timestamp: Date.now() / 1000 }, entity: [] });
     if (url.hostname === 'raw.githubusercontent.com') {
       return json(route, { LastUpdated: new Date().toISOString(), PseMap: [] });
@@ -101,6 +102,89 @@ async function mockPublicServices(context, origin, forecastRequests) {
     return route.abort();
   });
 }
+
+test('NWS source failure is not presented as a successful empty report', async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
+  t.after(() => browser.close());
+  for (const unavailable of [true, false]) {
+    const context = await browser.newContext();
+    await mockPublicServices(context, origin, []);
+    if (unavailable) await context.route('**/alerts/active?*', route => route.abort());
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+    await page.evaluate(() => {document.querySelector('#local-data-panel').open = true; document.querySelector('[data-tab=alerts]').click();});
+    assert.match(await page.locator('#details').innerText(), unavailable ? /National Weather Service · unavailable/ : /No alerts returned/);
+    await context.close();
+  }
+});
+
+test('wind and road alerts share both lists and expire offline without hiding untimed alerts', { timeout: 25000 }, async t => {
+  const { server, origin } = await startTestServer({pages: true});
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.addInitScript(() => {
+    localStorage.setItem('eastside-winter-roads-providers-v1-full-v3', JSON.stringify(['redmondAlerts']));
+    localStorage.setItem('eastside-winter-roads-view-v1', JSON.stringify({startup:'saved',saved:{lat:47.6,lng:-122.1,zoom:11}}));
+  });
+  const reply = (route, json) => route.fulfill({json, headers:{'access-control-allow-origin':'*'}});
+  const geometry = {type:'Polygon',coordinates:[[[-122.2,47.5],[-122,47.5],[-122,47.7],[-122.2,47.7],[-122.2,47.5]]]};
+  const notices = [1,2].map(id => ({
+    id:'https://api.weather.gov/alerts/urn:oid:' + id, geometry: id === 1 ? geometry : null,
+    properties:{event:'Wind Advisory',status:'Actual',areaDesc:id === 1 ? 'Eastside' : 'Foothills',description:'Secure loose items.',
+      expires:new Date(now + 60000).toISOString()}
+  }));
+  await context.route('**/alerts/active?*', route => reply(route, {features:notices}));
+  await context.route('**/Traffic/Alerts/FeatureServer/0/query?*', route => reply(route, {type:'FeatureCollection',features:
+    ['Expired','Timed','Untimed'].map((name,id) => ({type:'Feature',geometry:{type:'Point',coordinates:[-122.12,47.6]},
+      properties:{AlertID:id,AlertName:name,AlertEndDate:[now-1000,now+30000,null][id]}}))}));
+  await page.goto(origin + '/plowmap/');
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  await page.evaluate(() => {document.querySelector('#local-data-panel').open = true; document.querySelector('[data-tab=alerts]').click();});
+  const list = page.locator('#details');
+  assert.match(await list.innerText(), /Wind Advisory.*Eastside/);
+  assert.match(await list.innerText(), /In alert area/);
+  assert.match(await list.innerText(), /Map boundary unavailable/);
+  assert.doesNotMatch(await list.innerText(), /Expired/);
+  assert.equal(await page.locator('#alert-count').textContent(), '(4)');
+  await page.click('[data-layer=weatherAlerts]');
+  assert.equal(await page.locator('#show-weatherAlerts').isChecked(),false);
+  await list.getByText(/Wind Advisory.*Eastside/).first().click();
+  assert.equal(await page.locator('#show-weatherAlerts').isChecked(),true);
+  assert.match(await page.locator('.leaflet-popup-content').innerText(), /Secure loose items/);
+  await list.getByText(/Wind Advisory.*Foothills/).first().click();
+  await page.locator('.leaflet-popup-content').filter({hasText:'Foothills'}).waitFor();
+  await page.click('#low-data-toggle');
+  const low = page.locator('#low-alert-list');
+  await low.getByText(/Wind Advisory.*Eastside/).waitFor();
+  assert.match(await low.innerText(), /Foothills/);
+  assert.match(await low.innerText(), /Timed/);
+  await context.setOffline(true);
+  await page.clock.fastForward(35000);
+  await page.waitForFunction(() => !document.querySelector('#low-alert-list').textContent.includes('Timed'));
+  assert.match(await low.innerText(), /Eastside/);
+  await page.clock.fastForward(30000);
+  await page.waitForFunction(() => !document.querySelector('#low-alert-list').textContent.includes('Eastside'));
+  assert.match(await low.innerText(), /Untimed/);
+  await page.click('#low-data-toggle');
+  assert.equal(await page.locator('#alert-count').textContent(), '(1)');
+  await page.locator('.leaflet-popup-content').waitFor({state:'detached',timeout:2000});
+  await page.click('#providers-toggle');
+  await page.uncheck('[value=nwsAlerts]');
+  await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await context.setOffline(false);
+  await page.reload();
+  await page.click('#providers-toggle');
+  assert.equal(await page.isChecked('[value=nwsAlerts]'),false);
+});
 
 test('the map and weather share the selected startup location', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
@@ -1007,7 +1091,7 @@ test('Link shows shared stations, filters expired and unrelated alerts, and supp
       header_text: { translation: [{ language: 'en', text: title }] }
     } };
   }
-  const stationAlert = notice('100479', 'Elevator closed', now + 900);
+  const stationAlert = notice('100479', 'Elevator closed', now + 30);
   stationAlert.alert.informed_entity = [{ stop_id: '1108' }, { stop_id: '1121' }, { stop_id: 'C03' }];
   const future = notice('2LINE', 'Planned work', now + 900);
   future.alert.active_period[0].start = now + 300;
@@ -1020,6 +1104,7 @@ test('Link shows shared stations, filters expired and unrelated alerts, and supp
     ] }
   }));
   const page = await context.newPage();
+  await page.clock.install({time: now * 1000});
   await page.goto(origin);
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
   await page.click('#rail-panel > summary');
@@ -1042,6 +1127,17 @@ test('Link shows shared stations, filters expired and unrelated alerts, and supp
   assert.equal(await station.textContent(), 'Westlake');
   assert.equal(await page.locator('.leaflet-popup-content a').count(), 2);
   assert.match(await page.locator('.leaflet-popup-content').textContent(), /Elevator closed/);
+  await page.clock.fastForward(35000);
+  assert.equal(await page.locator('.leaflet-popup-content').filter({hasText:'Elevator closed'}).count(), 0);
+  assert.match(await page.locator('#rail-summary').textContent(), /⚠️ 1 · 1 upcoming/);
+  await context.setOffline(true);
+  await page.locator('#low-data-view').waitFor();
+  await page.click('#providers-toggle');
+  await page.check('[value=railAlerts]');
+  await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.locator('#low-other-status').getByText(/Sound Transit service alerts.*3 records/).waitFor({timeout:3000});
+  await page.clock.fastForward(900000);
+  await page.locator('#low-other-status').getByText(/Sound Transit service alerts.*0 records/).waitFor({timeout:3000});
 });
 
 test('hidden rail and outage feeds pause independently of low data, and train badges follow icon size', { timeout: 30000 }, async t => {

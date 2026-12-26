@@ -91,7 +91,8 @@
               <label><input id="show-spreaders" type="checkbox" checked><span class="swatch spreader"></span> Sanded / treated roads</label>
               <label><input id="show-units" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🚚</span> Last recorded vehicle locations</label>
               <label><input id="show-cameras" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">📷</span> Traffic cameras</label>
-              <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Closures, alerts and reopenings</label>
+              <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Road closures, alerts and reopenings</label>
+              <label><input id="show-weatherAlerts" type="checkbox" checked><i class="wind-swatch"></i> Weather alerts</label>
               <label><input id="show-weather" type="checkbox"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather stations</label>
             </div>
             <p class="note">County truck markers are estimated from the last treatment track. Redmond markers show the city's last reported GPS positions. City route ages use Redmond’s reported hours since plowing.</p>
@@ -155,6 +156,7 @@
           </ul>
           <h3 class="resource-heading">City and state travel information</h3>
           <ul class="source-list">
+            <li><a href="https://www.weather.gov/sew/">National Weather Service Seattle alerts</a></li>
             <li><a href="https://gis.redmond.gov/traffic/" target="_blank" rel="noopener">Redmond traffic cameras and alerts</a></li>
             <li><a href="https://www.arcgis.com/home/webmap/viewer.html?url=https://gis.redmond.gov/arcgis/rest/services/SnowPlow/SnowRoutes/MapServer&amp;source=sd" target="_blank" rel="noopener">Redmond snow routes and GPS positions</a></li>
             <li><a href="https://www.redmond.gov/707/Snow-Ice-Response" target="_blank" rel="noopener">Redmond snow and ice response</a></li>
@@ -201,13 +203,13 @@
         <p id="low-data-context">Map location</p>
         <p id="low-data-status" role="status">Loading stored reports…</p>
         <p id="low-location-status" class="note" role="status"></p>
-        <div class="low-data-actions"><button id="low-locate" type="button">Locate me</button> <button id="low-data-full-map" type="button">Open full map</button> <button id="low-data-alerts-jump" type="button">Road alerts ↓</button></div>
+        <div class="low-data-actions"><button id="low-locate" type="button">Locate me</button> <button id="low-data-full-map" type="button">Open full map</button> <button id="low-data-alerts-jump" type="button">Alerts ↓</button></div>
         <h3>⚡ Nearby outages</h3>
         <p id="low-outage-summary" class="note"></p>
         <div id="low-outage-status" class="low-data-source-status"></div>
         <ul id="low-outage-list"></ul>
         <button id="low-outage-more" type="button" hidden>Show more outages</button>
-        <h3 id="low-alert-heading">⚠️ Road alerts</h3>
+        <h3 id="low-alert-heading">⚠️ Road and weather alerts</h3>
         <p id="low-alert-summary" class="note"></p>
         <div id="low-alert-status" class="low-data-source-status"></div>
         <ul id="low-alert-list"></ul>
@@ -254,7 +256,8 @@
           <div class="legend-row legend-status">
             <button type="button" class="legend-item legend-toggle" data-layer="closed" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⛔</span><i class="closure-swatch"></i> Closed</button>
             <button type="button" class="legend-item legend-toggle" data-layer="reopened" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">✅</span> Reopened</button>
-            <button type="button" class="legend-item legend-toggle" data-layer="alerts" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⚠️</span> Alert</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="alerts" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⚠️</span> Road alert</button>
+            <button type="button" class="legend-item legend-toggle" data-layer="weatherAlerts" aria-pressed="true"><i class="wind-swatch"></i> Weather alerts</button>
           </div>
           <div class="legend-row" style="margin-top:5px">
             <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>

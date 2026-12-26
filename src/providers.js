@@ -2,7 +2,7 @@ import { $ } from "./ui.js";
 
 const providerKey = "eastside-winter-roads-providers-v1";
 const groups = {
-  outages: "Power outages", rail: "Link light rail", alerts: "Road alerts", winter: "Winter activity",
+  outages: "Power outages", rail: "Link light rail", alerts: "Road and weather alerts", winter: "Winter activity",
   cameras: "Camera locations", weather: "Weather", forecast: "Forecast"
 };
 
@@ -12,12 +12,16 @@ export function createProviderControls(reportSources, isLowData, onChange) {
     { id: "railPositions", name: "Sound Transit live trains", domain: "rail" },
     { id: "forecast", name: "Open-Meteo forecast", domain: "forecast" }];
   const defaults = low => sources.filter(source => !low || ["outages", "alerts"].includes(source.domain)).map(source => source.id);
+  const storageKey = low => providerKey + (low ? "-low-v2" : "-full-v4");
   function load(low) {
     try {
+      const latest = JSON.parse(localStorage.getItem(storageKey(low)));
+      if (Array.isArray(latest)) return sources.filter(source => latest.includes(source.id)).map(source => source.id);
       const current = !low && localStorage.getItem(providerKey + "-full-v3");
       const full = current || (!low && localStorage.getItem(providerKey + "-full-v2"));
       const saved = JSON.parse(full || localStorage.getItem(providerKey + (low ? "-low" : "-full")));
       if (Array.isArray(saved)) {
+        saved.push("nwsAlerts");
         // Migrate the old "all enabled" choice once, preserving explicit subsets.
         if (!low && !full && sources.filter(source => source.domain !== "rail").every(source => saved.includes(source.id))) {
           return defaults(false);
@@ -69,7 +73,7 @@ export function createProviderControls(reportSources, isLowData, onChange) {
     const ids = [...$("provider-options").querySelectorAll("input:checked")].map(input => input.value);
     selections[keyFor(editingLow)] = ids;
     try {
-      localStorage.setItem(providerKey + (editingLow ? "-low" : "-full-v3"), JSON.stringify(ids));
+      localStorage.setItem(storageKey(editingLow), JSON.stringify(ids));
     }
     catch { /* Retain the choices in the session. */ }
     dialog.close();

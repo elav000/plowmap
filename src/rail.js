@@ -14,7 +14,12 @@ function stationLines(type, name) {
   return [7, 10].includes(type) ? [2] : [1];
 }
 
-export function createRailLayer(map, group, reports, feedData) {
+export function unexpiredNotices(report, now = Date.now() / 1000) {
+  return (report?.notices || []).filter(item =>
+    !item.periods.length || item.periods.some(period => !period.end || period.end > now));
+}
+
+export function createRailLayer(map, group, reports, feedData, onAlertChange) {
   const stations = new Map();
   const select = $("rail-station");
   const linesByStation = new Map();
@@ -102,8 +107,7 @@ export function createRailLayer(map, group, reports, feedData) {
     }
     const report = feedData("railAlerts")?.[0];
     const now = Date.now() / 1000;
-    const notices = (report?.notices || []).filter(item =>
-      !item.periods.length || item.periods.some(period => !period.end || period.end > now));
+    const notices = unexpiredNotices(report, now);
     const upcoming = item => item.periods.length && !item.periods.some(period =>
       (!period.start || period.start <= now) && (!period.end || period.end > now));
     const restored = item => /\b(?:returned to service|service (?:has been )?restored)\b/i.test(item.title);
@@ -112,7 +116,7 @@ export function createRailLayer(map, group, reports, feedData) {
     const boundaries = notices.flatMap(item => item.periods.flatMap(period => [period.start, period.end]))
       .filter(time => time > now);
     if (boundaries.length) {
-      boundaryTimer = setTimeout(render, Math.min(2147483647, (Math.min(...boundaries) - now) * 1000 + 50));
+      boundaryTimer = setTimeout(() => { render(); onAlertChange(); }, Math.min(2147483647, (Math.min(...boundaries) - now) * 1000 + 50));
     }
     for (const [name, marker] of stations) {
       updateStation(marker, name);

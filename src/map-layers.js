@@ -1,7 +1,7 @@
 import { $, css, stamp, age, cleanText, popup, safeLink, httpsImage } from "./ui.js";
 import { createTrainLayer } from "./trains.js";
-import { createRailLayer } from "./rail.js";
-import { HOUR, countyAlertPrefix } from "./feeds.js?v=2";
+import { createRailLayer } from "./rail.js?v=2";
+import { HOUR, countyAlertPrefix } from "./feeds.js?v=3";
 import { disabledOutageFeeds, disabledBasemaps } from "./runtime-config.js?v=2";
 
 function setupColors(key, controls, resetId, onChange) {
@@ -35,7 +35,7 @@ function setupColors(key, controls, resetId, onChange) {
   return colors;
 }
 
-export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
+export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChange = () => {} } = {}) {
   const { data, feedFetchedAt, failures } = reports;
   function feedData(id) {
     return reports.activeFeedIds.includes(id) ? data[id] : undefined;
@@ -92,7 +92,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
     else map.removeLayer(activeBasemap);
   }
 
-  const panes = { rail: 420, railStops: 530, trains: 560, cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
+  const panes = { weatherAlerts: 401, rail: 420, railStops: 530, trains: 560, cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
   for (const [name, z] of Object.entries(panes)) {
     map.createPane(name);
     map.getPane(name).style.zIndex = z;
@@ -101,12 +101,12 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
   const outageRenderer = L.svg({ pane: "outages" });
   const defaults = {
     plows: true, spreaders: true, units: true, cameras: true,
-    closed: true, reopened: true, alerts: true, weather: false,
+    closed: true, reopened: true, alerts: true, weatherAlerts: true, weather: false,
     pseOutages: true, tannerOutages: true, rail: true,
     ageHour: true, ageRecent: true, ageOlder: true
   };
   const VISIBILITY_KEY = "eastside-winter-roads-layer-visibility-v1";
-  const groups = Object.fromEntries(["rail", "plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weather", "pseOutages", "tannerOutages"]
+  const groups = Object.fromEntries(["rail", "plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weatherAlerts", "weather", "pseOutages", "tannerOutages"]
     .map(key => [key, L.layerGroup()]));
   const OUTAGE_COLORS_KEY = "eastside-winter-roads-outage-colors-v1";
   const outageColorControls = {
@@ -128,7 +128,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
   ]));
   const redmondUnits = L.layerGroup();
   const alertCategories = ["closed", "reopened", "alerts"];
-  const checkboxKeys = ["rail", "plows", "spreaders", "units", "cameras", "weather", "pseOutages", "tannerOutages"];
+  const checkboxKeys = ["rail", "plows", "spreaders", "units", "cameras", "weatherAlerts", "weather", "pseOutages", "tannerOutages"];
 
   function loadVisibility() {
     const initial = { ...defaults };
@@ -217,6 +217,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
   }
 
   function alertCategory(item) {
+    if (item.providerId === "nwsAlerts") return "weatherAlerts";
     return item.closed ? "closed" : item.reopened ? "reopened" : "alerts";
   }
 
@@ -550,9 +551,30 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
     cameraItems.sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  let expiryTimer;
+  let openAlert;
+  map.on("popupopen", ({ popup }) => {
+    const key = popup.getElement().querySelector("[data-alert-key]")?.dataset.alertKey;
+    openAlert = key ? { key, popup } : null;
+  });
+  map.on("popupclose", () => { openAlert = null; });
+
   function renderAlerts() {
-    for (const category of alertCategories) groups[category].clearLayers();
+    clearTimeout(expiryTimer);
+    const now = Date.now();
+    let next = Infinity;
+    for (const category of [...alertCategories, "weatherAlerts"]) groups[category].clearLayers();
     const records = new Map();
+    for (const notice of feedData("nwsAlerts") || []) {
+      if (notice.validUntil <= now) continue;
+      next = Math.min(next, notice.validUntil);
+      records.set(notice.id, {
+        providerId: "nwsAlerts", name: notice.event + " · " + notice.area, source: "National Weather Service",
+        status: "Until " + stamp(notice.endAt), url: notice.url,
+        details: [notice.headline, notice.description, notice.instruction],
+        features: notice.geometries.map(geometry => ({ type: "Feature", properties: {}, geometry }))
+      });
+    }
     for (const [id, agency] of [["countyAlerts", "King County"], ["redmondAlerts", "City of Redmond"], ["stateAlerts", "WSDOT"]]) {
       for (const feature of feedData(id) || []) {
         if (!feature.geometry) continue;
@@ -588,6 +610,10 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
           };
           key = id + get("ClosureID");
         } else if (id === "redmondAlerts") {
+          if (Number.isFinite(p.AlertEndDate)) {
+            if (p.AlertEndDate <= now) continue;
+            next = Math.min(next, p.AlertEndDate);
+          }
           item = { name: p.LocationDescription || p.AlertName, source: agency, status: "Active alert",
             details: [p.AlertName, p.TrafficImpactDescription, "Effective " + stamp(p.AlertStartDate) + " to " + stamp(p.AlertEndDate)],
             url: "https://gis.redmond.gov/traffic/" };
@@ -603,17 +629,36 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
         if (!item.name) continue;
         const existing = records.get(key);
         if (existing) existing.features.push(feature);
-        else records.set(key, { ...item, features: [feature] });
+        else records.set(key, { ...item, providerId: id, features: [feature] });
       }
     }
+    if (Number.isFinite(next)) {
+      expiryTimer = setTimeout(() => {
+        renderDomain("alerts");
+        onAlertChange();
+      }, Math.min(2147483647, Math.max(0, next - Date.now())));
+    }
+    if (openAlert && !records.has(openAlert.key)) map.closePopup(openAlert.popup);
     alertItems = [];
-    for (const item of records.values()) {
+    for (const [key, item] of records) {
       const alertGroup = groups[alertCategory(item)];
       const alertPopup = () => {
         const content = popup(item.name, [item.source + " · " + item.status, ...item.details.map(cleanText)]);
+        content.dataset.alertKey = key;
+        if (item.providerId === "nwsAlerts") {
+          content.className = "wind-details";
+          if (!item.features.length) content.prepend("Map boundary unavailable");
+        }
         content.append(safeLink(item.url, "View official alert"));
         return content;
       };
+      if (item.providerId === "nwsAlerts") {
+        const layer = item.features.length ? L.geoJSON(item.features, {
+          pane: "weatherAlerts", style: { color: "#8560c0", weight: 2, dashArray: "6 4", fillOpacity: .12 }
+        }).bindPopup(alertPopup).addTo(alertGroup) : null;
+        alertItems.push({ ...item, layer, popup: alertPopup });
+        continue;
+      }
       const isLine = feature => lineParts(feature.geometry).length > 0;
       if (item.closed) {
         const closedLines = item.features.filter(isLine);
@@ -795,6 +840,11 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
 
   function showItem(item, group) {
     map.closePopup();
+    if (!item.layer) {
+      // This is an information popup, not an inferred position.
+      L.popup().setLatLng(map.getCenter()).setContent(item.popup()).openOn(map);
+      return;
+    }
     const category = group === "alerts" ? alertCategory(item) : group;
     if (!layerVisibility[category]) {
       layerVisibility[category] = true;
@@ -871,7 +921,20 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
     return miles < .1 ? "<0.1 mi away" : miles.toFixed(1) + " mi away";
   }
 
-  const rail = createRailLayer(map, groups.rail, reports, feedData);
+  function alertDistanceLabel(item, meters) {
+    if (!item.features.length) return "Map boundary unavailable";
+    if (item.providerId === "nwsAlerts" && meters === 0) return "In alert area";
+    return formatDistance(meters);
+  }
+
+  const rail = createRailLayer(map, groups.rail, reports, feedData, onAlertChange);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      renderDomain("alerts");
+      renderDomain("rail");
+      onAlertChange();
+    }
+  });
   function showRail({ station, line }) {
     if (!layerVisibility.rail) {
       layerVisibility.rail = true;
@@ -905,7 +968,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true } = {}) {
   });
   return {
     setTrainsEnabled: createTrainLayer(map, groups.rail, resizableMarker, () => markerSize / 100),
-    renderDomain, showRail, showItem, showOutage, distanceToAlert, formatDistance, setTilesEnabled,
+    renderDomain, showRail, showItem, showOutage, distanceToAlert, alertDistanceLabel, formatDistance, setTilesEnabled,
     get cameraItems() { return cameraItems; },
     get alertItems() { return alertItems; },
     get weatherItems() { return weatherItems; }

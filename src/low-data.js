@@ -1,3 +1,4 @@
+import { unexpiredNotices } from "./rail.js?v=2";
 import { $, stamp, safeLink } from "./ui.js";
 import { disabledOutageFeeds } from "./runtime-config.js?v=2";
 
@@ -6,6 +7,7 @@ const outageProviders = [
   { id: "tannerOutages", name: "Tanner Electric", url: "https://tannerelectric.outagemap.coop/#/" }
 ];
 const alertProviders = [
+  { id: "nwsAlerts", name: "National Weather Service" },
   { id: "countyAlerts", name: "King County" },
   { id: "redmondAlerts", name: "Redmond" },
   { id: "stateAlerts", name: "WSDOT" }
@@ -99,20 +101,19 @@ export function createLowDataView({ reports, layers, locationControls, forecastE
     const alertStatuses = $("low-alert-status");
     alertStatuses.replaceChildren();
     for (const provider of alertProviders) if (selected.has(provider.id)) appendText(alertStatuses, "div", sourceStatus(provider));
-    const selectedAgencies = new Set(alertProviders.filter(provider => selected.has(provider.id)).map(provider =>
-      provider.id === "redmondAlerts" ? "City of Redmond" : provider.name));
-    const alerts = layers.alertItems.filter(item => selectedAgencies.has(item.source)).map(item => ({ item, distance: layers.distanceToAlert(item, view) }))
-      .filter(record => Number.isFinite(record.distance)).sort((a, b) => a.distance - b.distance);
+    const alerts = layers.alertItems.filter(item => selected.has(item.providerId))
+      .map(item => ({ item, distance: layers.distanceToAlert(item, view) }))
+      .sort((a, b) => a.distance - b.distance);
     const alertList = $("low-alert-list");
     alertList.replaceChildren();
     for (const { item, distance } of alerts.slice(0, alertLimit)) {
-      addRow(alertList, item.name, [item.source, item.status, layers.formatDistance(distance)].filter(Boolean).join(" · "),
+      addRow(alertList, item.name, [item.source, item.status, layers.alertDistanceLabel(item, distance)].filter(Boolean).join(" · "),
         item.details.filter(Boolean).slice(0, 2).join(" · "), item.url);
     }
-    $("low-alert-summary").textContent = !selectedAgencies.size ? "No road alert sources selected."
+    $("low-alert-summary").textContent = !alertProviders.some(provider => selected.has(provider.id)) ? "No alert sources selected."
       : alertProviders.some(provider => selected.has(provider.id) && reports.feedFetchedAt.has(provider.id))
         ? alerts.length + " regional alerts in available feeds · nearest first"
-        : "Road alerts unavailable until a report is fetched.";
+        : "Alerts unavailable until a report is fetched.";
     $("low-alert-more").hidden = alerts.length <= alertLimit;
     const otherSources = reports.sources.filter(source => selected.has(source.id) && !["outages", "alerts"].includes(source.domain));
     $("low-other-heading").hidden = !otherSources.length && !forecastEnabled();
@@ -120,7 +121,7 @@ export function createLowDataView({ reports, layers, locationControls, forecastE
     otherList.replaceChildren();
     for (const source of otherSources) {
       const report = reports.data[source.id];
-      const count = source.id === "railAlerts" ? report?.[0]?.notices.length : report?.length;
+      const count = source.id === "railAlerts" ? report ? unexpiredNotices(report[0]).length : null : report?.length;
       appendText(otherList, "div", sourceStatus(source) + (count != null ? " · " + count.toLocaleString() + " records" : ""));
     }
     if (forecastEnabled()) appendText(otherList, "div", "Open-Meteo · " + $("forecast-current").textContent +

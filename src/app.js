@@ -1,11 +1,11 @@
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
 import { weatherForecast } from "./forecast.js?v=7";
-import { createMapLayers } from "./map-layers.js?v=8";
+import { createMapLayers } from "./map-layers.js?v=9";
 import { createLocationControls } from "./location.js?v=4";
-import { createReportStore, reportSources } from "./reports.js?v=4";
-import { createProviderControls } from "./providers.js";
-import { createLowDataView } from "./low-data.js?v=2";
+import { createReportStore, reportSources } from "./reports.js?v=5";
+import { createProviderControls } from "./providers.js?v=2";
+import { createLowDataView } from "./low-data.js?v=3";
 import { setupPlow } from "./plow.js";
 
 const mobileLayout = window.matchMedia("(max-width: 760px)");
@@ -275,7 +275,7 @@ const reports = createReportStore({
   },
   onStatus: updateReportStatus
 });
-const layers = createMapLayers(map, reports, { tilesEnabled: !lowDataMode });
+const layers = createMapLayers(map, reports, { tilesEnabled: !lowDataMode, onAlertChange: renderList });
 function updateTrains() {
   layers.setTrainsEnabled(!lowDataMode && providerControls.selected(false).includes("railPositions"));
 }
@@ -392,12 +392,22 @@ function renderList() {
   const list = $("details");
   const content = document.createDocumentFragment();
   const scrollTop = $("sidebar").scrollTop;
+  const unavailable = activeTab === "alerts" ? reports.sources.filter(source =>
+    source.domain === "alerts" && reports.activeFeedIds.includes(source.id) &&
+    (reports.failures.has(source.id) || (!navigator.onLine && !reports.feedFetchedAt.has(source.id)))) : [];
+  if (unavailable.length) {
+    const note = document.createElement("p");
+    note.className = "note";
+    note.textContent = unavailable.map(source => source.name +
+      (reports.feedFetchedAt.has(source.id) ? " · cached report" : " · unavailable")).join("; ");
+    content.append(note);
+  }
   if (!items.length) {
     const empty = document.createElement("p");
     empty.className = "empty";
     empty.textContent = reports.refreshing ? "Checking feeds…" : activeTab === "cameras" ? "No cameras in this map view. Try zooming out." :
-      activeTab === "weather" ? "No weather stations in this map view. Try zooming out." : "No alerts returned by the regional feeds.";
-    list.replaceChildren(empty);
+      activeTab === "weather" ? "No weather stations in this map view. Try zooming out." : unavailable.length ? "Alert coverage incomplete." : "No alerts returned by the regional feeds.";
+    list.replaceChildren(content, empty);
     $("sidebar").scrollTop = scrollTop;
     return;
   }
@@ -412,7 +422,7 @@ function renderList() {
     button.className = "list-item";
     button.textContent = item.name;
     const sub = document.createElement("small");
-    sub.textContent = [item.source, item.status, activeTab === "alerts" ? layers.formatDistance(item.distance) : ""].filter(Boolean).join(" · ");
+    sub.textContent = [item.source, item.status, activeTab === "alerts" ? layers.alertDistanceLabel(item, item.distance) : ""].filter(Boolean).join(" · ");
     button.append(sub);
     button.addEventListener("click", () => {
       if (lowDataMode) setLowDataMode(false);

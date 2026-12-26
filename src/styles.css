@@ -370,6 +370,8 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 .legend-toggle:hover { background: var(--cp-surface-soft); }
 .legend-toggle[aria-pressed="false"] { opacity: .4; }
 .legend-toggle:active { border: 0; }
+.wind-swatch { display: inline-block; width: 17px; height: 10px; border: 2px dashed #8560c0; background: #8560c024; }
+.wind-details { max-height: min(40dvh, 330px); overflow-y: auto; }
 .legend-status { margin-top: 5px; border-top: 1px solid var(--cp-border); padding-top: 5px; }
 .swatch, .age-line { background: var(--cp-plow-track); border-radius: 0; }
 .spreader { background: var(--cp-spreader-track); }
