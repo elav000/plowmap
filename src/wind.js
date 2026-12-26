@@ -1,4 +1,4 @@
-import { $, stamp } from './ui.js';
+import { $ } from './ui.js';
 import { httpError, nextRetry } from './retry.js';
 
 export const windFields = 'wind_speed_10m,wind_direction_10m,wind_gusts_10m';
@@ -55,14 +55,12 @@ export function createWindLayer(map, group) {
 
   function draw(points, reports) {
     group.clearLayers();
-    let time;
     for (const [i, point] of points.entries()) {
       const current = reports[i]?.current;
       if (windSpeed(current?.wind_speed_10m) === null || !Number.isFinite(current.time)) continue;
-      time = current.time;
       L.marker(point, {pane:'wind', icon:windIcon(current), interactive:false, keyboard:false}).addTo(group);
     }
-    status.textContent = time ? 'Open-Meteo model · ' + stamp(time * 1000) : 'Wind unavailable in this view';
+    status.textContent = group.getLayers().length ? 'Open-Meteo model' : 'Wind unavailable in this view';
   }
 
   async function refresh(force = false) {

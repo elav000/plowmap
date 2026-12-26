@@ -307,6 +307,7 @@ test('wind layer requests modeled mph only when visible, points downwind and dis
   assert.equal(requests.length,2);
   assert.equal(requests[1].get('wind_speed_unit'),'mph');
   assert.ok(await page.locator('.wind-reading').count() > 1);
+  assert.equal(await page.locator('#wind-status').textContent(), 'Open-Meteo model');
   assert.match(await page.locator('.wind-reading').last().textContent(),/12.*G28/);
   assert.match(await page.locator('.wind-reading .wind-arrow').first().evaluate(el=>el.style.transform),/90deg/);
   assert.doesNotMatch(await page.locator('.wind-reading').first().innerText(),/G0/);
