@@ -345,11 +345,26 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 .map-legend[open] {
   display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden;
 }
+@media (min-width: 761px) {
+  .map-legend[open] { width: 288px; }
+  #legend-alerts .legend-row { display: grid; grid-template-columns: 1fr 1fr; }
+  .map-legend .legend-item { gap: 3px; }
+}
 .map-legend[open]::details-content { grid-row: 1; min-height: 0; overflow-y: auto; }
 .legend-body { padding: 8px 10px; min-height: 0; overflow-y: auto; }
 .map-legend[open] > .legend-body { grid-row: 1; }
 .map-legend .legend-row { gap: 5px 7px; }
-#legend-all { margin-left: auto; padding: 3px 6px; font-size: 10px; }
+.legend-group { position: relative; padding-block: 4px; }
+.legend-group + .legend-group, .legend-rail, .legend-rail + .legend-group { border-top: 1px solid var(--cp-border); }
+.legend-group summary {
+  cursor: pointer; font-weight: 600; line-height: 24px; margin-right: 54px;
+}
+.group-count { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+.legend-group > button, #legend-all { padding: 3px 6px; font-size: 10px; }
+.legend-group > button { position: absolute; top: 4px; right: 0; width: 46px; min-height: 24px; }
+.legend-group .legend-row { margin-top: 3px; }
+.legend-rail { padding-block: 6px; font-weight: 600; }
+#legend-all { float: right; margin-top: 10px; }
 .basemap-picker {
   position: absolute; bottom: 28px; right: var(--map-control-inset); z-index: 510;
   width: 136px; height: 35px; cursor: pointer; appearance: none;
@@ -387,7 +402,6 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 #forecast-wind { margin: 6px 0; font-size: 11px; font-weight: bold; }
 .wind-swatch { display: inline-block; width: 17px; height: 10px; border: 2px dashed #8560c0; background: #8560c024; }
 .wind-details { max-height: min(40dvh, 330px); overflow-y: auto; }
-.legend-status { margin-top: 5px; border-top: 1px solid var(--cp-border); padding-top: 5px; }
 .swatch, .age-line { background: var(--cp-plow-track); border-radius: 0; }
 .spreader { background: var(--cp-spreader-track); }
 .age-mid { background: repeating-linear-gradient(90deg, var(--cp-plow-track) 0 9px, transparent 9px 14px); }
@@ -422,7 +436,7 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   font-size: calc(25px * var(--cp-marker-scale));
 }
 .legend-options { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--cp-border); }
-.legend-options summary { cursor: pointer; font-weight: 600; }
+.legend-options summary { cursor: pointer; font-weight: 600; line-height: 24px; margin-right: 70px; }
 .marker-size-control { color: var(--cp-text); padding: 6px 0 2px; }
 .marker-size-control label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; }
 .marker-size-control input { display: block; width: 100%; margin: 4px 0 0; accent-color: var(--cp-accent); cursor: pointer; }
@@ -558,6 +572,8 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   .forecast-table, .forecast-note, .forecast-caption { font-size: 12px; }
   .forecast-table th, .forecast-table td small { font-size: 11px; }
   .legend-toggle { min-height: 34px; padding-inline: 4px; }
+  .legend-group summary { line-height: 38px; margin-right: 64px; }
+  .legend-group > button { width: 56px; min-height: 38px; font-size: 12px; }
   #legend-all, .map-color-controls button { min-height: 36px; font-size: 12px; }
   .legend-options summary, .remember-view { min-height: 36px; }
   .marker-size-control input { height: 28px; }

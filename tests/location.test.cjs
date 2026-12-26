@@ -104,6 +104,78 @@ async function mockPublicServices(context, origin, forecastRequests) {
   });
 }
 
+test('legend sections remember layout separately from layer selections and restore mixed choices', async t => {
+  const {server, origin} = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  await page.goto(origin);
+  const section = key => page.locator('#legend-' + key);
+  const group = key => page.locator('[data-toggle-group="' + key + '"]');
+  const isOpen = key => section(key).evaluate(el => el.open);
+  const toggle = key => section(key).locator('summary').click();
+  const pressed = key => page.locator('[data-layer="' + key + '"]').getAttribute('aria-pressed');
+  assert.deepEqual(await page.locator('.legend-group details[open] summary .group-name').allTextContents(),
+    ['Road & weather alerts','Winter activity','Power outages','Cameras & weather']);
+  assert.equal(await isOpen('options'), false);
+  await page.click('[data-layer=spreaders]');
+  await page.click('[data-layer=ageOlder]');
+  await toggle('winter');
+  assert.equal(await pressed('plows'), 'true');
+  assert.equal(await section('winter').locator('.group-count').innerText(), '4/6');
+  await group('winter').click();
+  assert.equal(await isOpen('winter'),false);
+  assert.equal(await page.isChecked('#show-plows'),false);
+  assert.equal(await pressed('ageHour'),'false');
+  assert.equal(await pressed('cameras'),'true');
+  await page.reload();
+  assert.equal(await isOpen('winter'),false);
+  assert.equal(await group('winter').innerText(),'Show');
+  await group('winter').click();
+  assert.equal(await pressed('spreaders'),'false');
+  assert.equal(await pressed('ageOlder'),'false');
+  assert.equal(await pressed('ageHour'),'true');
+  assert.equal(await page.isChecked('#show-plows'),true);
+  await group('winter').click();
+  await page.locator('#layer-settings').evaluate(el => { el.open = true; });
+  await page.check('#show-plows');
+  assert.equal(await pressed('ageHour'),'true');
+  assert.equal(await pressed('ageRecent'),'true');
+  assert.equal(await pressed('ageOlder'),'false');
+  assert.equal(await pressed('spreaders'),'false');
+  await group('winter').click();
+  await toggle('winter');
+  await page.click('[data-layer=units]');
+  await page.click('[data-layer=spreaders]');
+  assert.equal(await pressed('ageRecent'),'true');
+  assert.equal(await pressed('ageOlder'),'false');
+  await toggle('winter');
+  await group('alerts').click();
+  assert.equal(await pressed('weatherAlerts'),'false');
+  assert.equal(await pressed('closed'),'false');
+  assert.equal(await pressed('cameras'),'true');
+  await group('local').click();
+  await page.click('#legend-all');
+  assert.equal(await isOpen('winter'),false);
+  await group('local').click();
+  assert.equal(await pressed('cameras'),'true');
+  assert.equal(await pressed('wind'),'false');
+  assert.equal(await pressed('weather'),'false');
+  await page.setViewportSize({width:375,height:800});
+  await page.click('#legend-panel > summary');
+  assert.equal(await isOpen('winter'),true);
+  await toggle('alerts');
+  await page.reload();
+  assert.equal(await isOpen('alerts'),false);
+  assert.equal(await isOpen('winter'),true);
+  await page.setViewportSize({width:1280,height:800});
+  await page.waitForFunction(() => !document.querySelector('#legend-winter').open);
+  assert.equal(await isOpen('alerts'),true);
+});
+
 test('wind layer requests modeled mph only when visible, points downwind and distinguishes observations', async t => {
   const {server,origin} = await startTestServer();
   t.after(() => { server.close(); server.closeAllConnections(); });
@@ -536,6 +608,7 @@ test('the Pages configuration works at a repository subpath with public-use rest
   assert.equal(await page.locator('#show-pseOutages').isDisabled(), true);
   assert.equal(await page.locator('#show-tannerOutages').isDisabled(), true);
   assert.equal(await page.locator('#outages-summary').textContent(), 'Official maps');
+  assert.equal(await page.locator('#legend-outages').isVisible(), false);
   await page.locator('#legend-panel').evaluate(panel => { panel.open = true; });
   await page.locator('#legend-all').click();
   await page.locator('#legend-all').click();

@@ -132,10 +132,30 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   const alertCategories = ["closed", "reopened", "alerts"];
   const checkboxKeys = ["rail", "plows", "spreaders", "units", "cameras", "weatherAlerts", "wind", "weather", "pseOutages", "tannerOutages"];
 
+  // Keep the last nonempty selection for each group alongside the visibility
+  // flags so a section can be restored even after a reload or global Hide all.
+  const selections = {};
+  const legendSections = [...document.querySelectorAll("[data-toggle-group]")].map(button => {
+    const id = button.dataset.toggleGroup;
+    const section = $("legend-" + id);
+    const keys = [...section.querySelectorAll("[data-layer]")].map(item => item.dataset.layer)
+      .filter(key => !disabledOutageFeeds.includes(key));
+    section.parentElement.hidden = !keys.length;
+    return { id, button, keys, count: section.querySelector(".group-count"),
+      name: section.querySelector(".group-name").textContent };
+  });
+
   function loadVisibility() {
     const initial = { ...defaults };
     try {
       const saved = JSON.parse(localStorage.getItem(VISIBILITY_KEY));
+      if (Array.isArray(saved?.selections?.ages)) {
+        selections.ages = ageKeys.filter(key => saved.selections.ages.includes(key));
+      }
+      for (const { id, keys } of legendSections) {
+        const selected = saved?.selections?.[id];
+        if (Array.isArray(selected)) selections[id] = keys.filter(key => selected.includes(key));
+      }
       for (const key of Object.keys(initial)) {
         if (typeof saved?.[key] === "boolean") initial[key] = saved[key];
       }
@@ -179,20 +199,35 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     document.querySelectorAll(".legend-toggle").forEach(button => {
       button.setAttribute("aria-pressed", String(layerVisibility[button.dataset.layer]));
     });
+    const selectedAges = ageKeys.filter(key => layerVisibility[key]);
+    if (selectedAges.length) selections.ages = selectedAges;
+    for (const { id, button, keys, count, name } of legendSections) {
+      const selected = keys.filter(key => layerVisibility[key]);
+      if (selected.length) selections[id] = selected;
+      count.textContent = selected.length + "/" + keys.length;
+      button.textContent = selected.length ? "Hide" : "Show";
+      button.setAttribute("aria-label", button.textContent + " " + name + " layers");
+    }
     $("legend-all").textContent = Object.values(layerVisibility).some(Boolean) ? "Hide all" : "Show all";
     if (persist) {
       try {
-        localStorage.setItem(VISIBILITY_KEY, JSON.stringify(layerVisibility));
+        localStorage.setItem(VISIBILITY_KEY, JSON.stringify({ ...layerVisibility, selections }));
       } catch {
         // Keep the current session's settings if storage is blocked.
       }
     }
   }
+  function setLayer(key, visible) {
+    layerVisibility[key] = visible;
+    // Turning a track layer back on alone must also make its time ranges visible.
+    if (visible && trackAgeGroups[key] && !ageKeys.some(age => layerVisibility[age])) {
+      const restore = selections.ages?.length ? selections.ages : ageKeys;
+      for (const age of restore) layerVisibility[age] = true;
+    }
+    applyLayerVisibility(true);
+  }
   for (const key of checkboxKeys) {
-    $("show-" + key).addEventListener("change", event => {
-      layerVisibility[key] = event.target.checked;
-      applyLayerVisibility(true);
-    });
+    $("show-" + key).addEventListener("change", event => setLayer(key, event.target.checked));
   }
   $("show-alerts").addEventListener("change", event => {
     for (const key of alertCategories) layerVisibility[key] = event.target.checked;
@@ -200,9 +235,16 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   });
   document.querySelectorAll(".legend-toggle").forEach(button => button.addEventListener("click", () => {
     const key = button.dataset.layer;
-    layerVisibility[key] = !layerVisibility[key];
-    applyLayerVisibility(true);
+    setLayer(key, !layerVisibility[key]);
   }));
+  for (const { id, button, keys } of legendSections) {
+    button.addEventListener("click", () => {
+      const hide = keys.some(key => layerVisibility[key]);
+      const restore = selections[id]?.length ? selections[id] : keys;
+      for (const key of keys) layerVisibility[key] = !hide && restore.includes(key);
+      applyLayerVisibility(true);
+    });
+  }
   $("legend-all").addEventListener("click", () => {
     const visible = !Object.values(layerVisibility).some(Boolean);
     for (const key of Object.keys(layerVisibility)) layerVisibility[key] = visible && !disabledOutageFeeds.includes(key);

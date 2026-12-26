@@ -1,7 +1,7 @@
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
 import { weatherForecast } from "./forecast.js?v=8";
-import { createMapLayers } from "./map-layers.js?v=10";
+import { createMapLayers } from "./map-layers.js?v=11";
 import { createLocationControls } from "./location.js?v=6";
 import { createReportStore, reportSources } from "./reports.js?v=5";
 import { createProviderControls } from "./providers.js?v=2";
@@ -58,14 +58,19 @@ const mapDisclosures = {
   "forecast-panel": { key: "eastside-winter-roads-forecast-panel-v1", desktopOpen: true },
   "legend-options": { key: "eastside-winter-roads-legend-options-v1", desktopOpen: false }
 };
+for (const section of document.querySelectorAll(".legend-group details")) {
+  mapDisclosures[section.id] = {
+    key: "eastside-winter-roads-" + section.id + "-v1", desktopOpen: true, mobileOpen: true
+  };
+}
 const mapPanels = ["legend-panel", "forecast-panel"];
 function restoreMapDisclosures() {
   let opened = false;
-  for (const [id, { key, desktopOpen }] of Object.entries(mapDisclosures)) {
-    let open = !mobileLayout.matches && desktopOpen;
+  for (const [id, { key, desktopOpen, mobileOpen = false }] of Object.entries(mapDisclosures)) {
+    let open = mobileLayout.matches ? mobileOpen : desktopOpen;
     try {
       const saved = localStorage.getItem(layoutKey(key));
-      if (saved !== null) open = saved === "open";
+      if (saved === "open" || saved === "closed") open = saved === "open";
     } catch { /* Use the layout's default. */ }
     if (mobileLayout.matches && mapPanels.includes(id) && open) {
       open = !opened;
@@ -77,10 +82,11 @@ function restoreMapDisclosures() {
 restoreMapDisclosures();
 for (const [id, { key }] of Object.entries(mapDisclosures)) {
   const panel = $(id);
-  panel.addEventListener("toggle", () => {
+  // Save the attribute change before navigation, not on the deferred toggle event.
+  new MutationObserver(() => {
     try { localStorage.setItem(layoutKey(key), panel.open ? "open" : "closed"); }
     catch { /* Keep the state for this session. */ }
-  });
+  }).observe(panel, { attributes: true, attributeFilter: ["open"] });
 }
 for (const id of mapPanels) {
   $(id).addEventListener("toggle", () => {

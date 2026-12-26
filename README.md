@@ -18,7 +18,7 @@ Open [localhost:8765](http://localhost:8765) and leave the terminal running. Pre
 
 1. Open **Location** and enter a King County street address or city, or choose **Locate me**. On a phone, open **Reports** first.
 2. Pan and zoom to your area, then choose **Save view** to start there next time.
-3. Use **Legend** to show or hide map layers. Use **Providers** to choose which feeds the app downloads. The map and low-data view remember separate selections.
+3. Use **Legend** to show or hide map layers. Collapse a section to save space without changing the map. **Hide** and **Show** beside a section restore your selected layers. Sections start expanded and remember their layout separately on desktop and mobile. Use **Providers** to choose which feeds the app downloads. The map and low-data view remember separate selections.
 
 Click a train to see its line and when Sound Transit last reported its position. Static hosting without the [train endpoint](GUIDE.md#live-trains) still supports routes and alerts.
 
