@@ -608,7 +608,16 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     cameraItems.sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  let expiryTimer;
+  let expiryTimer, nextExpiry = Infinity;
+  function scheduleExpiry(at) {
+    clearTimeout(expiryTimer);
+    nextExpiry = at;
+    if (!Number.isFinite(at)) return;
+    expiryTimer = setTimeout(() => {
+      renderDomain("alerts");
+      onAlertChange();
+    }, Math.min(2147483647, Math.max(0, at - Date.now())));
+  }
   let openAlert;
   map.on("popupopen", ({ popup }) => {
     const key = popup.getElement().querySelector("[data-alert-key]")?.dataset.alertKey;
@@ -626,16 +635,17 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   });
 
   function renderAlerts() {
-    clearTimeout(expiryTimer);
     const now = Date.now();
     let next = Infinity;
+    // Leaflet closes road popups when their bound layers are replaced.
+    const selection = openAlert;
     for (const category of [...alertCategories, "weatherAlerts"]) groups[category].clearLayers();
     const records = new Map();
     for (const notice of feedData("nwsAlerts") || []) {
       if (notice.validUntil <= now) continue;
       next = Math.min(next, notice.validUntil);
       records.set(notice.id, {
-        providerId: "nwsAlerts", name: notice.event + " · " + notice.area, source: "National Weather Service",
+        providerId: "nwsAlerts", validUntil: notice.validUntil, name: notice.event + " · " + notice.area, source: "National Weather Service",
         status: "Until " + stamp(notice.endAt), url: notice.url,
         details: [notice.headline, notice.description, notice.instruction],
         features: notice.geometries.map(geometry => ({ type: "Feature", properties: {}, geometry }))
@@ -680,7 +690,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
             if (p.AlertEndDate <= now) continue;
             next = Math.min(next, p.AlertEndDate);
           }
-          item = { name: p.LocationDescription || p.AlertName, source: agency, status: "Active alert",
+          item = { validUntil: p.AlertEndDate, name: p.LocationDescription || p.AlertName, source: agency, status: "Active alert",
             details: [p.AlertName, p.TrafficImpactDescription, "Effective " + stamp(p.AlertStartDate) + " to " + stamp(p.AlertEndDate)],
             url: "https://gis.redmond.gov/traffic/" };
           key = id + p.AlertID;
@@ -698,12 +708,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
         else records.set(key, { ...item, providerId: id, features: [feature] });
       }
     }
-    if (Number.isFinite(next)) {
-      expiryTimer = setTimeout(() => {
-        renderDomain("alerts");
-        onAlertChange();
-      }, Math.min(2147483647, Math.max(0, next - Date.now())));
-    }
+    scheduleExpiry(next);
     if (openAlert && !records.has(openAlert.key)) map.closePopup(openAlert.popup);
     alertItems = [];
     for (const [key, item] of records) {
@@ -718,7 +723,10 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
         content.append(safeLink(item.url, "View official alert"));
         return content;
       };
-      if (openAlert?.key === key) openAlert.popup.setContent(alertPopup());
+      if (selection?.key === key) {
+        if (openAlert) openAlert.popup.setContent(alertPopup());
+        else L.popup().setLatLng(selection.popup.getLatLng()).setContent(alertPopup()).openOn(map);
+      }
       if (item.providerId === "nwsAlerts") {
         const layer = item.features.length ? L.geoJSON(item.features, {
           pane: "weatherAlerts", interactive: false, style: { color: "#8560c0", weight: 2, dashArray: "6 4", fillOpacity: .12 }
@@ -909,6 +917,11 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
 
   function showItem(item, group) {
     map.closePopup();
+    // Switching out of Low data may have removed this provider's expiry timer.
+    if (group === "alerts" && Number.isFinite(item.validUntil)) {
+      if (item.validUntil <= Date.now()) return;
+      if (item.validUntil < nextExpiry) scheduleExpiry(item.validUntil);
+    }
     if (!item.layer) {
       // This is an information popup, not an inferred position.
       L.popup().setLatLng(map.getCenter()).setContent(item.popup()).openOn(map);
@@ -999,7 +1012,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   const rail = createRailLayer(map, groups.rail, reports, feedData, onAlertChange);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
-      renderDomain("alerts");
+      if (Date.now() >= nextExpiry) renderDomain("alerts");
       renderDomain("rail");
       onAlertChange();
     }

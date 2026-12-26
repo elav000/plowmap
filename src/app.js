@@ -299,7 +299,7 @@ const layers = createMapLayers(map, reports, { tilesEnabled: !lowDataMode, onAle
 function updateWind() {
   layers.wind.setEnabled(!lowDataMode && forecastEnabled());
 }
-updateWind();
+map.whenReady(updateWind);
 function updateTrains() {
   layers.setTrainsEnabled(!lowDataMode && providerControls.selected(false).includes("railPositions"));
 }
@@ -403,7 +403,7 @@ function renderList() {
   function countAlerts(isWeather, count) {
     const sources = alertSources.filter(source => (source.id === "nwsAlerts") === isWeather);
     if (!sources.length) return "Off";
-    if (!sources.some(source => reports.feedFetchedAt.has(source.id))) return "—";
+    if (!sources.every(source => reports.feedFetchedAt.has(source.id))) return count ? count + "+" : "—";
     return count;
   }
   $("alert-count").textContent = countAlerts(true, windCount) + " weather · " +
@@ -430,7 +430,7 @@ function renderReportList(list, group, items, alertSources = []) {
   const content = document.createDocumentFragment();
   const scrollTop = $("sidebar").scrollTop;
   const unavailable = alertSources.filter(source => reports.failures.has(source.id) ||
-    (!navigator.onLine && !reports.feedFetchedAt.has(source.id)));
+    (!reports.refreshing && !reports.feedFetchedAt.has(source.id)));
   if (unavailable.length) {
     const note = document.createElement("p");
     note.className = "note";

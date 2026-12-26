@@ -77,7 +77,9 @@ export async function loadNwsAlerts(signal, { fetcher = fetch, now = Date.now, z
   const seen = new Set();
   const rows = await Promise.all(features.map(async ({ id, properties: p, geometry }) => {
     if (!p || typeof p.event !== 'string') throw new Error('Invalid NWS feature');
-    if (!windEvents.has(p.event) || p.status !== 'Actual' || p.messageType === 'Cancel' || seen.has(id)) return;
+    if (!windEvents.has(p.event)) return;
+    if (!['Actual', 'Exercise', 'System', 'Test', 'Draft'].includes(p.status)) throw new Error('Invalid NWS wind alert status');
+    if (p.status !== 'Actual' || p.messageType === 'Cancel' || seen.has(id)) return;
     seen.add(id);
     const ends = Date.parse(p.ends), expires = Date.parse(p.expires);
     const endAt = Number.isFinite(ends) ? ends : expires;

@@ -280,10 +280,11 @@ test('wind layer requests modeled mph only when visible, points downwind and dis
   const context = await browser.newContext();
   await mockPublicServices(context,origin,[]);
   const page = await context.newPage();
+  await page.clock.install();
   const requests = [];
   const reply = (route,json) => route.fulfill({json,headers:{'access-control-allow-origin':'*'}});
   await context.route('**/TravelInfoCamerasWeather/FeatureServer/1/query?*', route => reply(route, {type:'FeatureCollection',features:[
-    {type:'Feature',geometry:{type:'Point',coordinates:[-121.8,47.44]},properties:{WeatherStationDescription:'Highway',WindSpeed:'0'}}
+    {type:'Feature',geometry:{type:'Point',coordinates:[-122.23,47.61]},properties:{WeatherStationDescription:'Highway',WindSpeed:'0'}}
   ]}));
   await context.route('https://api.open-meteo.com/**', route => {
     const params = new URL(route.request().url()).searchParams;
@@ -302,6 +303,7 @@ test('wind layer requests modeled mph only when visible, points downwind and dis
   assert.deepEqual((await page.locator('#forecast-rows tr').first().locator('td').allTextContents()).slice(1),['E','14','32']);
   await page.click('[data-forecast-range=hourly]');
   assert.match(await page.locator('.forecast-table thead').innerText(),/Precip/);
+  await page.clock.fastForward(14 * 60000);
   await page.click('[data-layer=wind]');
   await page.locator('.wind-reading').first().waitFor({timeout:3000});
   assert.equal(requests.length,2);
@@ -311,11 +313,44 @@ test('wind layer requests modeled mph only when visible, points downwind and dis
   assert.match(await page.locator('.wind-reading').last().textContent(),/12.*G28/);
   assert.match(await page.locator('.wind-reading .wind-arrow').first().evaluate(el=>el.style.transform),/90deg/);
   assert.doesNotMatch(await page.locator('.wind-reading').first().innerText(),/G0/);
+  const seattle = page.locator('.wind-marker').filter({hasText:'Seattle'});
+  await seattle.waitFor({timeout:1800});
+  const position = () => page.evaluate(async () => {
+    const {map} = await import('/src/app.js');
+    let position;
+    map.eachLayer(layer => {
+      if (layer.getElement?.()?.textContent.includes('Seattle') && layer instanceof L.Marker) position = layer.getLatLng();
+    });
+    return position;
+  });
+  const anchor = await position();
+  assert.deepEqual(anchor, {lat:47.606,lng:-122.332});
+  const places = await page.locator('.wind-marker').evaluateAll(nodes => nodes.map(n => n.title));
+  await page.evaluate(async () => (await import('/src/app.js')).map.panBy([12,0], {animate:false}));
+  await seattle.waitFor({timeout:2000});
+  assert.deepEqual(await position(),anchor);
+  assert.equal(requests.length,2);
+  await page.evaluate(async () => (await import('/src/app.js')).map.setView([47.61,-122.23],11,{animate:false}));
+  const bellevue = page.locator('.wind-marker').filter({hasText:'Bellevue'});
+  await bellevue.click({timeout:3000});
+  assert.ok((await page.locator('.wind-marker').evaluateAll(nodes => nodes.map(n => n.title))).some(name => !places.includes(name)));
+  assert.equal(requests.filter(r => r.get('latitude').split(',').includes('47.606')).length,1);
+  assert.match(await page.locator('.leaflet-popup-content').innerText(), /Bellevue[\s\S]*12 mph from W[\s\S]*28 mph[\s\S]*Open-Meteo model · .+\d/);
   await page.evaluate(() => {document.querySelector('#local-data-panel').open=true;document.querySelector('[data-tab=weather]').click();});
   assert.match(await page.locator('#details').innerText(),/Observed wind 0 mph/);
   await page.click('[data-layer=wind]');
   assert.equal(await page.locator('.wind-reading').count(),0);
   await page.click('[data-layer=wind]');
+  await page.locator('.wind-reading').first().waitFor({timeout:3000});
+  const windRequests = () => requests.filter(r => !r.has('hourly')).length;
+  const before = windRequests();
+  await page.clock.fastForward(2 * 60000);
+  await page.waitForTimeout(150);
+  assert.equal(windRequests(),before);
+  await page.clock.fastForward(14 * 60000);
+  await page.waitForFunction(() => document.querySelector('.wind-reading'));
+  assert.ok(windRequests() > before);
+  await page.reload();
   await page.locator('.wind-reading').first().waitFor({timeout:3000});
   await page.click('#low-data-toggle');
   assert.equal(await page.locator('.wind-reading').count(),0);
@@ -363,6 +398,50 @@ test('wind shading remains clickable below rail and road paths, and recovered bo
   await page.mouse.click(box.x + road.x, box.y + road.y);
   await page.locator('.leaflet-popup-content').filter({hasText:'Road work'}).waitFor({timeout:2000});
   assert.equal(await page.locator('.wind-details').count(),0);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await idle();
+  await page.waitForTimeout(300); // Leaflet fades removed popups out.
+  const roadDetails = page.locator('.leaflet-popup-content').filter({hasText:'Road work'});
+  assert.equal(await roadDetails.count(),1);
+  // A longer absence also triggers a feed refresh when the tab becomes visible.
+  await page.click('#refresh');
+  await idle();
+  await page.waitForTimeout(300);
+  assert.equal(await roadDetails.count(),1);
+});
+
+test('a malformed wind refresh retains the cached advisory and a low-only popup expires offline', async t => {
+  const {server, origin} = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  const now = Date.now();
+  await page.clock.install({time:now});
+  await page.addInitScript(() => {
+    localStorage.setItem('eastside-winter-roads-providers-v1-full-v4','["redmondAlerts"]');
+    localStorage.setItem('eastside-winter-roads-providers-v1-low-v2','["nwsAlerts"]');
+  });
+  const properties = {status:'Actual', event:'Wind Advisory', expires:new Date(now+60000).toISOString()};
+  await context.route('**/alerts/active?*', route => route.fulfill({json:{features:[{
+    id:'https://api.weather.gov/alerts/urn:oid:42', properties
+  }]},headers:{'access-control-allow-origin':'*'}}));
+  await page.goto(origin);
+  await page.click('#low-data-toggle');
+  await page.click('#alerts-panel > summary');
+  const row = page.locator('#alert-list button').filter({hasText:'Wind Advisory'});
+  await row.waitFor({timeout:3000});
+  delete properties.status;
+  await page.click('#refresh');
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  assert.match(await page.locator('#alert-list').innerText(), /cached report/);
+  await context.setOffline(true);
+  await row.click({timeout:2000});
+  await page.locator('.wind-details').waitFor({timeout:2000});
+  await page.clock.fastForward(65000);
+  await page.locator('.wind-details').waitFor({state:'detached',timeout:1500});
 });
 
 test('NWS source failure is not presented as a successful empty report', async t => {
@@ -370,15 +449,21 @@ test('NWS source failure is not presented as a successful empty report', async t
   t.after(() => { server.close(); server.closeAllConnections(); });
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
   t.after(() => browser.close());
-  for (const unavailable of [true, false]) {
+  for (const unavailable of ['lock', 'network', false]) {
     const context = await browser.newContext();
     await mockPublicServices(context, origin, []);
-    if (unavailable) await context.route('**/alerts/active?*', route => route.abort());
+    if (unavailable === 'network') await context.route('**/alerts/active?*', route => route.abort());
+    if (unavailable === 'lock') await context.addInitScript(() => {
+      const request = navigator.locks.request.bind(navigator.locks);
+      navigator.locks.request = (name, ...args) => /:(nwsAlerts|redmondAlerts)$/.test(name)
+        ? Promise.reject(new DOMException('busy', 'TimeoutError')) : request(name, ...args);
+    });
     const page = await context.newPage();
     await page.goto(origin);
     await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
     await page.click('#alerts-panel > summary',{timeout:1500});
     await page.locator('#alert-list').getByText(unavailable ? /National Weather Service · unavailable/ : /No alerts returned/).waitFor({timeout:3000});
+    if (unavailable === 'lock') assert.equal(await page.locator('#alert-count').textContent(), '— weather · — road');
     await context.close();
   }
 });
