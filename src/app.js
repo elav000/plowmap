@@ -270,6 +270,7 @@ function loadSocialFeed(network) {
   const showX = network === "X";
   $("updates-x").hidden = !showX;
   $("updates-note").hidden = showX;
+  $("updates-x-note").hidden = !showX;
   $("updates-link").hidden = showX;
   $("updates-refresh").hidden = showX;
   if (showX) {

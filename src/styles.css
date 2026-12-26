@@ -279,7 +279,10 @@ body.low-data .map-top-actions, body.low-data .map-wrap > details, body.low-data
 }
 #updates-dialog[open] { display: flex; flex-direction: column; height: min(690px, 100dvh - 32px); }
 #updates-x { margin: auto; padding: 16px 20px; text-align: center; }
-#updates-x p { max-width: 36ch; margin: 0 auto 18px; line-height: 1.5; color: var(--cp-text-muted); }
+/* Reserve the taller note's space so Close stays put across networks. */
+.updates-notes { display: grid; }
+.updates-notes p { grid-area: 1 / 1; margin: 0; }
+.updates-notes p[hidden] { display: block; visibility: hidden; }
 #updates-handle { display: block; margin-bottom: 14px; }
 #updates-profile { display: inline-block; padding: 12px 16px; text-decoration: none; }
 #updates-dialog .tabs, #updates-dialog .note { margin: 8px 12px 0; }

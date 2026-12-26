@@ -1152,7 +1152,10 @@ test('PSE and Tanner social feeds are opt-in, dismissible and usable even when t
       const x = dialog.getByRole('button', { name: 'X', exact: true });
       assert.equal(await facebook.getAttribute('aria-pressed'), 'true');
       const facebookBounds = await dialog.boundingBox();
+      const close = dialog.getByRole('button', { name: 'Close' });
+      const closeBounds = await close.boundingBox();
       await x.click();
+      assert.deepEqual(await close.boundingBox(), closeBounds);
       assert.equal(await x.getAttribute('aria-pressed'), 'true');
       assert.equal(await facebook.getAttribute('aria-pressed'), 'false');
       assert.equal(await dialog.locator('iframe').count(), 0);

@@ -374,17 +374,19 @@
       <button type="button" class="tab" data-network="Facebook" aria-pressed="true">Facebook</button>
       <button type="button" class="tab" data-network="X" aria-pressed="false">X</button>
     </div>
-    <div id="updates-x" hidden>
-      <strong id="updates-handle"></strong>
-      <p>X returned a rate limit error (HTTP 429) for embedded feeds. Open the profile directly to see the latest posts.</p>
-      <a id="updates-profile" class="primary" target="_blank" rel="noopener noreferrer">View latest posts on X ↗</a>
+    <div class="updates-notes note">
+      <p id="updates-note">Facebook receives your IP address. Your browser may block the feed, or the site may limit access. Try the link below.</p>
+      <p id="updates-x-note" hidden>X returned a rate limit error (HTTP 429) for embedded feeds. Open the profile directly to see the latest posts.</p>
     </div>
-    <p id="updates-note" class="note">Facebook receives your IP address. Your browser may block the feed, or the site may limit access. Try the link below.</p>
     <form method="dialog">
       <a id="updates-link" target="_blank" rel="noopener noreferrer">Open on Facebook ↗</a>
       <button id="updates-refresh" type="button">Refresh</button>
       <button autofocus>Close</button>
     </form>
+    <div id="updates-x" hidden>
+      <strong id="updates-handle"></strong>
+      <a id="updates-profile" class="primary" target="_blank" rel="noopener noreferrer">View latest posts on X ↗</a>
+    </div>
   </dialog>
   <dialog id="plow-dialog" class="providers-dialog" aria-labelledby="plow-title">
     <h2 id="plow-title">Header garage</h2>
