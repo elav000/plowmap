@@ -137,14 +137,16 @@
           <label><input id="show-pseOutages" type="checkbox" checked><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> Puget Sound Energy</label>
           <p id="pseOutages-summary" class="note">Checking outage feed…</p>
           <p class="note"><a href="https://www.pse.com/en/outage/outage-map/" target="_blank" rel="noopener">Official PSE outage map</a> · <a href="https://github.com/richardsondev/pse-outages" target="_blank" rel="noopener">Public data mirror</a></p>
-          <button class="note facebook-updates" type="button" aria-haspopup="dialog" aria-controls="updates-dialog"
-            aria-label="Puget Sound Energy Facebook updates" data-utility="Puget Sound Energy" data-account="pugetsoundenergy">Facebook updates</button>
+          <button class="note social-feeds" type="button" aria-haspopup="dialog" aria-controls="updates-dialog"
+            aria-label="Puget Sound Energy Social feeds" data-utility="Puget Sound Energy"
+            data-facebook="pugetsoundenergy" data-x="PSETalk">Social feeds</button>
           <hr>
           <label><input id="show-tannerOutages" type="checkbox" checked><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner Electric</label>
           <p id="tannerOutages-summary" class="note">Checking outage feed…</p>
           <p class="note"><a href="https://tannerelectric.outagemap.coop/#/" target="_blank" rel="noopener">Official Tanner outage map</a></p>
-          <button class="note facebook-updates" type="button" aria-haspopup="dialog" aria-controls="updates-dialog"
-            aria-label="Tanner Electric Facebook updates" data-utility="Tanner Electric" data-account="TEC7200">Facebook updates</button>
+          <button class="note social-feeds" type="button" aria-haspopup="dialog" aria-controls="updates-dialog"
+            aria-label="Tanner Electric Social feeds" data-utility="Tanner Electric"
+            data-facebook="TEC7200" data-x="tannerelectric">Social feeds</button>
         </details>
       </section>
       <section>
@@ -368,9 +370,14 @@
   </main>
   <dialog id="updates-dialog" class="providers-dialog" aria-labelledby="updates-title">
     <h2 id="updates-title"></h2>
-    <p class="note">Feed blank? Your browser may block Facebook embeds. Use the link below to read updates directly.</p>
+    <div class="tabs" role="group" aria-label="Social network">
+      <button type="button" class="tab" data-network="Facebook" aria-pressed="true">Facebook</button>
+      <button type="button" class="tab" data-network="X" aria-pressed="false">X</button>
+    </div>
+    <p class="note">The selected site receives your IP address. Your browser may block the feed, or the site may limit access. Try the link below.</p>
     <form method="dialog">
       <a id="updates-link" target="_blank" rel="noopener noreferrer">Open on Facebook ↗</a>
+      <button id="updates-refresh" type="button">Refresh</button>
       <button autofocus>Close</button>
     </form>
   </dialog>

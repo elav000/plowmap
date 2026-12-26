@@ -259,24 +259,56 @@ $("sidebar-all").addEventListener("click", () => {
 updateSidebarAll();
 // Keep third-party content out of the page until explicitly requested.
 const updatesDialog = $("updates-dialog");
-function openUpdates({ currentTarget }) {
-  const { utility, account } = currentTarget.dataset;
-  const href = "https://www.facebook.com/" + account;
-  $("updates-title").textContent = utility + " updates";
-  $("updates-link").href = href;
-  updatesDialog.showModal();
+const networks = updatesDialog.querySelectorAll("[data-network]");
+let socialProvider, activeNetwork;
+
+function loadSocialFeed(network) {
+  const { utility, facebook, x } = socialProvider;
+  activeNetwork = network;
+  for (const button of networks) button.setAttribute("aria-pressed", String(button.dataset.network === network));
+  const link = $("updates-link");
+  link.href = network === "X" ? "https://x.com/" + x : "https://www.facebook.com/" + facebook;
+  link.textContent = "Open on " + network + " ↗";
+
+  updatesDialog.querySelector("iframe")?.remove();
   const frame = document.createElement("iframe");
-  frame.title = utility + " Facebook timeline";
+  frame.title = utility + " " + network + " timeline";
   frame.referrerPolicy = "no-referrer";
-  updatesDialog.append(frame);
-  const params = new URLSearchParams({
-    href, tabs: "timeline",
-    width: frame.clientWidth, height: frame.clientHeight, adapt_container_width: "true"
-  });
-  frame.src = "https://www.facebook.com/plugins/page.php?" + params;
-  updatesDialog.addEventListener("close", () => frame.remove(), { once: true });
+  if (network === "X") {
+    // Keep X's widget script isolated from Plowmap's origin, storage and DOM.
+    frame.sandbox = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
+    updatesDialog.append(frame);
+    frame.srcdoc = `<meta name="referrer" content="no-referrer"><style>body{margin:0}</style>
+      <a class="twitter-timeline" data-dnt="true" data-height="${frame.clientHeight}"
+         target="_blank" rel="noopener noreferrer" href="https://twitter.com/${encodeURIComponent(x)}">Open on X</a>
+      <script async src="https://platform.twitter.com/widgets.js"></script>`;
+  } else {
+    updatesDialog.append(frame);
+    const params = new URLSearchParams({
+      href: link.href, tabs: "timeline",
+      width: frame.clientWidth, height: frame.clientHeight, adapt_container_width: "true"
+    });
+    frame.src = "https://www.facebook.com/plugins/page.php?" + params;
+  }
 }
-document.querySelectorAll(".facebook-updates").forEach(button => button.addEventListener("click", openUpdates));
+
+for (const button of document.querySelectorAll(".social-feeds")) {
+  button.addEventListener("click", () => {
+    socialProvider = button.dataset;
+    $("updates-title").textContent = socialProvider.utility + " updates";
+    updatesDialog.showModal();
+    loadSocialFeed("Facebook");
+  });
+}
+for (const button of networks) {
+  button.addEventListener("click", () => {
+    if (button.dataset.network !== activeNetwork) loadSocialFeed(button.dataset.network);
+  });
+}
+$("updates-refresh").addEventListener("click", () => loadSocialFeed(activeNetwork));
+updatesDialog.addEventListener("close", () => {
+  if (!updatesDialog.open) updatesDialog.querySelector("iframe")?.remove();
+});
 
 let alertFilter = "all";
 const alertFilters = document.querySelectorAll("[data-alert-filter]");

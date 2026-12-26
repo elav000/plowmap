@@ -273,13 +273,19 @@ body.low-data .map-top-actions, body.low-data .map-wrap > details, body.low-data
 }
 .providers-dialog::backdrop { background: #0008; }
 .providers-dialog h2 { margin: 0; padding: 10px 12px; background: var(--cp-chrome); color: var(--cp-chrome-text); }
-.facebook-updates {
+.social-feeds {
   display: block; margin: 0; padding: 6px 0; border: 0; background: none;
   color: var(--cp-link); text-decoration: underline; box-shadow: none;
 }
 #updates-dialog[open] { display: flex; flex-direction: column; height: min(690px, 100dvh - 32px); }
-#updates-dialog .note { margin: 8px 12px 0; }
-#updates-dialog form { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; }
+#updates-dialog .tabs, #updates-dialog .note { margin: 8px 12px 0; }
+#updates-dialog form { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 12px; }
+#updates-link { margin-right: auto; font-size: 12px; }
+#updates-dialog form button { font-size: 12px; padding: 8px 6px; }
+@media (max-width: 360px) {
+  #updates-dialog form { padding-inline: 8px; gap: 4px; }
+  #updates-link { font-size: 11px; }
+}
 #updates-dialog iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: white; }
 #providers-context { margin: 8px 12px; }
 #providers-form { display: flex; flex-direction: column; min-height: 0; }
