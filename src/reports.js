@@ -1,4 +1,4 @@
-import { feeds as allFeeds, validateFeedData, fetchFeedRecord, FEED_TIMEOUT, REFRESH_INTERVAL } from "./feeds.js?v=2";
+import { feeds as allFeeds, validateFeedData, fetchFeedRecord, FEED_TIMEOUT, REFRESH_INTERVAL } from "./feeds.js?v=3";
 import { nextRetry, httpError } from "./retry.js";
 import { reportCache } from "./cache.js?v=2";
 import { sharedFeedIds, disabledOutageFeeds } from "./runtime-config.js?v=2";
@@ -9,7 +9,7 @@ const domains = {
   railMap: "rail", railAlerts: "rail",
   tracks: "winter", redmondRoutes: "winter", redmondPositions: "winter",
   countyCameras: "cameras", redmondCameras: "cameras", stateCameras: "cameras",
-  countyAlerts: "alerts", redmondAlerts: "alerts", stateAlerts: "alerts",
+  nwsAlerts: "alerts", countyAlerts: "alerts", redmondAlerts: "alerts", stateAlerts: "alerts",
   weather: "weather", pseOutages: "outages", tannerOutages: "outages"
 };
 

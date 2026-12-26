@@ -1,3 +1,4 @@
+import { loadNwsAlerts, validateNwsAlerts } from "./nws-alerts.js";
 import { linkStations } from "./link-stops.js";
 import { httpError } from "./retry.js";
 import { regionView } from "./cities.js?v=3";
@@ -108,6 +109,7 @@ async function loadRailAlerts(signal) {
 
 export const feeds = [
   { id: "railMap", name: "Link routes and stations", load: loadRailMap, interval: 24 * HOUR },
+  { id: "nwsAlerts", name: "National Weather Service", load: loadNwsAlerts },
   { id: "railAlerts", name: "Sound Transit service alerts", load: loadRailAlerts },
   { id: "pseOutages", name: "PSE outages", load: signal => powerOutageFeeds.loadPse(regionView.bounds, signal) },
   { id: "tannerOutages", name: "Tanner Electric outages", load: signal => powerOutageFeeds.loadTanner(regionView.bounds, signal) },
@@ -195,6 +197,7 @@ function validLocation(point) {
     Math.abs(point[0]) <= 90 && Math.abs(point[1]) <= 180;
 }
 export function validateFeedData(feedId, value) {
+  if (feedId === "nwsAlerts") return validateNwsAlerts(value);
   if (feedId === "pseOutages" || feedId === "tannerOutages") {
     const report = value?.[0];
     if (!Array.isArray(value) || value.length !== 1 || !Number.isFinite(report?.updatedAt) || !Array.isArray(report.outages) ||
