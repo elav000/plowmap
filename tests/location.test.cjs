@@ -1106,7 +1106,7 @@ test('forecast failure backoff survives reloads and location changes', { timeout
   assert.equal(calls, 2);
 });
 
-test('Tanner Facebook updates are opt-in, dismissible and usable even when the embed is blocked', async t => {
+test('PSE and Tanner Facebook updates are opt-in, dismissible and usable even when the embed is blocked', async t => {
   const { server, origin } = await startTestServer();
   t.after(() => { server.close(); server.closeAllConnections(); });
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
@@ -1117,7 +1117,7 @@ test('Tanner Facebook updates are opt-in, dismissible and usable even when the e
     const requests = [];
     await context.route('https://www.facebook.com/**', route => {
       requests.push(new URL(route.request().url()));
-      return phone ? route.abort() : route.fulfill({ contentType: 'text/html', body: 'Tanner timeline' });
+      return phone ? route.abort() : route.fulfill({ contentType: 'text/html', body: 'Utility timeline' });
     });
     const page = await context.newPage();
     page.setDefaultTimeout(3000);
@@ -1127,15 +1127,19 @@ test('Tanner Facebook updates are opt-in, dismissible and usable even when the e
       await page.click('#sidebar-toggle');
       await page.click('[data-mobile-report="outages-panel"]');
     } else await page.click('#outages-panel > summary');
-    const trigger = page.getByRole('button', { name: 'Facebook updates' });
-    await trigger.waitFor();
     assert.equal(requests.length, 0);
-    const dialog = page.getByRole('dialog', { name: 'Tanner Electric updates' });
-    for (const key of ['Escape', 'Close']) {
+    for (const [utility, account, key] of [
+      ['Puget Sound Energy', 'pugetsoundenergy', 'Escape'],
+      ['Tanner Electric', 'TEC7200', 'Close']
+    ]) {
+      const trigger = page.getByRole('button', { name: `${utility} Facebook updates` });
+      const dialog = page.getByRole('dialog', { name: `${utility} updates` });
       await Promise.all([page.waitForRequest('https://www.facebook.com/plugins/page.php?*'), trigger.click()]);
       const link = dialog.getByRole('link', { name: 'Open on Facebook' });
       await link.waitFor();
-      assert.equal(await link.getAttribute('href'), 'https://www.facebook.com/TEC7200');
+      await dialog.getByText(/browser may block/i).waitFor();
+      assert.equal(await link.getAttribute('href'), `https://www.facebook.com/${account}`);
+      assert.equal(await dialog.locator('iframe').getAttribute('title'), `${utility} Facebook timeline`);
       assert.equal(requests.at(-1).searchParams.get('href'), await link.getAttribute('href'));
       assert.equal(requests.at(-1).searchParams.get('tabs'), 'timeline');
       assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));

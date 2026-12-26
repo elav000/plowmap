@@ -258,20 +258,25 @@ $("sidebar-all").addEventListener("click", () => {
 });
 updateSidebarAll();
 // Keep third-party content out of the page until explicitly requested.
-const tannerDialog = $("tanner-dialog");
-$("tanner-updates").addEventListener("click", () => {
-  tannerDialog.showModal();
+const updatesDialog = $("updates-dialog");
+function openUpdates({ currentTarget }) {
+  const { utility, account } = currentTarget.dataset;
+  const href = "https://www.facebook.com/" + account;
+  $("updates-title").textContent = utility + " updates";
+  $("updates-link").href = href;
+  updatesDialog.showModal();
   const frame = document.createElement("iframe");
-  frame.title = "Tanner Electric Cooperative Facebook timeline";
+  frame.title = utility + " Facebook timeline";
   frame.referrerPolicy = "no-referrer";
-  tannerDialog.append(frame);
+  updatesDialog.append(frame);
   const params = new URLSearchParams({
-    href: $("tanner-facebook").href, tabs: "timeline",
+    href, tabs: "timeline",
     width: frame.clientWidth, height: frame.clientHeight, adapt_container_width: "true"
   });
   frame.src = "https://www.facebook.com/plugins/page.php?" + params;
-});
-tannerDialog.addEventListener("close", () => tannerDialog.querySelector("iframe")?.remove());
+  updatesDialog.addEventListener("close", () => frame.remove(), { once: true });
+}
+document.querySelectorAll(".facebook-updates").forEach(button => button.addEventListener("click", openUpdates));
 
 let alertFilter = "all";
 const alertFilters = document.querySelectorAll("[data-alert-filter]");

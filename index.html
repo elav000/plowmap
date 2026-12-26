@@ -137,11 +137,14 @@
           <label><input id="show-pseOutages" type="checkbox" checked><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> Puget Sound Energy</label>
           <p id="pseOutages-summary" class="note">Checking outage feed…</p>
           <p class="note"><a href="https://www.pse.com/en/outage/outage-map/" target="_blank" rel="noopener">Official PSE outage map</a> · <a href="https://github.com/richardsondev/pse-outages" target="_blank" rel="noopener">Public data mirror</a></p>
+          <button class="note facebook-updates" type="button" aria-haspopup="dialog" aria-controls="updates-dialog"
+            aria-label="Puget Sound Energy Facebook updates" data-utility="Puget Sound Energy" data-account="pugetsoundenergy">Facebook updates</button>
           <hr>
           <label><input id="show-tannerOutages" type="checkbox" checked><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner Electric</label>
           <p id="tannerOutages-summary" class="note">Checking outage feed…</p>
           <p class="note"><a href="https://tannerelectric.outagemap.coop/#/" target="_blank" rel="noopener">Official Tanner outage map</a></p>
-          <button id="tanner-updates" class="note" type="button" aria-haspopup="dialog" aria-controls="tanner-dialog">Facebook updates</button>
+          <button class="note facebook-updates" type="button" aria-haspopup="dialog" aria-controls="updates-dialog"
+            aria-label="Tanner Electric Facebook updates" data-utility="Tanner Electric" data-account="TEC7200">Facebook updates</button>
         </details>
       </section>
       <section>
@@ -363,10 +366,11 @@
       </select>
     </div>
   </main>
-  <dialog id="tanner-dialog" class="providers-dialog" aria-labelledby="tanner-title">
-    <h2 id="tanner-title">Tanner Electric updates</h2>
+  <dialog id="updates-dialog" class="providers-dialog" aria-labelledby="updates-title">
+    <h2 id="updates-title"></h2>
+    <p class="note">Feed blank? Your browser may block Facebook embeds. Use the link below to read updates directly.</p>
     <form method="dialog">
-      <a id="tanner-facebook" href="https://www.facebook.com/TEC7200" target="_blank" rel="noopener noreferrer">Open on Facebook ↗</a>
+      <a id="updates-link" target="_blank" rel="noopener noreferrer">Open on Facebook ↗</a>
       <button autofocus>Close</button>
     </form>
   </dialog>
