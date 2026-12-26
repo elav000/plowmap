@@ -228,7 +228,8 @@ header::after {
   background: repeating-linear-gradient(90deg, #e1effa 0 4px, transparent 4px 13px, #9dbcd7 13px 17px, transparent 17px 32px) bottom / 100% 3px no-repeat;
 }
 .pixel-plow {
-  position: absolute; bottom: 0; left: 0; width: max-content; display: flex; align-items: end; --truck: 84px; height: 36px;
+  position: absolute; bottom: 0; left: 0; width: max-content; display: flex; align-items: end; --unit-size: 84px; height: 36px;
+  --truck: min(var(--unit-size), calc((100vw - 8px) / var(--convoy-width, 1)));
   border: 0; padding: 0; background: transparent; pointer-events: auto;
   animation: plow-drive 20s linear -10s infinite;
 }
@@ -245,7 +246,7 @@ h1 { font: bold 25px/1.1 "Courier New", Courier, monospace; letter-spacing: -1.3
 #sidebar-toggle, #sidebar-all, #low-data-toggle, #providers-toggle { padding: 3px 8px; font-size: 11px; }
 body.sidebar-hidden #sidebar-all { display: none; }
 #low-data-toggle[aria-pressed="true"] { background: var(--cp-stripe); color: var(--cp-stripe-text); border-color: var(--cp-stripe); font-weight: bold; }
-.ascii-plow { display: none; color: var(--cp-stripe); font: bold 8px/1.05 "Courier New", monospace; white-space: pre; text-align: left; }
+.ascii-plow { display: none; color: var(--cp-stripe); font: bold min(8px, calc(var(--truck) / 9))/1.05 "Courier New", monospace; white-space: pre; text-align: left; }
 body.low-data .pixel-plow img { display: none; }
 body.low-data .pixel-plow .ascii-plow { display: block; }
 .low-data-view[hidden], .forecast-panel[hidden] { display: none; }
@@ -537,7 +538,7 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   h1 { font-size: 19px; letter-spacing: -.8px; }
   #refresh { min-height: 44px; padding: 6px 12px; }
   .plow-lane { margin-inline: -10px; height: 28px; }
-  .pixel-plow { --truck: 65px; height: 28px; animation-duration: 12s; animation-delay: -6s; }
+  .pixel-plow { --unit-size: 65px; height: 28px; animation-duration: 12s; animation-delay: -6s; }
   #last-check { grid-column: auto; max-width: 100%; font-size: 11px; overflow-wrap: anywhere; }
   .pane-tools { flex-wrap: wrap; gap: 4px; min-width: 0; }
   #sidebar-toggle, #low-data-toggle, #providers-toggle { min-height: 42px; padding: 5px 8px; font-size: 12px; }
@@ -622,14 +623,13 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 }
 @media (max-width: 760px) and (max-height: 480px) {
   .plow-lane { height: 20px; }
-  .pixel-plow { --truck: 46px; height: 20px; }
+  .pixel-plow { --unit-size: 46px; height: 20px; }
   #refresh, #sidebar-toggle, #low-data-toggle, #providers-toggle { min-height: 34px; }
-  .ascii-plow { font-size: 6px; }
   .forecast-panel > summary, .map-legend > summary { min-height: 34px; }
   .basemap-picker { height: 38px; }
 }
 
-.plow-unit { width: var(--truck); height: 100%; display: grid; align-items: end; }
+.plow-unit { width: var(--truck); height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; }
 .plow-unit img { object-fit: contain; object-position: center bottom; }
 .snow-bank {
   width: calc(var(--truck) * .12 * var(--snow));
@@ -646,7 +646,18 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 #address-choices button { width: 100%; margin-top: 5px; text-align: left; }
 #city-fallback { margin-top: 6px; }
 
-#rail-station, #plow-style {
+.garage-preview {
+  display: grid; place-items: center; height: 82px; background: #203556;
+  color: #fff; font-size: 12px; border: 2px inset var(--cp-border);
+}
+.garage-preview img, #plow-followers img { object-fit: contain; image-rendering: pixelated; }
+.garage-preview img { width: 168px; height: 72px; }
+#plow-followers:empty { display: none; }
+#plow-followers label { display: grid; grid-template-columns: 16px 70px minmax(0,1fr); gap: 6px; margin-bottom: 4px; }
+#plow-followers img { width: 70px; height: 30px; background: #203556; }
+#plow-followers img[hidden] + select { grid-column: 2 / 4; }
+.plow-settings { grid-template-columns: minmax(0, 1fr); }
+#rail-station, #plow-style, #plow-followers select {
   width: 100%; padding: 7px; color: var(--cp-text); background: var(--cp-surface);
   border: 2px inset var(--cp-border); font-size: 13px;
 }

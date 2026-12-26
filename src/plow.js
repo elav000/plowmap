@@ -1,7 +1,8 @@
 import { $ } from "./ui.js";
+import { collections } from "./vehicles.js";
 
 const key = "eastside-winter-roads-plow-v1";
-const defaults = { style: "plow", image: "", count: 0, snow: 0, speed: 0 };
+const defaults = { style: "plow", followers: [], image: "", count: 0, snow: 0, speed: 0 };
 
 // Original pixel-art train, on the same 42 by 18 grid as the plow.
 const train = "data:image/svg+xml," + encodeURIComponent(`
@@ -15,25 +16,12 @@ const train = "data:image/svg+xml," + encodeURIComponent(`
     <path fill="#597593" d="M15 6h1v9h-1zM21 6h1v9h-1zM7 16h2v1H7zM32 16h2v1h-2z"/>
   </svg>`);
 
-// Original pixel-art Mk4 Golf: lowered hatchback, rear wing, and neon underglow.
-const golf = "data:image/svg+xml," + encodeURIComponent(`
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 18" shape-rendering="crispEdges">
-    <path fill="#11e9c2" opacity=".55" d="M5 16h32v1H5zM9 17h26v1H9z"/>
-    <path fill="#14213b" d="M2 4h8V3h14v1h3v1h2v2h2v1h5v1h3v2h2v4h-5v2h-5v-2H13v2H8v-2H3v-2H2V8h3V6H2z"/>
-    <path fill="#a5e632" d="M6 8h1V6h3V4h14v1h3v1h2v2h2v1h5v1h3v2h1v2h-3v-2h-2v-1h-4v1h-2v2H14v-2h-2v-1H8v1H6v2H4v-2H3V9h3z"/>
-    <path fill="#243950" d="M10 6h4v3H8V8h1V7h1zM15 5h8v1h3v1h2v2H15z"/>
-    <path fill="#64b5b9" d="M11 6h3v1h-3zM16 5h7v1h3v1H16z"/>
-    <path fill="#eaff83" d="M5 9h3v1H5zM16 10h12v1H16zM31 9h5v1h-5z"/>
-    <path fill="#629d23" d="M15 12h13v2H15zM37 13h3v1h-3z"/>
-    <path fill="#ff5371" d="M3 9h3v2H3z"/><path fill="#fff8cd" d="M36 10h3v2h-3z"/>
-    <path fill="#a8b5c5" d="M9 13h3v3H9zM32 13h3v3h-3z"/>
-    <path fill="#465870" d="M10 14h1v1h-1zM33 14h1v1h-1z"/>
-  </svg>`);
-
 const presets = new Map([
-  ["train", { image: train, ascii: "  __/\\_____  \n |[] [] [] \\_\n O========O>" }],
-  ["golf", { image: golf, ascii: "   ______\n _/[]___\\__\n|_o______o_|" }]
+  ["train", { image: train, ascii: "  __/\\_____  \n |[] [] [] \\_\n O========O>" }]
 ]);
+for (const [, vehicles] of collections) {
+  for (const [id, , ascii, image] of vehicles) presets.set(id, { image, ascii });
+}
 
 function loadSettings() {
   try {
@@ -44,6 +32,8 @@ function loadSettings() {
       if (saved.style !== "custom" && saved.style !== "plow" && !presets.has(saved.style)) {
         saved.style = saved.image ? "custom" : "plow";
       }
+      saved.followers = Array.isArray(saved.followers) ? saved.followers.slice(0, 5).map(id =>
+        id === "plow" || id === "custom" || presets.has(id) ? id : "follow") : [];
       return saved;
     }
   } catch { /* Use the original truck. */ }
@@ -80,11 +70,19 @@ export function setupPlow() {
   const dialog = $("plow-dialog");
   const form = $("plow-form");
   const style = $("plow-style");
+  const followers = $("plow-followers");
+  const count = $("plow-count");
+  for (const [label, vehicles] of collections) {
+    const group = document.createElement("optgroup");
+    group.label = label;
+    for (const [id, name] of vehicles) group.append(new Option(name, id));
+    style.insertBefore(group, style.lastElementChild);
+  }
   const file = $("plow-file");
   const url = $("plow-url");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let settings = loadSettings();
-  let draftImage;
+  let draftImage, draftFollowers, filePreview;
   let revision = 0;
 
   function updateSpeed() {
@@ -103,22 +101,28 @@ export function setupPlow() {
     const animation = truck.getAnimations()[0];
     const previousFront = truck.getBoundingClientRect().right;
     truck.replaceChildren();
-    const preset = presets.get(settings.style);
+    const leader = presets.get(settings.style);
     // Don't send a separate favicon request to a custom image host.
     const localImage = settings.style === "custom" && settings.image.startsWith("data:image/");
-    document.querySelector('link[rel="icon"]').setAttribute("href", preset?.image || (localImage ? settings.image : "snowplow.png"));
-    for (let i = 0; i <= settings.count; i++) {
+    document.querySelector('link[rel="icon"]').setAttribute("href", leader?.image || (localImage ? settings.image : "snowplow.png"));
+    // Slot 1 is immediately behind the right-facing leader, last in the DOM.
+    for (let i = settings.count; i >= 0; i--) {
+      const slot = settings.followers[i - 1];
+      const id = slot && slot !== "follow" ? slot : settings.style;
+      const preset = presets.get(id);
       const copy = unit.cloneNode(true);
       const img = copy.querySelector("img");
       if (preset) {
         img.src = preset.image;
         copy.querySelector(".ascii-plow").textContent = preset.ascii;
-      } else if (settings.style === "custom" && settings.image && !document.body.classList.contains("low-data")) {
+      } else if (id === "custom" && settings.image && !document.body.classList.contains("low-data")) {
         img.addEventListener("error", () => { img.src = "snowplow.png"; }, { once: true });
         img.src = settings.image;
       }
       truck.append(copy);
     }
+    // Reserve room for the snow bank as well as each car on narrow phones.
+    truck.style.setProperty("--convoy-width", 1 + settings.count + .12 * settings.snow);
     snow.style.setProperty("--snow", settings.snow);
     truck.append(snow);
     if (animation) {
@@ -137,7 +141,56 @@ export function setupPlow() {
     }
   }
 
+  function setPreview(img, id) {
+    const custom = filePreview || (draftImage.startsWith("data:") ? draftImage : "");
+    const src = id === "custom" ? custom : presets.get(id)?.image || "snowplow.png";
+    img.hidden = !src;
+    if (src) img.src = src;
+    else img.removeAttribute("src");
+  }
+
+  function preview() {
+    setPreview($("plow-preview"), style.value);
+    $("preview-note").hidden = !$("plow-preview").hidden;
+    for (const [i, row] of [...followers.children].entries()) {
+      const slot = draftFollowers[i];
+      setPreview(row.querySelector("img"), !slot || slot === "follow" ? style.value : slot);
+    }
+  }
+
+  function showFollowers() {
+    followers.replaceChildren();
+    for (let i = 0; i < count.valueAsNumber; i++) {
+      const row = document.createElement("label");
+      const img = document.createElement("img");
+      img.alt = "";
+      const select = style.cloneNode(true);
+      select.removeAttribute("id");
+      select.setAttribute("aria-label", "Vehicle " + (i + 1) + " behind leader");
+      select.prepend(new Option("Follow leader", "follow"));
+      select.value = draftFollowers[i] || "follow";
+      select.addEventListener("change", () => {
+        draftFollowers[i] = select.value;
+        preview();
+      });
+      row.append(String(i + 1), img, select);
+      followers.append(row);
+    }
+    preview();
+  }
+
+  function clearFilePreview() {
+    if (filePreview) URL.revokeObjectURL(filePreview);
+    filePreview = "";
+  }
+
+  function usesCustom() {
+    return style.value === "custom" || draftFollowers.slice(0, count.valueAsNumber).includes("custom");
+  }
+
   function fill(values) {
+    clearFilePreview();
+    draftFollowers = [...values.followers];
     style.value = values.style;
     draftImage = values.image;
     file.value = "";
@@ -145,6 +198,7 @@ export function setupPlow() {
     for (const name of ["count", "snow", "speed"]) $("plow-" + name).value = values[name];
     $("plow-status").textContent = draftImage.startsWith("data:") ? "Using your saved local image." : "";
     updateLabels();
+    showFollowers();
   }
 
   function openGarage(event) {
@@ -161,34 +215,53 @@ export function setupPlow() {
   });
   motion.addEventListener("change", () => { if (motion.matches) pause(true); });
   form.addEventListener("input", () => { revision++; updateLabels(); });
+  style.addEventListener("change", preview);
+  count.addEventListener("input", showFollowers);
   file.addEventListener("change", () => {
+    clearFilePreview();
     if (file.files.length) {
-      style.value = "custom";
+      if (!usesCustom()) style.value = "custom";
+      filePreview = URL.createObjectURL(file.files[0]);
+      preview();
       url.value = "";
       $("plow-status").textContent = "";
     }
   });
   url.addEventListener("input", () => {
+    clearFilePreview();
     file.value = "";
-    style.value = "custom";
+    if (!usesCustom()) style.value = "custom";
     draftImage = "";
+    preview();
     $("plow-status").textContent = "";
   });
   $("plow-reset").addEventListener("click", () => { revision++; fill(defaults); });
   $("plow-cancel").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => { revision++; });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    revision++;
+    clearFilePreview();
+    file.value = "";
+    $("plow-preview").removeAttribute("src");
+    followers.replaceChildren();
+  });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const request = ++revision;
     $("plow-status").textContent = "Saving…";
     try {
       let image = draftImage;
-      if (style.value === "custom" && (file.files.length || !image)) {
+      // A newly supplied image also belongs to temporarily hidden convoy slots.
+      const pendingCustom = draftFollowers.includes("custom") && (file.files.length || url.value.trim());
+      if ((usesCustom() || pendingCustom) && (file.files.length || !image)) {
+        if (!file.files.length && url.value && document.body.classList.contains("low-data")) {
+          throw new Error("Leave Low data to load an image URL, or choose a local file.");
+        }
         image = await readImage(file.files[0], url.value.trim());
         if (!image) throw new Error("Choose an image or enter its URL.");
       }
       if (!dialog.open || request !== revision) return;
-      const next = { style: style.value, image, count: $("plow-count").valueAsNumber,
+      const next = { style: style.value, image, followers: draftFollowers, count: count.valueAsNumber,
         snow: $("plow-snow").valueAsNumber, speed: $("plow-speed").valueAsNumber };
       try { localStorage.setItem(key, JSON.stringify(next)); }
       catch { throw new Error("Browser storage is full or disabled. Couldn’t save garage settings."); }

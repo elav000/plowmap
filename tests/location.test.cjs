@@ -12,7 +12,7 @@ const staticFiles = new Map([
   ['vendor/leaflet/leaflet.css', 'text/css'],
   ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
   ['src/styles.css', 'text/css'],
-  ...['app', 'plow', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'feeds', 'reports', 'runtime-config',
+  ...['app', 'plow', 'vehicles', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'feeds', 'reports', 'runtime-config',
     'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => ['src/' + name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
@@ -1572,6 +1572,101 @@ test('header starts with one centered, stationary vehicle and moves only on clic
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.waitForTimeout(100);
   assert.equal(await truck.getAttribute('aria-pressed'), 'true');
+});
+
+test('garage collections preview and apply unique local sprites, icons and ASCII without changing the parked truck on cancel', async t => {
+  const { server, origin } = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
+  page.setDefaultTimeout(3000);
+  await page.goto(origin);
+  const truck = page.locator('#pixel-plow');
+  const open = () => truck.click({button:'right'});
+  await open();
+  const groups = await page.locator('#plow-style optgroup').evaluateAll(groups =>
+    groups.map(group => [group.label, [...group.children].map(option => option.value)]));
+  assert.deepEqual(groups.map(([name, ids]) => [name, ids.length]), [['Underground',8],['All-weather',7],['Special edition',1]]);
+  const images = new Set(), ascii = new Set();
+  const preview = page.locator('#plow-preview');
+  const icon = page.locator('link[rel=icon]');
+  for (const id of groups.flatMap(([, ids]) => ids)) {
+    const before = await icon.getAttribute('href');
+    await page.selectOption('#plow-style', id);
+    const image = await preview.evaluate(async img => { await img.decode(); return img.src; });
+    assert.match(image, /^data:image\/svg/);
+    assert.equal(await icon.getAttribute('href'), before);
+    await page.click('#plow-dialog .primary');
+    assert.equal(await truck.locator('img').getAttribute('src'), image);
+    assert.equal(await icon.getAttribute('href'), image);
+    images.add(image);
+    ascii.add(await truck.locator('.ascii-plow').textContent());
+    await open();
+  }
+  assert.equal(images.size,16);
+  assert.equal(ascii.size,16);
+  await page.selectOption('#plow-style','plow');
+  await page.click('#plow-cancel');
+  await page.reload();
+  await open();
+  assert.equal(await page.inputValue('#plow-style'), 'sr5');
+  assert.equal(await preview.getAttribute('src'), await icon.getAttribute('href'));
+  const leader = await icon.getAttribute('href');
+  await page.press('#plow-count', 'End');
+  const trailers = page.locator('#plow-followers select');
+  assert.equal(await trailers.count(), 5);
+  await trailers.first().selectOption('skyline');
+  await trailers.nth(1).selectOption('snowcat');
+  await trailers.last().selectOption('train');
+  await page.press('#plow-count', 'Home');
+  await page.press('#plow-count', 'End');
+  assert.equal(await trailers.last().inputValue(), 'train');
+  await page.click('#plow-dialog .primary');
+  await page.reload();
+  const convoy = await truck.locator('img').evaluateAll(nodes => nodes.map(n => n.src));
+  assert.equal(convoy.length,6);
+  assert.deepEqual(convoy.slice(1,3), [leader,leader]);
+  assert.equal(convoy[5], leader);
+  assert.equal(new Set(convoy).size, 4);
+  await page.setViewportSize({width:320,height:640});
+  const parked = await truck.boundingBox();
+  assert.ok(parked.x >= 0 && parked.x + parked.width <= 320, JSON.stringify(parked));
+  assert.equal(await icon.getAttribute('href'),leader);
+  await open();
+  assert.equal(await trailers.first().inputValue(),'skyline');
+  assert.equal(await trailers.nth(1).inputValue(),'snowcat');
+  await page.click('#plow-reset');
+  await page.press('#plow-count','End');
+  assert.equal(await trailers.first().inputValue(),'follow');
+  await page.selectOption('#plow-style','sr5');
+  await trailers.first().selectOption('custom');
+  await page.setInputFiles('#plow-file', path.join(root, 'snowplow.png'));
+  assert.equal(await page.inputValue('#plow-style'), 'sr5');
+  await page.press('#plow-count','Home');
+  await page.click('#plow-dialog .primary');
+  await page.locator('#plow-dialog').waitFor({state:'hidden'});
+  await page.reload();
+  await open();
+  await page.press('#plow-count','End');
+  assert.equal(await trailers.first().inputValue(),'custom');
+  assert.equal(await page.locator('#plow-followers img').first().isVisible(),true);
+  await page.click('#plow-dialog .primary');
+  await page.locator('#plow-dialog').waitFor({state:'hidden'});
+  await page.reload();
+  assert.match(await truck.locator('img').nth(4).getAttribute('src'), /^data:image\/png/);
+  assert.equal(await truck.locator('img').last().getAttribute('src'), leader);
+  assert.equal(await icon.getAttribute('href'), leader);
+  await page.click('#low-data-toggle');
+  const text = await truck.locator('.ascii-plow').allTextContents();
+  assert.equal(text[0], text[5]);
+  assert.notEqual(text[4], text[5]);
+  await open();
+  await page.fill('#plow-url', origin + '/snowplow.png');
+  await page.click('#plow-dialog .primary');
+  await page.getByText(/Leave Low data to load an image URL/).waitFor();
 });
 
 test('paused plow garage saves custom images and built-in vehicles in a convoy, and supports reset', { timeout: 30000 }, async t => {

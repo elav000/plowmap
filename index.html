@@ -392,20 +392,21 @@
     <h2 id="plow-title">Header garage</h2>
     <form id="plow-form">
       <div class="plow-settings">
-        <label for="plow-style">Vehicle</label>
+        <div class="garage-preview"><img id="plow-preview" alt=""><span id="preview-note" hidden>Custom image · preview after Apply</span></div>
+        <label for="plow-style">Lead vehicle</label>
         <select id="plow-style">
           <option value="plow">Snowplow</option>
           <option value="train">Light rail</option>
-          <option value="golf">VW Golf Mk4</option>
           <option value="custom">Custom image</option>
         </select>
         <p class="note" id="image-hint">Use 84 × 36 px or 168 × 72 px for sharper detail. A transparent background works best.</p>
-        <label for="plow-file">Custom image from this device</label>
+        <label for="plow-file">Custom image · shared by custom slots</label>
         <input id="plow-file" aria-describedby="image-hint" type="file" accept="image/*">
         <label for="plow-url">Or use an image URL</label>
         <input id="plow-url" aria-describedby="image-hint" type="url" placeholder="https://…" autocomplete="off">
         <label for="plow-count">Extra vehicles <output id="count-value"></output></label>
         <input type="range" id="plow-count" min="0" max="5">
+        <div id="plow-followers"></div>
         <label for="plow-snow">Extra snow <output id="snow-value"></output></label>
         <input type="range" id="plow-snow" min="0" max="5">
         <label for="plow-speed">Speed <output id="speed-value"></output></label>
