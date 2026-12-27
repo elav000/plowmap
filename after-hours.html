@@ -112,6 +112,26 @@ li b { color:var(--cp-text); border-bottom:5px solid var(--cp-driver); }
 li span { font:600 13px "Segoe UI",sans-serif; }
 li small { grid-column:2 / 4; font-size:11px; }
 #summary { font-size:20px; font-weight:800; }
+#cup-route { line-height:1.65; }
+#cup-results { margin-top:14px; }
+#cup-results table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+caption { text-align:left; font-size:18px; font-weight:bold; margin-bottom:6px; }
+th,td { padding:7px 4px; text-align:center; border-bottom:1px solid var(--cp-border); }
+th:first-child { text-align:left; }
+td:last-child, tbody tr:first-child { font-weight:bold; color:var(--cp-accent); }
+#podium { position:absolute; inset:0; display:flex; justify-content:center; align-items:flex-end;
+  background:var(--cp-overlay); border-radius:12px; padding:0 4% 6%; }
+#podium div { width:31%; display:flex; flex-direction:column; align-items:center; justify-content:flex-end;
+  gap:4px; font-weight:bold; font-size:clamp(11px,1.5vw,20px); height:100%; }
+#podium img { width:min(90%,152px); image-rendering:pixelated; }
+#podium strong { background:var(--cp-text); color:var(--cp-bg); width:100%; display:grid; place-items:center;
+  border-top:5px solid var(--cp-driver); font-size:clamp(22px,4vw,64px); }
+#podium div:nth-child(2) strong { background:var(--cp-accent); color:var(--cp-accent-fg); }
+#next-race { white-space:normal; }
+@media(max-width:540px) {
+  #cup-results table { font-size:12px; }
+  #cup-results th:first-child { width:38%; }
+}
 @media(max-width:940px) {
   .layout { grid-template-columns:minmax(0,1fr) 262px; gap:10px; }
   aside { padding:10px; }
@@ -140,8 +160,16 @@ li small { grid-column:2 / 4; font-size:11px; }
   <div class="layout">
     <section class="track">
       <div class="bar"><div><h2 id="course-name"></h2><span class="note" id="conditions"></span></div><span id="clock" role="timer" aria-live="off">00:00.000</span></div>
-      <div id="course"><canvas width="1000" height="620" aria-label="Top-down circuit. Race counterclockwise from the checkered line, following the arrows."></canvas><div id="callout" hidden></div></div>
+      <div id="course"><canvas width="1000" height="620" aria-label="Top-down circuit. Race counterclockwise from the checkered line, following the arrows."></canvas><div id="callout" hidden></div><div id="podium" hidden></div></div>
+      <div id="cup-results" hidden>
+        <table>
+          <caption>Cup standings</caption>
+          <thead><tr><th>Driver</th><th>R1</th><th>R2</th><th>R3</th><th>R4</th><th>Total</th></tr></thead>
+          <tbody id="scores"></tbody>
+        </table>
+      </div>
       <p id="best" class="best"></p>
+      <p id="cup-route" class="note" hidden></p>
       <div class="guide">
         <span><b>P1</b> <kbd>W A S D</kbd> · drift <kbd>Space</kbd> · reset <kbd>Q</kbd></span>
         <span><b>P2</b> <kbd>↑ ← ↓ →</kbd> · drift <kbd>Enter</kbd> · reset <kbd>/</kbd></span>
@@ -151,11 +179,22 @@ li small { grid-column:2 / 4; font-size:11px; }
     <aside>
       <form id="setup">
         <h2>Race setup</h2>
-        <label>Circuit<select id="circuit"></select></label>
-        <div class="pair">
+        <label>Mode<select id="race-type">
+          <option value="quick">Quick Race</option>
+          <option value="cup">Grand Prix</option>
+          <option value="trial">Time Trial</option>
+        </select></label>
+        <label id="track-choice">Circuit<select id="circuit"></select></label>
+        <label id="cup-choice" hidden>Cup<select id="cup"></select></label>
+        <div class="pair" id="grid-settings">
           <label>Players<select id="players"><option>1</option><option>2</option></select></label>
-          <label>CPU drivers<select id="bots"><option>0</option><option>1</option><option selected>2</option></select></label>
+          <label>CPU drivers<select id="bots"></select></label>
         </div>
+        <label id="difficulty-choice">CPU difficulty<select id="difficulty">
+          <option value="easy">Easy</option>
+          <option value="normal" selected>Normal</option>
+          <option value="hard">Hard</option>
+        </select></label>
         <div class="player">
           <label>Player 1<select id="car1"></select></label>
           <div class="preview"><img alt=""><span></span></div>
@@ -165,12 +204,14 @@ li small { grid-column:2 / 4; font-size:11px; }
           <div class="preview"><img alt=""><span></span></div>
         </div>
         <button id="start" class="primary">Start race →</button>
-        <p class="note">Local keyboard play · 3 laps. Drive alone to set a time trial record. Brake to slow down, hold to reverse.</p>
+        <p class="note" id="rules"></p>
+        <p class="note">Local keyboard play · Brake to slow down, hold to reverse.</p>
       </form>
       <div id="live" hidden>
         <h2 id="mode"></h2>
         <p id="summary" role="status"></p>
         <ol id="standings" aria-label="Race standings"></ol>
+        <button id="next-race" class="primary" hidden></button>
         <button id="pause">Pause</button>
         <button id="resume" class="primary" hidden>Resume</button>
         <div class="actions"><button id="restart">Restart</button><button id="setup-again">Race setup</button></div>

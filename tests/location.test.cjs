@@ -1609,11 +1609,42 @@ test('After Hours is isolated behind both garage secrets and supports local play
   await page.locator('#circuit option').first().waitFor({state:'attached'});
   assert.deepEqual(raceLoads.map(url => new URL(url).pathname).sort(),
     ['/after-hours.html','/src/after-hours.js','/src/race-art.js','/src/racing.js']);
-  assert.equal(await page.locator('#circuit option').count(),7);
+  assert.equal(await page.locator('#circuit option').count(),16);
+  assert.equal(await page.locator('#difficulty').count(),1);
+  assert.equal(await page.inputValue('#difficulty'),'normal');
+  await page.selectOption('#difficulty','hard');
+  await page.reload();
+  assert.equal(await page.inputValue('#difficulty'),'hard');
+  await page.selectOption('#race-type','trial');
+  assert.ok(await page.isHidden('#difficulty'));
+  await page.selectOption('#race-type','quick');
   await page.selectOption('#circuit', {label:'Alki Beach'});
   assert.equal(await page.locator('#course-name').textContent(), 'Alki Beach');
+  assert.equal(await page.inputValue('#bots'),'3');
+  await page.selectOption('#players','2');
+  assert.equal(await page.inputValue('#bots'),'2');
+  assert.equal(await page.locator('#bots option[value="3"]').count(),0);
+  await page.selectOption('#players','1');
+  assert.equal(await page.inputValue('#bots'),'3');
+  await page.selectOption('#race-type','cup');
+  assert.equal(await page.locator('#cup option').count(),4);
+  await page.evaluate(()=>localStorage.setItem('plowmap-after-hours-cup-v1:cascade',JSON.stringify({place:2,total:12})));
+  await page.selectOption('#cup','cascade');
+  assert.doesNotMatch(await page.innerText('#best'),/12 pts/);
+  await page.selectOption('#difficulty','normal');
+  assert.match(await page.innerText('#best'),/12 pts/);
+  await page.selectOption('#difficulty','easy');
+  assert.doesNotMatch(await page.innerText('#best'),/12 pts/);
+  assert.equal(await page.locator('#course-name').textContent(),'Rattlesnake Ridge');
+  assert.ok(await page.isDisabled('#bots'));
+  await page.click('#start');
+  assert.equal(await page.locator('#standings li').count(),4);
+  assert.match(await page.locator('#mode').innerText(),/Cascade Cup.*1\/4/);
+  await page.click('#setup-again');
+  await page.selectOption('#race-type','quick');
   await page.selectOption('#players','2');
   await page.selectOption('#bots','0');
+  assert.ok(await page.isHidden('#difficulty'));
   await page.click('#start');
   assert.equal(await page.locator('#standings li').count(),2);
   await page.keyboard.down('w');
@@ -1633,6 +1664,63 @@ test('After Hours is isolated behind both garage secrets and supports local play
   assert.equal(await page.locator('#standings li').count(),1);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.locator('#resume').waitFor();
+});
+
+test('a full Grand Prix scores once per round and retains a session record without storage', async t => {
+  const {server,origin} = await startTestServer();
+  t.after(() => {server.close();server.closeAllConnections();});
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:390,height:844}});
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => { throw new Error('storage blocked'); };
+  });
+  await page.goto(origin+'/after-hours.html');
+  await page.selectOption('#race-type','cup');
+  await page.selectOption('#cup','sound');
+  // Drive the unmodified controller with key events and a manual frame clock.
+  // A parallel simulation gives our test driver a position to steer from.
+  const result = await page.evaluate(async () => {
+    const {cups,ranking,startRace,step,dt} = await import('/src/racing.js');
+    const cup = cups.find(c=>c.id==='sound');
+    const get = id=>document.getElementById(id);
+    let tick=0, nextFrame, grid;
+    performance.now=()=>tick*dt*1000;
+    window.requestAnimationFrame=callback=>{ nextFrame=callback; return 1; };
+    const advance = ticks=>{ tick+=ticks; nextFrame(performance.now()+.01); };
+    const rounds=[];
+    for (const [round,track] of cup.tracks.entries()) {
+      get(round?'next-race':'start').click();
+      const mirror=startRace(track,['skyline'],['wrx','bronco','evo'],grid);
+      const car=mirror.cars[0];
+      const keys=new Set();
+      function press(code,on) {
+        if (on===keys.has(code)) return;
+        document.body.dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code,bubbles:true}));
+        if(on) keys.add(code); else keys.delete(code);
+      }
+      for(let i=0;i<30;i++) advance(12);
+      advance(1);
+      for(let i=0;i<3000&&!car.finish;i++) {
+        const goal=track.at(car.progress+10);
+        const steer=Math.sign(Math.sin(Math.atan2(goal.y-car.y,goal.x-car.x)-car.angle));
+        const gas=car.speed<180?1:0;
+        press('KeyW',!!gas); press('KeyA',steer<0); press('KeyD',steer>0);
+        advance(6);
+        for(let j=0;j<6;j++) step(mirror,[{gas,steer}]);
+      }
+      grid=ranking(mirror).map(c=>c.index);
+      if (!car.finish || get('cup-results').hidden) throw new Error('Unfinished: '+track.name);
+      rounds.push([...get('scores').rows].reduce((sum,row)=>sum+Number(row.lastChild.textContent),0));
+    }
+    const podium = get('podium').children.length;
+    get('restart').click();
+    return {rounds,podium,mode:get('mode').textContent,record:get('best').textContent};
+  });
+  assert.deepEqual(result.rounds,[11,22,33,44]);
+  assert.equal(result.podium,3);
+  assert.match(result.mode,/Sound Cup.*1\/4/);
+  assert.match(result.record,/#\d · \d+ pts/);
 });
 
 test('garage collections preview and apply unique local sprites, icons and ASCII without changing the parked truck on cancel', async t => {

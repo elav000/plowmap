@@ -2,6 +2,15 @@ import { halfRoad, offset, branches } from './racing.js';
 
 // Paint the scenery once per circuit. All textures are generated locally.
 const palettes = {
+  farms: ['#959c4d','#cbb556','#798741','#314c36','#809b3e','#615346','#ffa525'],
+  lake: ['#729b60','#87c087','#417949','#1c564a','#51a66a','#445262','#48dcee'],
+  ferry: ['#829786','#c9c8b4','#577767','#264e4b','#62a373','#475362','#f8be4b'],
+  locks: ['#73936d','#9fbb85','#537c63','#245052','#84aa65','#505865','#ff6845'],
+  narrows: ['#588355','#7da966','#476d49','#1b4c43','#42865d','#383d50','#4aefbf'],
+  square: ['#523437','#734949','#412b33','#1d3534','#35614f','#422d36','#ffa052'],
+  ridge: ['#ac825a','#b58d51','#69563b','#553237','#d88138','#715646','#e9b349'],
+  stevens: ['#b6c6d9','#e2ebff','#718a9f','#253e5c','#87a8c9','#546177','#f65955'],
+  crystal: ['#ead2e1','#ffeaec','#a995c5','#52447b','#fff4ed','#69608a','#ffb643'],
   alki: ['#83ab66','#93c379','#54865a','#264f46','#477e53','#485260','#f56b43'],
   valley: ['#699655','#84ad60','#396e48','#1c533e','#4f9154','#37454c','#ff6049'],
   summit: ['#c7ddea','#e4eff5','#a2c4d6','#426577','#effaff','#586f85','#168bd6'],
@@ -71,6 +80,27 @@ function block(g,x,y,w,h,night,random) {
   if(night) box(g,neon,x,y,3,h-18);
 }
 
+function ferryBoat(g,x,y,angle) {
+  // A green-and-white Puget Sound ferry and its wake.
+  g.save(); g.translate(x,y); g.rotate(angle);
+  for(const side of [-1,1]) {
+    polygon(g,'#c8ffff85',[[-21,8*side],[-124,34*side],[-85,14*side]]);
+    box(g,'#fff8da',-42,side*12-3,84,6);
+    for(let x=-37;x<40;x+=8) box(g,'#284665',x,side*11-2,5,4);
+  }
+  box(g,'#123956',-54,-9,108,18);
+  box(g,'#22875b',-50,-8,100,16);
+  box(g,'#fcf3dd',-32,-8,64,16);
+  for(const x of [-34,24]) {
+    box(g,'#abe3db',x,-9,10,18);
+    box(g,'#285771',x+3,-7,4,14);
+  }
+  box(g,'#2b564e',-7,-6,14,12);
+  box(g,'#172738',-4,-4,8,8);
+  g.restore();
+
+}
+
 function alkiBeach(g,random) {
   // Alki Avenue curves around the point, with a promenade above the tide line.
   const coast = new Path2D('M165 670 Q46 481 69 329 Q81 193 218 146 L990 -90');
@@ -93,23 +123,7 @@ function alkiBeach(g,random) {
   }
   g.restore();
 
-  // A green-and-white Puget Sound ferry and its wake.
-  g.save(); g.translate(204,66); g.rotate(-.23);
-  for(const side of [-1,1]) {
-    polygon(g,'#c8ffff85',[[-21,8*side],[-124,34*side],[-85,14*side]]);
-    box(g,'#fff8da',-42,side*12-3,84,6);
-    for(let x=-37;x<40;x+=8) box(g,'#284665',x,side*11-2,5,4);
-  }
-  box(g,'#123956',-54,-9,108,18);
-  box(g,'#22875b',-50,-8,100,16);
-  box(g,'#fcf3dd',-32,-8,64,16);
-  for(const x of [-34,24]) {
-    box(g,'#abe3db',x,-9,10,18);
-    box(g,'#285771',x+3,-7,4,14);
-  }
-  box(g,'#2b564e',-7,-6,14,12);
-  box(g,'#172738',-4,-4,8,8);
-  g.restore();
+  ferryBoat(g,204,66,-.23);
 
   // Lantern room, red roof and the keeper's cottage at Alki Point.
   g.save(); g.translate(8,0);
@@ -159,6 +173,81 @@ function alkiBeach(g,random) {
   for(const x of [278,346,414,482,738,803]) block(g,x,419,54,43,false,random);
 }
 
+// Water and course landmarks are painted over the terrain but under the road.
+function landmarks(g,theme,random,clear) {
+  if(theme==='farms') {
+    barn(g,312,201); barn(g,597,344);
+    for(let x=215;x<735;x+=23) for(let y=275;y<425;y+=21) {
+      if(!clear(x,y,12) || (x>575 && y>320)) continue;
+      box(g,'#74532c',x,y,15,11);
+      box(g,'#fa8931',x,y-3,13,10);
+      box(g,'#ffc057',x+2,y-2,4,6);
+      box(g,'#365c3c',x+6,y-5,3,4);
+    }
+  }
+  if(theme==='lake'||theme==='ridge') {
+    const lake = new Path2D(theme==='lake'
+      ? 'M225 256 Q290 180 435 247 T678 218 Q842 192 738 330 T401 421 Q132 432 225 256Z'
+      : 'M185 244 Q290 131 470 208 T530 390 Q415 292 295 327 T185 244Z');
+    stroke(g,lake,'#e7ce87',16);
+    stroke(g,lake,'#58b7bf',10);
+    g.fillStyle=theme==='lake'?'#277cb1':'#326f7f'; g.fill(lake);
+    for(const [x,y] of theme==='lake'?[[310,300],[484,361],[630,286]]:[[290,250],[422,267]]) {
+      polygon(g,'#f8f6ea',[[x-12,y],[x,y-24],[x,y]]);
+      polygon(g,'#ff9775',[[x+2,y],[x+2,y-18],[x+12,y]]);
+      box(g,'#223849',x-11,y+2,22,4);
+    }
+  }
+  if(['ferry','locks','narrows'].includes(theme)) {
+    g.save();
+    if(theme==='narrows') { g.translate(480,0); g.rotate(Math.PI/2); g.translate(0,-310); }
+    const terminal=theme==='ferry';
+    const x=terminal?476:0, y=terminal?0:theme==='locks'?243:208;
+    const h=terminal?228:theme==='locks'?110:204;
+    box(g,'#e1d6a4',x-8,y-8,1016,h+16);
+    box(g,'#28779b',x,y,1000,h);
+    for(let i=0;i<300;i++) box(g,'#72cee0',x+random()*(976-x),y+random()*h,4+Math.floor(random()*20),2);
+    if(terminal) {
+      for (const pos of [623,788]) {
+        box(g,'#475363',pos-14,160,28,94);
+        box(g,'#fcdb85',pos-3,160,6,94);
+        for(const dx of [-32,25]) box(g,'#674e42',pos+dx,108,7,98);
+        ferryBoat(g,pos,99,Math.PI/2);
+      }
+    } else if(theme==='locks') {
+      for(const yy of [250,294,343]) box(g,'#b6afa3',239,yy,486,8);
+      for(const xx of [247,698]) box(g,'#4d5352',xx,254,13,90);
+      ferryBoat(g,432,275,0); ferryBoat(g,607,321,Math.PI);
+    } else {
+      ferryBoat(g,319,272,.3);
+      for(const yy of [192,410]) for(const xx of [62,164,466,567]) {
+        box(g,'#244344',xx,yy,15,23); box(g,'#6ad0a9',xx,yy,11,19);
+      }
+    }
+    g.restore();
+  }
+  if(theme==='square') {
+    box(g,'#311d2b',468,272,190,139);
+    box(g,'#ffb455',475,279,176,125);
+    box(g,'#87354c',480,284,166,115);
+    box(g,'#327264',493,302,140,80);
+    for(let x=498;x<631;x+=13) box(g,'#bbddcc',x,304,2,76);
+    for(const x of [480,633]) for(const y of [286,389]) box(g,'#fff3ad',x,y,12,8);
+  }
+  if(theme==='stevens'||theme==='crystal') {
+    const lift = theme==='stevens'?[[70,563],[573,58]]:[[40,70],[910,560]];
+    const [[x,y],[endX,endY]]=lift;
+    stroke(g,new Path2D(`M${x} ${y}L${endX} ${endY}`),'#3c4364',3);
+    for(let i=0;i<=10;i++) {
+      const cx=x+(endX-x)*i/10, cy=y+(endY-y)*i/10;
+      box(g,'#233451',cx-2,cy,4,14);
+      box(g,theme==='stevens'?'#ce3749':'#fe9526',cx-12,cy+10,24,18);
+      box(g,'#353456',cx-10,cy+12,20,7);
+      box(g,'#baf0ff',cx-9,cy+13,8,3);
+    }
+  }
+}
+
 export function scenery(track) {
   const canvas=document.createElement('canvas');
   canvas.width=1000; canvas.height=620;
@@ -166,15 +255,15 @@ export function scenery(track) {
   const {theme,line}=track;
   const palette=palettes[theme];
   const [ground,light,dark,,,road,curb]=palette;
-  const urban=theme==='city'||theme==='neon';
+  const urban=['city','neon','square'].includes(theme);
   const valley=theme==='valley';
   let seed=line.length;
   const random=()=> (seed=seed*16807%2147483647)/2147483647;
   box(g,ground,0,0,1000,620);
-  if(valley || urban) {
+  if(valley || urban || theme==='farms') {
     for(let x=-60;x<1000;x+=130) for(let y=-60;y<620;y+=98) {
       box(g,random()>.5?dark:light,x,y,126,94);
-      if(valley) for(let j=3;j<92;j+=8) box(g,'#dcf18933',x,y+j,125,4);
+      if(valley || theme==='farms') for(let j=3;j<92;j+=8) box(g,'#dcf18933',x,y+j,125,4);
     }
   }
   for(let i=0;i<3500;i++) box(g,random()>.5?'#fffbe71a':'#0018341a',random()*1000,random()*620,2+Math.floor(random()*7),3);
@@ -190,7 +279,7 @@ export function scenery(track) {
   const clear=(x,y,r)=>!line.some(p=>(p.x-x)**2+(p.y-y)**2<(r+halfRoad)**2);
   if(urban) {
     for(let y=0;y<620;y+=66) for(let x=0;x<1000;x+=70) {
-      if(clear(x+24,y+24,41)) block(g,x,y,45+Math.floor(random()*14),52,theme==='neon',random);
+      if(clear(x+24,y+24,41)) block(g,x,y,45+Math.floor(random()*14),52,theme==='neon'||theme==='square',random);
     }
   }
   if(valley) {
@@ -203,7 +292,7 @@ export function scenery(track) {
   }
   if(theme==='alki') alkiBeach(g,random);
   const trees=[];
-  const treeCount = urban ? 180 : (valley || theme==='alki') ? 480 : 1700;
+  const treeCount = urban ? 180 : (valley || theme==='alki' || theme==='farms') ? 480 : 1700;
   for(let i=0;i<treeCount;i++) {
     const x=Math.floor(random()*1000),y=Math.floor(random()*646);
     if(theme==='alki' && (x<235 || y<300-x*.29 || (x<450 && y>290 && y<416) ||
@@ -212,6 +301,7 @@ export function scenery(track) {
     trees.push({x,y,size:.48+random()*.77});
   }
   trees.sort((a,b)=>a.y-b.y).forEach(t=>pine(g,t.x,t.y,t.size,palette));
+  landmarks(g,theme,random,clear);
   stroke(g,route,'#0a192e66',110);
   stroke(g,route,'#222b3d',102);
   stroke(g,route,'#fff8dc',98);
@@ -284,9 +374,10 @@ export function paint(g,background,race,labels) {
       polygon(g,'#ffe58e50',[[12,-7],[117,-40],[117,40],[12,7]]); g.restore();
     }
   }
-  if(theme==='summit'||theme==='neon') for(let i=0;i<138;i++) {
-    const t=race.time*(theme==='summit'?50:220);
-    box(g,'#ffffff70',(i*193+t*.4)%1000,(i*i*39+t)%620,2,theme==='summit'?3:9);
+  const snow = ['summit','stevens','crystal'].includes(theme);
+  if(snow||theme==='neon') for(let i=0;i<138;i++) {
+    const t=race.time*(snow?50:220);
+    box(g,'#ffffff70',(i*193+t*.4)%1000,(i*i*39+t)%620,2,snow?3:9);
   }
   for(const c of race.cars) {
     if(c.finish) continue;
