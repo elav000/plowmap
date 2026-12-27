@@ -2,6 +2,7 @@ import { halfRoad, offset, branches } from './racing.js';
 
 // Paint the scenery once per circuit. All textures are generated locally.
 const palettes = {
+  alki: ['#83ab66','#93c379','#54865a','#264f46','#477e53','#485260','#f56b43'],
   valley: ['#699655','#84ad60','#396e48','#1c533e','#4f9154','#37454c','#ff6049'],
   summit: ['#c7ddea','#e4eff5','#a2c4d6','#426577','#effaff','#586f85','#168bd6'],
   forest: ['#326847','#4e8050','#275d3b','#103d35','#379760','#716259','#fcaf35'],
@@ -70,6 +71,94 @@ function block(g,x,y,w,h,night,random) {
   if(night) box(g,neon,x,y,3,h-18);
 }
 
+function alkiBeach(g,random) {
+  // Alki Avenue curves around the point, with a promenade above the tide line.
+  const coast = new Path2D('M165 670 Q46 481 69 329 Q81 193 218 146 L990 -90');
+  stroke(g,coast,'#b18554',127);
+  stroke(g,coast,'#ffebad',121);
+  stroke(g,coast,'#e5b670',114,[3,2]);
+  stroke(g,coast,'#f6d692',92);
+  const sound = new Path2D(coast);
+  sound.lineTo(-20,-30); sound.lineTo(-20,670); sound.closePath();
+  g.fillStyle='#277da4'; g.fill(sound);
+  g.save();
+  g.clip(sound);
+  stroke(g,coast,'#3099b0',124);
+  stroke(g,coast,'#4fbcbf',76);
+  stroke(g,coast,'#87d8c9',31);
+  stroke(g,coast,'#def6db',10);
+  stroke(g,coast,'#e3fff6',26,[13,21,7,34]);
+  for(let i=0;i<1400;i++) {
+    box(g,i%6?'#b7fbff48':'#12608a55',random()*680,random()*620,4+Math.floor(random()*16),2);
+  }
+  g.restore();
+
+  // A green-and-white Puget Sound ferry and its wake.
+  g.save(); g.translate(204,66); g.rotate(-.23);
+  for(const side of [-1,1]) {
+    polygon(g,'#c8ffff85',[[-21,8*side],[-124,34*side],[-85,14*side]]);
+    box(g,'#fff8da',-42,side*12-3,84,6);
+    for(let x=-37;x<40;x+=8) box(g,'#284665',x,side*11-2,5,4);
+  }
+  box(g,'#123956',-54,-9,108,18);
+  box(g,'#22875b',-50,-8,100,16);
+  box(g,'#fcf3dd',-32,-8,64,16);
+  for(const x of [-34,24]) {
+    box(g,'#abe3db',x,-9,10,18);
+    box(g,'#285771',x+3,-7,4,14);
+  }
+  box(g,'#2b564e',-7,-6,14,12);
+  box(g,'#172738',-4,-4,8,8);
+  g.restore();
+
+  // Lantern room, red roof and the keeper's cottage at Alki Point.
+  g.save(); g.translate(8,0);
+  box(g,'#b69565',51,426,54,9);
+  box(g,'#fff6d9',47,401,53,27);
+  polygon(g,'#b83d34',[[43,406],[53,392],[92,392],[104,406]]);
+  for(const x of [52,60,91]) box(g,'#355369',x,411,5,8);
+  polygon(g,'#fff9df',[[64,429],[71,364],[85,364],[93,429]]);
+  polygon(g,'#bdc9cb',[[80,429],[80,366],[85,366],[93,429]]);
+  box(g,'#313d50',65,364,26,5);
+  box(g,'#263346',69,350,18,14);
+  box(g,'#ffe778',72,353,12,9);
+  box(g,'#fffce2',76,354,5,6);
+  polygon(g,'#be4036',[[64,351],[78,340],[92,351]]);
+  box(g,'#36405a',77,334,2,8);
+  for(const y of [378,395,415]) box(g,'#324357',75,y,5,8);
+
+  g.restore();
+
+  // Umbrellas, towels and a pair of sea kayaks.
+  for(const [x,y,color] of [[128,246,'#fc684c'],[195,181,'#3490e3'],[302,138,'#eb5063'],[396,108,'#f18831'],[511,76,'#1c9895']]) {
+    const edge = [[-5,-11],[5,-11],[11,-5],[11,5],[5,11],[-5,11],[-11,5],[-11,-5]];
+    polygon(g,'#ad8459',edge.map(([dx,dy])=>[x+dx+3,y+dy+4]));
+    edge.forEach(([dx,dy],i)=>{
+      const [nx,ny]=edge[(i+1)%edge.length];
+      polygon(g,i%2?color:'#fff9ed',[[x,y],[x+dx,y+dy],[x+nx,y+ny]]);
+    });
+    box(g,color,x-2,y-2,4,4);
+    box(g,color,x+16,y-8,7,16);
+  }
+  for(const [x,y,color] of [[49,167,'#ffcd3c'],[69,149,'#fa6144']]) {
+    polygon(g,color,[[x-5,y-16],[x+5,y-4],[x+6,y+16],[x-4,y+4]]);
+    box(g,'#224360',x-2,y-3,5,7);
+  }
+
+  // Beach volleyball and low-rise blocks inside the return bends.
+  box(g,'#eac68c',282,294,154,97);
+  box(g,'#ffe2a3',287,299,144,87);
+  g.strokeStyle='#fff9df'; g.lineWidth=3; g.strokeRect(299,309,120,66);
+  box(g,'#45536a',357,301,4,83);
+  box(g,'#fff9df',359,302,2,82);
+  for(const x of [320,334,384,401]) {
+    box(g,x<350?'#ff6956':'#1d7eb2',x,311+x%47,8,11);
+    box(g,'#ffe6bf',x+1,308+x%47,6,6);
+  }
+  box(g,'#ffffff',367,325,5,5);
+  for(const x of [278,346,414,482,738,803]) block(g,x,419,54,43,false,random);
+}
+
 export function scenery(track) {
   const canvas=document.createElement('canvas');
   canvas.width=1000; canvas.height=620;
@@ -112,9 +201,13 @@ export function scenery(track) {
       box(g,'#87b84d',x,y,10,8); box(g,'#e79945',x+6,y+5,3,3);
     }
   }
+  if(theme==='alki') alkiBeach(g,random);
   const trees=[];
-  for(let i=0;i<(urban?180:valley?480:1700);i++) {
+  const treeCount = urban ? 180 : (valley || theme==='alki') ? 480 : 1700;
+  for(let i=0;i<treeCount;i++) {
     const x=Math.floor(random()*1000),y=Math.floor(random()*646);
+    if(theme==='alki' && (x<235 || y<300-x*.29 || (x<450 && y>290 && y<416) ||
+      (y>414 && y<485 && (x<540 || x>735)))) continue;
     if(!clear(x,y,19) || (valley && (Math.abs(x-245-y*.63)<82 || (x>190&&x<370&&y>255&&y<412) || (x>633&&x<760&&y>300&&y<412)))) continue;
     trees.push({x,y,size:.48+random()*.77});
   }

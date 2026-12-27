@@ -1609,7 +1609,9 @@ test('After Hours is isolated behind both garage secrets and supports local play
   await page.locator('#circuit option').first().waitFor({state:'attached'});
   assert.deepEqual(raceLoads.map(url => new URL(url).pathname).sort(),
     ['/after-hours.html','/src/after-hours.js','/src/race-art.js','/src/racing.js']);
-  assert.equal(await page.locator('#circuit option').count(),6);
+  assert.equal(await page.locator('#circuit option').count(),7);
+  await page.selectOption('#circuit', {label:'Alki Beach'});
+  assert.equal(await page.locator('#course-name').textContent(), 'Alki Beach');
   await page.selectOption('#players','2');
   await page.selectOption('#bots','0');
   await page.click('#start');

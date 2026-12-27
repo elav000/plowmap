@@ -4,7 +4,8 @@ const engine = import('../src/racing.js');
 
 test('both computer drivers can complete three laps of every circuit with traffic', async () => {
   const { tracks, startRace, step, dt } = await engine;
-  assert.equal(tracks.length, 6);
+  assert.equal(tracks.length, 7);
+  assert.equal(new Set(tracks.map(track => track.theme)).size, tracks.length);
   for (const track of tracks) {
     const race = startRace(track, ['sr5','skyline'], ['snowcat','rx7']);
     for (let i=0; i < 150/dt && !race.cars.slice(2).every(c => c.finish); i++) step(race, []);
