@@ -1609,7 +1609,7 @@ test('After Hours is isolated behind both garage secrets and supports local play
   await page.locator('#circuit option').first().waitFor({state:'attached'});
   assert.deepEqual(raceLoads.map(url => new URL(url).pathname).sort(),
     ['/after-hours.html','/src/after-hours.js','/src/race-art.js','/src/racing.js']);
-  assert.equal(await page.locator('#circuit option').count(),16);
+  assert.equal(await page.locator('#circuit option').count(),20);
   assert.equal(await page.locator('#difficulty').count(),1);
   assert.equal(await page.inputValue('#difficulty'),'normal');
   await page.selectOption('#difficulty','hard');
@@ -1627,7 +1627,7 @@ test('After Hours is isolated behind both garage secrets and supports local play
   await page.selectOption('#players','1');
   assert.equal(await page.inputValue('#bots'),'3');
   await page.selectOption('#race-type','cup');
-  assert.equal(await page.locator('#cup option').count(),4);
+  assert.equal(await page.locator('#cup option').count(),5);
   await page.evaluate(()=>localStorage.setItem('plowmap-after-hours-cup-v1:cascade',JSON.stringify({place:2,total:12})));
   await page.selectOption('#cup','cascade');
   assert.doesNotMatch(await page.innerText('#best'),/12 pts/);
@@ -1666,24 +1666,82 @@ test('After Hours is isolated behind both garage secrets and supports local play
   await page.locator('#resume').waitFor();
 });
 
-test('a full Grand Prix scores once per round and retains a session record without storage', async t => {
+test('season resumes into the workshop with independent upgrades and a stock fallback', async t => {
+  const {server,origin}=await startTestServer();
+  t.after(()=>{server.close();server.closeAllConnections();});
+  const browser=await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:360,height:800}});
+  const page=await context.newPage();
+  await page.goto(origin+'/after-hours.html');
+  assert.equal(await page.locator('#race-type option[value=season]').count(),1);
+  await page.evaluate(async()=>{
+    const {newGarage}=await import('/src/racing.js');
+    const garages=[newGarage(),newGarage()];
+    garages[0].wrenches=2;
+    garages[1].wrenches=2;
+    localStorage.setItem('plowmap-after-hours-season-v1',JSON.stringify({
+      players:['golf','golf'],difficulty:'easy',garages,results:[[0,2,1,3]]
+    }));
+  });
+  await page.reload();
+  await page.click('#continue-season');
+  const stale=await page.context().newPage();
+  await stale.goto(origin+'/after-hours.html');
+  await stale.click('#continue-season');
+  await stale.evaluate(()=>{
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function() {
+      Storage.prototype.setItem=original;
+      throw new Error('temporary storage failure');
+    };
+  });
+  await stale.click('#workshop-p2');
+  await stale.click('[data-part=turbo]');
+  assert.match(await stale.innerText('#checkpoint'),/unavailable/);
+  await stale.click('#workshop-p1');
+  await page.click('[data-part=tires]');
+  await stale.click('[data-part=engine]');
+  assert.match(await stale.innerText('#checkpoint'),/another tab/);
+  assert.match(await page.innerText('[data-part=tires]'),/1\/5/);
+  await page.reload();
+  await page.click('#continue-season');
+  assert.match(await page.innerText('[data-part=tires]'),/1\/5/);
+  await page.click('#workshop-p2');
+  assert.match(await page.innerText('[data-part=tires]'),/0\/5/);
+  assert.ok(await page.isEnabled('[data-part=tires]'));
+  await page.click('#next-race');
+  assert.match(await page.innerText('#mode'),/2\/20.*Easy/);
+  assert.equal(await page.innerText('#course-name'),'Carnation Farms');
+  await page.click('#setup-again');
+  await page.selectOption('#race-type','trial');
+  assert.ok(await page.isHidden('#workshop'));
+  assert.ok(await page.isHidden('#difficulty'));
+});
+
+for (const season of [false,true]) test(season ? 'all 20 races bank pickups once, save results and clear the season' :
+  'a full Grand Prix scores once per round and retains a session record without storage', async t => {
   const {server,origin} = await startTestServer();
   t.after(() => {server.close();server.closeAllConnections();});
   const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport:{width:390,height:844}});
-  await page.addInitScript(() => {
+  if (!season) await page.addInitScript(() => {
     Storage.prototype.setItem = () => { throw new Error('storage blocked'); };
   });
   await page.goto(origin+'/after-hours.html');
-  await page.selectOption('#race-type','cup');
-  await page.selectOption('#cup','sound');
+  await page.selectOption('#race-type',season?'season':'cup');
+  if (!season) await page.selectOption('#cup','sound');
   // Drive the unmodified controller with key events and a manual frame clock.
   // A parallel simulation gives our test driver a position to steer from.
-  const result = await page.evaluate(async () => {
-    const {cups,ranking,startRace,step,dt} = await import('/src/racing.js');
-    const cup = cups.find(c=>c.id==='sound');
+  const result = await page.evaluate(async season => {
+    const {cups,ranking,startRace,step,dt,tuneSeason} = await import('/src/racing.js');
+    const cup = season ? {tracks:cups.flatMap(c=>c.tracks)} : cups.find(c=>c.id==='sound');
+    const checkpoint=()=>JSON.parse(localStorage.getItem('plowmap-after-hours-season-v1'));
+    let collected=0;
     const get = id=>document.getElementById(id);
+    // Fixed season seed so the pickup/banking assertion is repeatable.
+    if (season) Math.random=()=>.314159;
     let tick=0, nextFrame, grid;
     performance.now=()=>tick*dt*1000;
     window.requestAnimationFrame=callback=>{ nextFrame=callback; return 1; };
@@ -1692,6 +1750,11 @@ test('a full Grand Prix scores once per round and retains a session record witho
     for (const [round,track] of cup.tracks.entries()) {
       get(round?'next-race':'start').click();
       const mirror=startRace(track,['skyline'],['wrx','bronco','evo'],grid);
+      if (season) {
+        tuneSeason(mirror,checkpoint().garages,round,checkpoint().seed);
+        if (round===19) localStorage.setItem('plowmap-after-hours-cup-v1:season-20',JSON.stringify({place:1,total:100}));
+        if (round===2) get('restart').click();
+      }
       const car=mirror.cars[0];
       const keys=new Set();
       function press(code,on) {
@@ -1711,15 +1774,25 @@ test('a full Grand Prix scores once per round and retains a session record witho
       }
       grid=ranking(mirror).map(c=>c.index);
       if (!car.finish || get('cup-results').hidden) throw new Error('Unfinished: '+track.name);
+      if (season && round<19) {
+        if (checkpoint().results[round].join()!==grid.join()) throw new Error('Wrong finish order: '+track.name);
+        collected+=car.collected.size;
+        if (checkpoint().garages[0].wrenches!==collected) throw new Error('Wrong balance: '+track.name);
+      }
       rounds.push([...get('scores').rows].reduce((sum,row)=>sum+Number(row.lastChild.textContent),0));
     }
     const podium = get('podium').children.length;
-    get('restart').click();
-    return {rounds,podium,mode:get('mode').textContent,record:get('best').textContent};
-  });
-  assert.deepEqual(result.rounds,[11,22,33,44]);
+    if (!season) get('restart').click();
+    return {rounds,podium,collected,save:checkpoint(),mode:get('mode').textContent,record:get('best').textContent};
+  },season);
+  assert.deepEqual(result.rounds,Array.from({length:season?20:4},(_,i)=>11*(i+1)));
   assert.equal(result.podium,3);
-  assert.match(result.mode,/Sound Cup.*1\/4/);
+  if (season) {
+    assert.ok(result.collected>0);
+    assert.equal(result.save,null);
+    assert.match(result.record,/#1 · 100 pts/);
+    assert.match(result.mode,/Interchange Cup.*20\/20/);
+  } else assert.match(result.mode,/Sound Cup.*1\/4/);
   assert.match(result.record,/#\d · \d+ pts/);
 });
 

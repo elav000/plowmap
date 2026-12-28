@@ -4,8 +4,8 @@ const engine = import('../src/racing.js');
 
 test('cups keep four drivers in control of their own cars across reordered grids', async () => {
   const {cups, startRace, ranking, championship} = await engine;
-  assert.deepEqual(cups.map(c=>c.name), ['Evergreen Cup','Sound Cup','Midnight Cup','Cascade Cup']);
-  assert.equal(new Set(cups.flatMap(c=>c.tracks)).size,16);
+  assert.deepEqual(cups.map(c=>c.name), ['Evergreen Cup','Sound Cup','Midnight Cup','Cascade Cup','Interchange Cup']);
+  assert.equal(new Set(cups.flatMap(c=>c.tracks)).size,20);
   for (const cup of cups) {
     assert.equal(new Set(cup.tracks).size,4);
     const race = startRace(cup.tracks[0], ['golf','golf'], ['wrx','bronco']);
@@ -48,6 +48,91 @@ test('cup ties use wins first, then the most recent finish', async () => {
   assert.equal(tied[0].total,16);
 });
 
+test('season wrenches are independent, human-only and banked only after a race', async () => {
+  const { tracks,startRace,step,newGarage,tuneSeason,buyUpgrade }=await engine;
+  const garages=[newGarage(),newGarage()];
+  for (const track of tracks) {
+    const race=startRace(track,['golf','golf'],['wrx','bronco']);
+    tuneSeason(race,garages,0);
+    assert.equal(race.tools.length,2);
+    assert.equal(race.tools[0].lap,1);
+    assert.ok([2,3].includes(race.tools[1].lap));
+    for (const tool of race.tools) {
+      for (const car of race.cars) {
+        Object.assign(car,{x:tool.x,y:tool.y,progress:tool.progress+(tool.lap-1)*track.line.length,laps:Array(tool.lap-1).fill(40)});
+        step(race,[]);
+        step(race,[]);
+        assert.equal(car.rough,false);
+        car.x=400; car.y=500; car.progress=0;
+      }
+    }
+    assert.deepEqual(race.cars.map(c=>c.collected?.size??0),[2,2,0,0]);
+    assert.equal(garages[0].wrenches,0);
+  }
+  const g=garages[0];
+  assert.equal(buyUpgrade(g,'tires'),false);
+  g.wrenches=12;
+  for(let i=0;i<5;i++) assert.equal(buyUpgrade(g,'tires'),true);
+  assert.equal(buyUpgrade(g,'tires'),false);
+  assert.equal(g.wrenches,2);
+  const first=startRace(tracks[0],['golf','golf'],['wrx','bronco']);
+  const last=startRace(tracks[0],['golf','golf'],['wrx','bronco']);
+  tuneSeason(first,garages,0);
+  tuneSeason(last,garages,19);
+  assert.ok(first.cars[0].stats.traction>first.cars[1].stats.traction);
+  assert.ok(first.style.pace<last.style.pace);
+  assert.equal(startRace(tracks[0],['golf'],[]).cars[0].stats.traction,first.cars[1].stats.traction);
+});
+
+test('each crossing isolates traffic on different levels without breaking same-road contact',async()=>{
+  const {cups,startRace,step}=await engine;
+  const tracks=cups.find(c=>c.id==='interchange').tracks;
+  assert.deepEqual(tracks.map(t=>t.bridges.length),[1,1,1,2]);
+  for (const track of tracks) for (const {upper,lower} of track.bridges) {
+    const race=startRace(track,['golf','golf'],[]);
+    const [a,b]=race.cars;
+    for(const [car,i] of [[a,upper],[b,lower]]) {
+      const p=track.at(i);
+      Object.assign(car,{...p,progress:i,heading:p.angle,speed:90});
+    }
+    assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<10);
+    step(race,[]);
+    assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<12);
+    assert.equal(a.progress,upper);
+    assert.equal(b.progress,lower);
+    Object.assign(b,{x:a.x+1,y:a.y,progress:upper});
+    step(race,[]);
+    assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>22);
+  }
+});
+
+test('wrenches use per-player laps, expire, and shuffle only between seasons', async()=>{
+  const {tracks,startRace,tuneSeason,newGarage,toolAvailable}=await engine;
+  for(const track of tracks) {
+    const make=seed=>{
+      const race=startRace(track,['golf','golf'],['wrx','bronco']);
+      tuneSeason(race,[newGarage(),newGarage()],0,seed);
+      return race;
+    };
+    const r=make(123);
+    assert.deepEqual(r.tools,make(123).tools);
+    const [first,second]=r.tools;
+    const [a,b,c]=r.cars;
+    assert.ok(toolAvailable(a,first) && !toolAvailable(a,second) && !toolAvailable(c,first));
+    a.laps=Array(second.lap-1).fill(35);
+    assert.ok(!toolAvailable(a,first) && toolAvailable(a,second) && toolAvailable(b,first));
+    a.laps=Array(3).fill(35);
+    assert.ok(!toolAvailable(a,second));
+    const pairs=Array.from({length:20},(_,i)=>make(i).tools);
+    assert.equal(new Set(pairs.map(p=>p[1].lap)).size,2);
+    assert.ok(new Set(pairs.map(p=>p[0].progress)).size>=3);
+    for(const pair of pairs) for(const tool of pair) {
+      assert.ok(!track.at(tool.progress).crossing);
+      assert.ok(Math.hypot(tool.x-track.at(tool.progress).x,tool.y-track.at(tool.progress).y)<35);
+    }
+  }
+});
+
 test('head-on drivers bump once, escape under throttle and can collide again', async () => {
   const { tracks, startRace, step } = await engine;
   const race = startRace(tracks[0], ['skyline','skyline'], []);
@@ -61,10 +146,97 @@ test('head-on drivers bump once, escape under throttle and can collide again', a
     step(solo,inputs);
     step(race,inputs);
     assert.ok(b.x-a.x>=23);
-    for (const car of race.cars) assert.equal(car.speed, solo.cars[0].speed*.85);
-    for (let i=0;i<30;i++) step(race,inputs);
+    for (const car of race.cars) assert.ok(car.speed>=solo.cars[0].speed*.4 && car.speed<=solo.cars[0].speed*.6);
+    for (let i=0;i<65;i++) step(race,inputs);
     assert.ok(a.x>b.x+28 && a.speed>150 && b.speed>150, 'both cars should drive clear');
   }
+});
+
+test('rear impacts transfer speed and heavy vehicles resist lateral shoves', async () => {
+  const { tracks, startRace, step } = await engine;
+  function hit(id,side) {
+    const race = startRace(tracks[0],['skyline',id],[]);
+    const [a,b] = race.cars;
+    Object.assign(a,{x:462,y:512,progress:0,angle:0,heading:0,speed:170});
+    const angle=side?Math.PI/2:0;
+    Object.assign(b,{x:485,y:512,progress:3,angle,heading:angle,speed:side?0:70});
+    step(race,[]);
+    return race;
+  }
+  const [rear,front]=hit('skyline',false).cars;
+  assert.ok(rear.speed<150 && front.speed>90);
+  const distance=id=>{
+    const race=hit(id,true);
+    for(let i=0;i<15;i++) step(race,[]);
+    return race.cars[1].x-485;
+  };
+  assert.ok(distance('unimog')>2 && distance('golf')>distance('unimog'));
+});
+
+test('an uneven head-on hit does not force the slower driver into reverse', async () => {
+  const {tracks,startRace,step}=await engine;
+  const race=startRace(tracks[0],['skyline','skyline'],[]);
+  const [a,b]=race.cars;
+  Object.assign(a,{x:462,y:512,progress:0,angle:0,heading:0,speed:200});
+  Object.assign(b,{x:486,y:512,progress:3,angle:Math.PI,heading:Math.PI,speed:20});
+  step(race,[{gas:1},{gas:1}]);
+  assert.ok(b.speed>=0 && b.speed<20 && a.speed<190);
+  const stopped=startRace(tracks[0],['skyline','skyline'],[]);
+  Object.assign(stopped.cars[0],{x:462,y:512,progress:0,angle:0,heading:0,speed:200});
+  Object.assign(stopped.cars[1],{x:486,y:512,progress:3,angle:Math.PI,heading:Math.PI});
+  step(stopped,[]);
+  assert.ok(stopped.cars[1].speed>=0);
+});
+
+test('a lateral shove carries into the next driver and registers at a wall', async () => {
+  const {tracks,startRace,step,offset}=await engine;
+  const race=startRace(tracks[0],['skyline','skyline'],[]);
+  const [a,b]=race.cars;
+  Object.assign(a,{x:462,y:501,progress:0,angle:0,heading:0,shoveY:100});
+  Object.assign(b,{x:462,y:524,progress:0,angle:0,heading:0});
+  step(race,[]);
+  assert.ok(b.shoveY>30 && a.shoveY<70);
+  const solo=startRace(tracks[0],['skyline'],[]);
+  const car=solo.cars[0],p=solo.track.at(0);
+  Object.assign(car,offset(p,48.9),{progress:0,angle:p.angle,heading:p.angle,shoveY:100});
+  step(solo,[]);
+  assert.ok(car.sparks>0 && car.shoveY<=0);
+});
+
+test('a glancing sideswipe costs little speed and pushes the cars apart', async () => {
+  const { tracks,startRace,step } = await engine;
+  const race=startRace(tracks[0],['skyline','skyline'],[]);
+  const [a,b]=race.cars;
+  Object.assign(a,{x:462,y:501,progress:0,angle:.08,heading:.08,speed:170});
+  Object.assign(b,{x:462,y:523,progress:0,angle:-.08,heading:-.08,speed:170});
+  step(race,[{gas:1},{gas:1}]);
+  assert.ok(a.speed>161 && a.speed<168 && b.speed>161 && b.speed<168);
+  assert.ok(a.shoveY<0 && b.shoveY>0);
+});
+
+test('wall scrapes deflect; hard impacts spin and opposite steering recovers sooner', async () => {
+  const { tracks,startRace,step,resetCar,offset } = await engine;
+  function strike(angle) {
+    const race=startRace(tracks[0],['skyline'],[]);
+    const p=race.track.at(0),car=race.cars[0];
+    Object.assign(car,offset(p,48.9),{progress:0,angle:p.angle+angle,heading:p.angle+angle,speed:210});
+    step(race,[{gas:1}]);
+    return race;
+  }
+  const scrape=strike(.22).cars[0];
+  assert.ok(scrape.speed>180 && !scrape.spin);
+  assert.ok(Math.sin(scrape.heading-tracks[0].at(0).angle)<0);
+  const normal=strike(1.4),quick=strike(1.4);
+  const car=normal.cars[0],other=quick.cars[0];
+  assert.ok(car.spin && car.speed<110);
+  const steer=-Math.sign(car.spin);
+  for(let i=0;i<50;i++) {
+    step(normal,[{gas:1}]);
+    step(quick,[{gas:1,steer}]);
+  }
+  assert.ok(car.spin && !other.spin && other.speed>car.speed);
+  resetCar(normal,car);
+  assert.ok(!car.spin && !car.sliding && !car.speed);
 });
 
 test('a third driver can bump a car already in contact', async () => {
@@ -95,7 +267,7 @@ test('three CPUs finish every circuit and field pace increases with difficulty',
 
 test('both computer drivers can complete three laps of every circuit with traffic', async () => {
   const { tracks, startRace, step, dt } = await engine;
-  assert.equal(tracks.length, 16);
+  assert.equal(tracks.length, 20);
   assert.equal(new Set(tracks.map(track => track.theme)).size, tracks.length);
   for (const track of tracks) {
     const race = startRace(track, ['sr5','skyline'], ['snowcat','rx7']);

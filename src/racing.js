@@ -8,7 +8,7 @@ const angleDiff = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Sample a closed Catmull-Rom spline at roughly equal distances. Rendering,
 // lap scoring and computer steering all use this same ordered centerline.
-function circuit(name, theme, description, grip, nodes) {
+function circuit(name, theme, description, grip, nodes, crossings=[]) {
   const samples = [];
   for (let i=0; i<nodes.length; i++) {
     const [a,b,c,d] = [-1,0,1,2].map(k => nodes[wrap(i+k,nodes.length)]);
@@ -39,7 +39,27 @@ function circuit(name, theme, description, grip, nodes) {
     }
     return offsets;
   });
-  return {name, theme, description, grip, line, at, overlaps};
+  // Each crossing is a shared waypoint visited twice, far apart in route
+  // order. Mark both approaches so even the CPU's lookahead stays local.
+  const bridges=crossings.map(([x,y,overFirst])=>{
+    const passes=[];
+    const distance=p=>Math.hypot(p.x-x,p.y-y);
+    line.forEach((p,i)=>{
+      if (distance(p)<10 && distance(p)<distance(at(i-1)) && distance(p)<=distance(at(i+1))) passes.push(i);
+    });
+    if (passes.length!==2) throw new Error('Invalid crossing on '+name);
+    const [upper,lower]=overFirst ? passes : passes.reverse();
+    const bridge={upper,lower};
+    for (const center of [upper,lower]) {
+      for(let j=-30;j<=30;j++) {
+        const p=at(center+j);
+        p.crossing=bridge;
+        p.under=center===lower;
+      }
+    }
+    return bridge;
+  });
+  return {name, theme, description, grip, line, at, overlaps, bridges};
 }
 
 export const tracks = [
@@ -74,7 +94,19 @@ export const tracks = [
   circuit('Stevens Pass','stevens','Snow flurries · hairpin climb',.74,
     [[467,524],[769,510],[910,375],[877,118],[740,102],[716,301],[566,336],[486,152],[323,174],[174,95],[89,246],[261,327],[295,491]]),
   circuit('Crystal Mountain','crystal','Alpine slalom · frozen bends',.7,
-    [[467,521],[648,505],[766,394],[902,374],[889,174],[720,89],[595,211],[469,94],[354,234],[173,185],[91,341],[215,499],[334,429]])
+    [[467,521],[648,505],[766,394],[902,374],[889,174],[720,89],[595,211],[469,94],[354,234],[173,185],[91,341],[215,499],[334,429]]),
+  circuit('Evergreen Eight','eight','Forest figure eight · timber bridge',1,
+    [[720,523],[875,472],[915,308],[861,133],[697,107],[500,310],[303,513],[139,487],[85,312],[125,148],[280,97],[500,310]],
+    [[500,310,true]]),
+  circuit('Tacoma Interchange','tacoma','Port freeway · elevated express lanes',1.04,
+    [[684,527],[882,463],[903,238],[792,143],[684,200],[621,333],[524,488],[304,510],[114,453],[98,247],[232,100],[461,93],[558,180],[621,333]],
+    [[621,333,false]]),
+  circuit('Cascade Tunnel','tunnel','Snow sheds · mountain underpass',.81,
+    [[701,521],[872,482],[910,323],[809,197],[681,263],[508,325],[299,379],[125,343],[101,178],[280,95],[422,154],[508,325]],
+    [[508,325,true]]),
+  circuit('Seattle Spaghetti','spaghetti','Night freeway · twin flyovers',.92,
+    [[490,310],[674,310],[855,310],[915,413],[818,522],[692,490],[674,310],[646,115],[485,90],[339,129],[320,310],[305,487],[172,518],[81,412],[144,310],[320,310]],
+    [[674,310,true],[320,310,true]])
 ];
 
 function cup(id, name, themes) {
@@ -85,7 +117,8 @@ export const cups = [
   cup('evergreen','Evergreen Cup',['valley','farms','lake','forest']),
   cup('sound','Sound Cup',['alki','ferry','locks','narrows']),
   cup('midnight','Midnight Cup',['city','square','neon','outage']),
-  cup('cascade','Cascade Cup',['ridge','stevens','crystal','summit'])
+  cup('cascade','Cascade Cup',['ridge','stevens','crystal','summit']),
+  cup('interchange','Interchange Cup',['eight','tacoma','tunnel','spaghetti'])
 ];
 
 // Once the humans finish, classify any remaining CPUs by distance completed.
@@ -106,10 +139,10 @@ export function championship(results) {
 }
 
 export function stats(id) {
-  if (['unimog','snowcat','plow','train'].includes(id)) return {speed:195, power:143, handling:3.1, traction:1.4};
-  if (['cruiser','outback','bronco','cherokee','hilux','sr5'].includes(id)) return {speed:221, power:170, handling:3.35, traction:1.23};
-  if (['wrx','evo','golf'].includes(id)) return {speed:244, power:189, handling:3.65, traction:1.08};
-  return {speed:266, power:177, handling:3.48, traction:1};
+  if (['unimog','snowcat','plow','train'].includes(id)) return {mass:1.65, speed:195, power:143, handling:3.1, traction:1.4};
+  if (['cruiser','outback','bronco','cherokee','hilux','sr5'].includes(id)) return {mass:1.3, speed:221, power:170, handling:3.35, traction:1.23};
+  if (['wrx','evo','golf'].includes(id)) return {mass:1, speed:244, power:189, handling:3.65, traction:1.08};
+  return {mass:1, speed:266, power:177, handling:3.48, traction:1};
 }
 
 export function offset(p, lane) {
@@ -124,6 +157,8 @@ const drivingStyles = {
   hard:   {pace:.97, braking:17, corner:58, minimum:114}
 };
 
+const clearImpact = {spin:0, shoveX:0, shoveY:0, sparks:0, sliding:false};
+
 export function startRace(track, players, bots, grid, difficulty='normal') {
   const cars = [...players,...bots].map((id,i) => {
     const slot = grid ? grid.indexOf(i) : i;
@@ -131,14 +166,76 @@ export function startRace(track, players, bots, grid, difficulty='normal') {
     const lane = slot%2 ? 16 : -16;
     const p = track.at(progress);
     return {id, index:i, slot, contacts:new Set(), cpu:i>=players.length, lane, progress, ...offset(p,lane),
-      angle:p.angle, heading:p.angle, speed:0, stats:stats(id), laps:[], lastLap:0, finish:0, sliding:false};
+      angle:p.angle, heading:p.angle, speed:0, stats:stats(id), laps:[], lastLap:0, finish:0, ...clearImpact};
   });
   return {track, cars, style:drivingStyles[difficulty], time:0, trial:cars.length === 1, finished:false};
 }
 
+export const parts = {
+  tires:'Performance tires', turbo:'Turbocharger', engine:'Engine tuning',
+  chassis:'Reinforced chassis', suspension:'Suspension'
+};
+
+export function newGarage() {
+  return {wrenches:0,levels:Object.fromEntries(Object.keys(parts).map(key=>[key,0]))};
+}
+
+export function buyUpgrade(garage,key) {
+  if (!Object.hasOwn(parts,key) || garage.wrenches<2 || garage.levels[key]>=5) return false;
+  garage.wrenches-=2;
+  garage.levels[key]++;
+  return true;
+}
+
+// Apply once to a fresh grid. A restart discards this race's pickups.
+export function tuneSeason(race,garages,round,seed=0) {
+  const {track,style}=race;
+  const progressRatio=round/(tracks.length-1);
+  race.style={...style,pace:style.pace+.06*progressRatio,
+    corner:style.corner-8*progressRatio,minimum:style.minimum+10*progressRatio};
+  // The season seed keeps a restart from rerolling the pickups.
+  let state=Math.imul(seed+round*7919,2654435761)>>>0;
+  const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+  const later=random()<.5 ? 2 : 3;
+  const candidates=[];
+  for (let i=25;i<track.line.length-25;i+=5) {
+    const p=track.at(i);
+    if (p.crossing || Math.abs(angleDiff(track.at(i-5).angle-track.at(i+5).angle))>.45) continue;
+    if (track.theme==='outage' && branches(track).some(b=>Math.hypot(b.x-p.x,b.y-p.y)<55)) continue;
+    candidates.push(i);
+  }
+  race.tools=[1,later].map((lap,i)=>{
+    const progress=candidates[Math.floor(random()*candidates.length)];
+    return {...offset(track.at(progress),i ? 23 : -23),progress,lap};
+  });
+  for (const [i,garage] of garages.entries()) {
+    const car=race.cars[i], spec=car.stats;
+    const {tires,turbo,engine,chassis,suspension}=garage.levels;
+    car.collected=new Set();
+    spec.traction*=1+.035*tires;
+    spec.handling*=1+.015*tires;
+    spec.power*=1+.04*turbo;
+    spec.speed*=1+.02*engine;
+    spec.mass*=1+.07*chassis;
+    spec.protection=1-.06*chassis;
+    spec.resistance=1-.09*suspension;
+  }
+}
+
 export function resetCar(race,car) {
   const p = race.track.at(car.progress);
-  Object.assign(car,offset(p,car.lane),{angle:p.angle,heading:p.angle,speed:0,sliding:false});
+  Object.assign(car,offset(p,car.lane),{angle:p.angle,heading:p.angle,speed:0,...clearImpact});
+  car.contacts.clear();
+  for (const other of race.cars) other.contacts.delete(car.index);
+}
+
+export function toolAvailable(car,tool) {
+  return !!car.collected && !car.finish && car.laps.length+1===tool.lap && !car.collected.has(tool);
+}
+
+function differentLevels(track,a,b) {
+  const p=track.at(a.progress), q=track.at(b.progress);
+  return p.crossing && p.crossing===q.crossing && p.under!==q.under;
 }
 
 function pilot(race,car) {
@@ -146,7 +243,7 @@ function pilot(race,car) {
   const ahead = at(car.progress + 8 + Math.round(car.speed/32));
   let lane = car.lane * .64;
   for (const other of race.cars) {
-    if (other===car || other.finish) continue;
+    if (other===car || other.finish || differentLevels(race.track,car,other)) continue;
     const dx=other.x-car.x, dy=other.y-car.y;
     const gap=dx*Math.cos(car.angle)+dy*Math.sin(car.angle);
     const side=dy*Math.cos(car.angle)-dx*Math.sin(car.angle);
@@ -161,21 +258,37 @@ function pilot(race,car) {
 }
 
 function drive(race,car,input) {
-  const {gas=0,steer=0,drift=false} = input;
+  let {gas=0,steer=0,drift=false} = input;
+  car.sparks = Math.max(0,car.sparks-dt);
+  // The chassis spins over a sliding trajectory. Opposite lock catches
+  // the slide sooner, without changing the direction of momentum.
+  if (car.spin) {
+    const rate = steer*car.spin<0 ? 18 : 9;
+    car.spin = Math.sign(car.spin)*Math.max(0,Math.abs(car.spin)-rate*dt);
+    gas=steer=0;
+    drift=false;
+  }
   const {traction,power,handling,speed} = car.stats;
   const grip = Math.min(1.1, race.track.grip*traction);
   const braking = gas*car.speed < 0;
   car.speed += gas * (braking ? 310 : power*grip) * dt;
   // Rolling resistance falls to zero at rest so cars can leave the shoulder.
-  const resistance = car.rough ? Math.abs(car.speed)*2.1/traction : 0;
+  const resistance = car.rough ? Math.abs(car.speed)*2.1*(car.stats.resistance??1)/traction : 0;
   const drag = (gas ? 0 : 64) + (drift ? 90 : 0) + resistance;
   car.speed = clamp(Math.sign(car.speed)*Math.max(0,Math.abs(car.speed)-drag*dt),-88,speed*grip);
   car.angle += steer * handling * clamp(car.speed/65,-1,1) * (drift ? 1.28 : 1) * dt;
   const slip = angleDiff(car.angle-car.heading);
-  car.sliding = Math.abs(car.speed)>80 && (drift || Math.abs(slip)>.37);
+  car.sliding = !!car.spin || Math.abs(car.speed)>80 && (drift || Math.abs(slip)>.37);
   car.heading += slip * dt * grip * (drift ? 4 : 12);
-  car.x += car.speed * Math.cos(car.heading) * dt;
-  car.y += car.speed * Math.sin(car.heading) * dt;
+  car.x += (car.speed*Math.cos(car.heading)+car.shoveX)*dt;
+  car.y += (car.speed*Math.sin(car.heading)+car.shoveY)*dt;
+  car.shoveX *= 1-9*dt;
+  car.shoveY *= 1-9*dt;
+}
+
+function normalSpeed(car,x,y) {
+  return x*(car.speed*Math.cos(car.heading)+car.shoveX)
+       + y*(car.speed*Math.sin(car.heading)+car.shoveY);
 }
 
 function collide(a,b) {
@@ -192,11 +305,29 @@ function collide(a,b) {
   const x=distance ? dx/distance : 1, y=distance ? dy/distance : 0;
   const push = (23-distance)/2;
   a.x-=x*push; a.y-=y*push; b.x+=x*push; b.y+=y*push;
-  const along = c => c.speed*(x*Math.cos(c.heading)+y*Math.sin(c.heading));
-  if (along(a)>along(b)) {
-    a.speed*=.85;
-    b.speed*=.85;
+  const va=normalSpeed(a,x,y), vb=normalSpeed(b,x,y);
+  const closing = va-vb;
+  if (closing<=0) return;
+  // Head-on hits shed speed without reversing either driver. Otherwise
+  // transfer momentum along the contact normal, not the car's nose.
+  const opposed = va>0 && vb<0;
+  const impulse = closing*(opposed ? .5 : .9)/(1/a.stats.mass+1/b.stats.mass);
+  function bump(car,force) {
+    const cos=Math.cos(car.heading), sin=Math.sin(car.heading);
+    const forward=force*(x*cos+y*sin);
+    const lateral = Math.abs(x*sin-y*cos);
+    const next = car.speed+forward;
+    const reverse = opposed && next*car.speed<0 || car.speed===0 && next<0;
+    car.speed = reverse ? 0 : next*(1-.03*lateral*Math.min(1,closing/20));
+    car.shoveX += force*x-forward*cos;
+    car.shoveY += force*y-forward*sin;
+    if (opposed) {
+      car.x += x*Math.sign(force)*Math.min(2,closing/150);
+      car.y += y*Math.sign(force)*Math.min(2,closing/150);
+    }
   }
+  bump(a,-impulse/a.stats.mass);
+  bump(b,impulse/b.stats.mass);
 }
 
 function score(race,car) {
@@ -223,8 +354,25 @@ function score(race,car) {
   car.rough = distance>halfRoad-4 || (theme==='outage' && branches(race.track).some(b =>
     Math.hypot(car.x-b.x,car.y-b.y)<18));
   if (distance>halfRoad+6) {
-    Object.assign(car,offset(p,Math.sign(lane)*(halfRoad+4)));
-    car.speed *= .78;
+    const side = Math.sign(lane);
+    Object.assign(car,offset(p,side*(halfRoad+4)));
+    const relative = car.heading-p.angle;
+    const impact = side*normalSpeed(car,-Math.sin(p.angle),Math.cos(p.angle));
+    car.shoveX=car.shoveY=0;
+    if (impact>0) {
+      const forward = Math.cos(relative)>=0 ? 1 : -1;
+      const bounce = Math.min(.36,Math.abs(Math.sin(relative))*.6);
+      car.angle=car.heading=p.angle+(forward<0 ? Math.PI : 0)-side*forward*Math.sign(car.speed)*bounce;
+      car.speed *= 1-.7*Math.sin(relative)**2*(car.stats.protection??1);
+      car.sparks=.16;
+      if (impact>145 && !car.spin) {
+        car.spin=side*forward*2*Math.PI;
+        car.sliding=true;
+      }
+    }
+  }
+  if (car.collected) for (const tool of race.tools) {
+    if (toolAvailable(car,tool) && Math.hypot(car.x-tool.x,car.y-tool.y)<17) car.collected.add(tool);
   }
   if (car.progress >= (car.laps.length+1)*line.length) {
     car.laps.push(race.time-car.lastLap);
@@ -242,7 +390,9 @@ export function step(race,inputs) {
   race.time+=dt;
   const active = race.cars.filter(car=>!car.finish);
   for (const car of active) drive(race,car,car.cpu ? pilot(race,car) : inputs[car.index] || {});
-  for (let i=0;i<active.length;i++) for(let j=0;j<i;j++) collide(active[i],active[j]);
+  for (let i=0;i<active.length;i++) for(let j=0;j<i;j++) {
+    if (!differentLevels(race.track,active[i],active[j])) collide(active[i],active[j]);
+  }
   for (const car of active) score(race,car);
   race.finished = race.cars.every(c=>c.cpu || c.finish);
 }

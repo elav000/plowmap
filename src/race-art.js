@@ -1,7 +1,11 @@
-import { halfRoad, offset, branches } from './racing.js';
+import { halfRoad, offset, branches, toolAvailable } from './racing.js';
 
 // Paint the scenery once per circuit. All textures are generated locally.
 const palettes = {
+  eight: ['#63834a','#9db753','#324d36','#1b4231','#62953e','#464758','#ffc548'],
+  tacoma: ['#607b85','#849a97','#405d69','#1b4547','#60a980','#45495a','#ff8950'],
+  tunnel: ['#bad6e6','#f3faff','#85a6bf','#26465a','#8ecac7','#45566c','#f9b641'],
+  spaghetti: ['#1d2343','#393469','#212345','#132c47','#396183','#2d3251','#e755ba'],
   farms: ['#959c4d','#cbb556','#798741','#314c36','#809b3e','#615346','#ffa525'],
   lake: ['#729b60','#87c087','#417949','#1c564a','#51a66a','#445262','#48dcee'],
   ferry: ['#829786','#c9c8b4','#577767','#264e4b','#62a373','#475362','#f8be4b'],
@@ -255,7 +259,7 @@ export function scenery(track) {
   const {theme,line}=track;
   const palette=palettes[theme];
   const [ground,light,dark,,,road,curb]=palette;
-  const urban=['city','neon','square'].includes(theme);
+  const urban=['city','neon','square','tacoma','spaghetti'].includes(theme);
   const valley=theme==='valley';
   let seed=line.length;
   const random=()=> (seed=seed*16807%2147483647)/2147483647;
@@ -279,7 +283,7 @@ export function scenery(track) {
   const clear=(x,y,r)=>!line.some(p=>(p.x-x)**2+(p.y-y)**2<(r+halfRoad)**2);
   if(urban) {
     for(let y=0;y<620;y+=66) for(let x=0;x<1000;x+=70) {
-      if(clear(x+24,y+24,41)) block(g,x,y,45+Math.floor(random()*14),52,theme==='neon'||theme==='square',random);
+      if(clear(x+24,y+24,41)) block(g,x,y,45+Math.floor(random()*14),52,['neon','square','spaghetti'].includes(theme),random);
     }
   }
   if(valley) {
@@ -328,16 +332,73 @@ export function scenery(track) {
   for(let i=0;i<14;i++) for(let j=0;j<2;j++) box(g,(i+j)%2?'#fff':'#111827',j*6,i*6-42,6,6);
   for(const y of [-57,48]) box(g,'#ffdb53',-4,y,21,9);
   g.restore();
+  if (track.bridges.length) canvas.deck=bridgeLayer(track,palette);
   return canvas;
 }
 
-function paintCar(g,car,label,cars) {
+// Repaint only the upper lane over traffic in the underpass.
+function bridgeLayer(track,palette) {
+  const canvas=document.createElement('canvas');
+  canvas.width=1000; canvas.height=620;
+  const g=canvas.getContext('2d');
+  g.lineJoin='round';
+  const {theme,at}=track;
+  const rail={eight:'#b27c43',tacoma:'#76bcbe',tunnel:'#dceeff',spaghetti:'#59dbff'}[theme];
+  for (const {upper,lower} of track.bridges) {
+    if (theme==='tunnel') {
+      // Snow-covered portal lintels and amber guide lights on the lower road.
+      for (const end of [-1,1]) {
+        const p=at(lower+end*13);
+        g.save(); g.translate(p.x,p.y); g.rotate(p.angle+(end<0?Math.PI:0));
+        box(g,'#0c172bcc',-53,-51,55,102);
+        box(g,'#0a192c',-18,-62,21,124);
+        box(g,'#879db5',-17,-60,17,120);
+        box(g,'#f2fbff',-17,-60,9,120);
+        for(const y of [-51,43]) {
+          box(g,'#25354c',-5,y-2,14,13);
+          box(g,'#ffc337',-3,y,10,9);
+        }
+        g.restore();
+      }
+    }
+    const span=theme==='tacoma'?24:17;
+    const deck=new Path2D();
+    for (let i=-span;i<=span;i++) {
+      const p=at(upper+i);
+      deck.lineTo(p.x,p.y);
+    }
+    g.save(); g.translate(5,8);
+    stroke(g,deck,'#08132688',116);
+    g.restore();
+    stroke(g,deck,'#141c31',110);
+    stroke(g,deck,rail,104);
+    stroke(g,deck,'#172537',100,[4,14]);
+    stroke(g,deck,'#192335',92);
+    stroke(g,deck,palette[6],88);
+    stroke(g,deck,palette[5],82);
+    if (theme==='eight') stroke(g,deck,'#c8a78044',82,[7,2]);
+    stroke(g,deck,'#ffefba',2,[13,10]);
+    for(const i of [-span,0,span]) {
+      const p=at(upper+i);
+      g.save(); g.translate(p.x,p.y); g.rotate(p.angle);
+      for(const side of [-1,1]) {
+        box(g,'#101828',-5,side*50-6,10,12);
+        box(g,'#ffe69e',-3,side*50-4,6,8);
+        polygon(g,'#ffffffb0',[[-6,side*19-7],[5,side*19],[-6,side*19+7],[-2,side*19]]);
+      }
+      g.restore();
+    }
+  }
+  return canvas;
+}
+
+function paintCar(g,car,label,cars,covered) {
   const {id,index,x,y,angle}=car;
   const body=paints[id], tag=markers[index];
   const pickup=['sr5','hilux','unimog'].includes(id);
   const truck=pickup || ['cruiser','bronco','cherokee','snowcat','outback'].includes(id);
   const w=truck?12:10;
-  g.save(); g.translate(x,y); g.rotate(angle);
+  g.save(); g.translate(x,y); g.rotate(angle-car.spin);
   box(g,'#0006',-15,3-w,34,2*w);
   for(const dx of [-12,8]) box(g,'#101624',dx,-w-1,7,2*w+2);
   box(g,'#101624',-17,1-w,34,2*w-2);
@@ -356,12 +417,55 @@ function paintCar(g,car,label,cars) {
   }
   box(g,tag,-7,-2,10,4);
   g.restore();
+  if (!label) return;
   // Labels remain upright and high-contrast, including on the snow course.
-  const occupiedAbove = cars.some(other => other!==car && !other.finish &&
+  const occupiedAbove = cars.some(other => other!==car && !other.finish && !covered(other) &&
     Math.abs(other.x-x)<30 && other.y<y && other.y>y-53);
   const top = y<40 || (occupiedAbove && y<580) ? y+27 : y-27;
   box(g,'#101624',x-15,top-10,30,20);
   g.fillStyle=tag; g.textAlign='center'; g.font='bold 16px monospace'; g.fillText(label,x,top+5);
+}
+
+// Pixel-art service bay. The selected garage sprite sits on the lift.
+export function paintBay(g) {
+  box(g,'#17233c',0,0,240,60);
+  for(let y=4;y<50;y+=5) box(g,'#314561',0,y,240,4);
+  for(const x of [8,98,187]) {
+    box(g,'#11203a',x,2,45,6); box(g,'#a6fbf5',x+2,4,41,2);
+  }
+  for(const x of [13,200]) {
+    box(g,'#991f45',x,31,28,20);
+    for(let y=32;y<49;y+=5) box(g,'#ff8660',x+3,y,22,2);
+    for(let i=0;i<4;i++) {
+      box(g,'#aac4dd',x+3+i*6,15,2,12);
+      box(g,'#e6f5f9',x+2+i*6,14,4,3);
+    }
+  }
+  box(g,'#101729',0,51,240,9);
+  for(const x of [51,176]) {
+    box(g,'#f6ad32',x,11,10,41);
+    for(let y=13;y<49;y+=8) box(g,'#392636',x,y,10,3);
+  }
+  box(g,'#a2dae2',60,48,116,3);
+  for(const x of [63,165]) {
+    box(g,'#182338',x,30,10,9); box(g,'#f5be8c',x+1,32,8,6);
+    box(g,'#ff8448',x-1,29,12,4); box(g,'#52aac0',x,39,10,9);
+    box(g,'#101729',x+4,44,2,4);
+  }
+}
+
+function paintTool(g,tool,cars) {
+  const remaining=cars.filter(c=>toolAvailable(c,tool));
+  if (!remaining.length) return;
+  g.save(); g.translate(tool.x,tool.y);
+  box(g,'#10192b',-13,-13,26,26);
+  g.rotate(Math.PI/4);
+  box(g,'#ffda54',-2,-6,4,16);
+  box(g,'#ffda54',-6,-9,12,7);
+  box(g,'#10192b',-3,-10,6,5);
+  box(g,'#fff7c9',-2,-2,1,10);
+  g.restore();
+  for (const c of remaining) box(g,markers[c.index],tool.x-12+13*c.index,tool.y+10,11,3);
 }
 
 export function paint(g,background,race,labels) {
@@ -370,23 +474,55 @@ export function paint(g,background,race,labels) {
   if(theme==='outage' && race.time%8>4) {
     box(g,'#02072388',0,0,1000,620);
     for(const c of race.cars) {
-      g.save(); g.translate(c.x,c.y); g.rotate(c.angle);
+      g.save(); g.translate(c.x,c.y); g.rotate(c.angle-c.spin);
       polygon(g,'#ffe58e50',[[12,-7],[117,-40],[117,40],[12,7]]); g.restore();
     }
   }
-  const snow = ['summit','stevens','crystal'].includes(theme);
+  if (race.tools) for (const tool of race.tools) paintTool(g,tool,race.cars);
+  const snow = ['summit','stevens','crystal','tunnel'].includes(theme);
   if(snow||theme==='neon') for(let i=0;i<138;i++) {
     const t=race.time*(snow?50:220);
     box(g,'#ffffff70',(i*193+t*.4)%1000,(i*i*39+t)%620,2,snow?3:9);
   }
-  for(const c of race.cars) {
-    if(c.finish) continue;
+  function covered(c) {
+    const p=race.track.at(c.progress);
+    if (!p.under) return false;
+    const center=race.track.at(p.crossing.upper);
+    const distance=Math.abs((c.x-center.x)*Math.sin(center.angle)-(c.y-center.y)*Math.cos(center.angle));
+    return distance<(theme==='tunnel'?110:78);
+  }
+  function renderDriver(c) {
+    if(c.finish) return;
     if(c.sliding) for(const d of [-8,8]) {
       const p=offset(c,d);
       const trail=new Path2D(); trail.moveTo(p.x,p.y);
       trail.lineTo(p.x-41*Math.cos(c.heading),p.y-41*Math.sin(c.heading));
       stroke(g,trail,'#10132488',3);
     }
-    paintCar(g,c,labels[c.index],race.cars);
+    if(c.sparks>0 || c.spin) {
+      g.save(); g.translate(c.x,c.y); g.rotate(c.heading);
+      const tick=Math.floor(race.time*45);
+      for(let i=0;i<8;i++) {
+        const x=-10-(tick*3+i*11)%26, y=(i*7+tick)%21-10;
+        if(c.spin) box(g,'#e9edf366',x,y,8,7);
+        if(c.sparks>0) box(g,i%2?'#ff9426':'#fff7a4',x,y,6,2);
+      }
+      g.restore();
+    }
+    paintCar(g,c,covered(c)?null:labels[c.index],race.cars,covered);
+  }
+  if (!background.deck) return race.cars.forEach(renderDriver);
+  const under=c=>race.track.at(c.progress).under;
+  for(const c of race.cars) if(under(c)) renderDriver(c);
+  g.drawImage(background.deck,0,0);
+  for(const c of race.cars) if(!under(c)) renderDriver(c);
+  for(const c of race.cars) {
+    if (c.finish || !covered(c)) continue;
+    g.save(); g.translate(c.x,c.y);
+    g.strokeStyle=markers[c.index]; g.lineWidth=2; g.setLineDash([4,3]);
+    g.beginPath(); g.arc(0,0,19,0,Math.PI*2); g.stroke();
+    box(g,'#101624',-15,21,30,18);
+    g.fillStyle=markers[c.index]; g.textAlign='center'; g.font='bold 14px monospace';
+    g.fillText(labels[c.index],0,35); g.restore();
   }
 }

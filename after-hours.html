@@ -127,7 +127,20 @@ td:last-child, tbody tr:first-child { font-weight:bold; color:var(--cp-accent); 
 #podium strong { background:var(--cp-text); color:var(--cp-bg); width:100%; display:grid; place-items:center;
   border-top:5px solid var(--cp-driver); font-size:clamp(22px,4vw,64px); }
 #podium div:nth-child(2) strong { background:var(--cp-accent); color:var(--cp-accent-fg); }
-#next-race { white-space:normal; }
+#next-race,#continue-season { white-space:normal; }
+#workshop { display:grid; gap:12px; background:var(--cp-surface); padding:14px; border:1px solid var(--cp-border); border-radius:12px; }
+#bay { position:relative; }
+#bay canvas { aspect-ratio:4/1; image-rendering:pixelated; max-height:none; }
+#bay img { position:absolute; width:40%; height:68%; object-fit:contain; left:30%; bottom:19%; image-rendering:pixelated; }
+#parts { display:grid; gap:6px; }
+#parts button { display:flex; justify-content:space-between; text-align:left; gap:8px; align-items:center; }
+#parts small { display:block; font-size:11px; letter-spacing:0; text-transform:none; margin-top:3px; }
+#parts b { white-space:nowrap; }
+#parts button:disabled { cursor:default; background:var(--cp-surface-soft); }
+#workshop button[aria-pressed=true] { border:2px solid var(--cp-accent); color:var(--cp-accent); }
+#workshop .pair button { flex:1; }
+#balance { font-weight:bold; }
+#setup button { overflow-wrap:anywhere; }
 @media(max-width:540px) {
   #cup-results table { font-size:12px; }
   #cup-results th:first-child { width:38%; }
@@ -161,6 +174,14 @@ td:last-child, tbody tr:first-child { font-weight:bold; color:var(--cp-accent); 
     <section class="track">
       <div class="bar"><div><h2 id="course-name"></h2><span class="note" id="conditions"></span></div><span id="clock" role="timer" aria-live="off">00:00.000</span></div>
       <div id="course"><canvas width="1000" height="620" aria-label="Top-down circuit. Race counterclockwise from the checkered line, following the arrows."></canvas><div id="callout" hidden></div><div id="podium" hidden></div></div>
+      <section id="workshop" hidden aria-label="Season workshop">
+        <div class="bar"><h2>Pit stop</h2><span id="balance" role="status"></span></div>
+        <div id="bay"><canvas width="240" height="60" aria-hidden="true"></canvas><img alt=""></div>
+        <div class="pair"><button id="workshop-p1">P1</button><button id="workshop-p2">P2</button></div>
+        <p class="note">Two wrenches per level. Spend now or save for later.</p>
+        <div id="parts"></div>
+        <p class="note" id="checkpoint"></p>
+      </section>
       <div id="cup-results" hidden>
         <table>
           <caption>Cup standings</caption>
@@ -179,9 +200,11 @@ td:last-child, tbody tr:first-child { font-weight:bold; color:var(--cp-accent); 
     <aside>
       <form id="setup">
         <h2>Race setup</h2>
+        <button type="button" id="continue-season" hidden></button>
         <label>Mode<select id="race-type">
           <option value="quick">Quick Race</option>
           <option value="cup">Grand Prix</option>
+          <option value="season">Championship Season</option>
           <option value="trial">Time Trial</option>
         </select></label>
         <label id="track-choice">Circuit<select id="circuit"></select></label>
@@ -215,7 +238,7 @@ td:last-child, tbody tr:first-child { font-weight:bold; color:var(--cp-accent); 
         <button id="pause">Pause</button>
         <button id="resume" class="primary" hidden>Resume</button>
         <div class="actions"><button id="restart">Restart</button><button id="setup-again">Race setup</button></div>
-        <p class="note">Follow the white arrows. Ease off before bends. Reset puts you back on the road without stopping the clock.</p>
+        <p class="note">Follow the white arrows. Steer against a spin to recover faster. Reset puts you back on the road without stopping the clock.</p>
       </div>
     </aside>
   </div>

@@ -1,6 +1,6 @@
 import { collections } from './vehicles.js';
-import { tracks, cups, stats, startRace, resetCar, step, dt, lapCount, ranking, championship } from './racing.js';
-import { scenery, paint, markers } from './race-art.js';
+import { tracks, cups, stats, startRace, resetCar, step, dt, lapCount, ranking, championship, parts, newGarage, buyUpgrade, tuneSeason } from './racing.js';
+import { scenery, paint, paintBay, markers } from './race-art.js';
 
 const $ = id => document.getElementById(id);
 const context = document.querySelector('canvas').getContext('2d');
@@ -17,6 +17,9 @@ const recordKey = track => 'plowmap-after-hours-lap-v1:' + track.theme;
 let race, background, labels, previous, accumulator, countdown, frame, best, newRecord;
 let phase = 'setup';
 let cup, quickBots = null;
+const season = {id:'season-20', name:'Season', tracks:cups.flatMap(c=>c.tracks)};
+const seasonKey = 'plowmap-after-hours-season-v1';
+let garages = [], workshopPlayer=0, seasonSeed=0;
 const results = []; // Previous finish orders; restarting a live race leaves these alone.
 
 function format(seconds) {
@@ -27,7 +30,7 @@ function format(seconds) {
 
 function showBest() {
   if (cup) {
-    $('best').textContent = (newRecord ? 'New cup record' : 'Best human finish') + ' · ' +
+    $('best').textContent = (newRecord ? (cup===season ? 'New season record' : 'New cup record') : 'Best human finish') + ' · ' +
       (best ? '#' + best.place + ' · ' + best.total + ' pts' : '—');
   } else {
     $('best').textContent = (newRecord ? 'New record' : 'Best solo lap') + ' · ' + (best ? format(best) : '—');
@@ -43,46 +46,143 @@ function cupKey() {
 const sessionRecords = new Map();
 function saveRecord(key,value) {
   try { localStorage.setItem(key,JSON.stringify(value)); }
-  catch { sessionRecords.set(key,value); return; }
+  catch {
+    let baseline;
+    try { baseline=localStorage.getItem(key); } catch { /* Storage blocked. */ }
+    sessionRecords.set(key,{value,baseline});
+    return;
+  }
   sessionRecords.delete(key);
 }
 
 function readRecord(key) {
-  if (sessionRecords.has(key)) return sessionRecords.get(key);
-  try { return JSON.parse(localStorage.getItem(key)); }
+  const fallback=sessionRecords.get(key);
+  let raw;
+  try { raw=localStorage.getItem(key); }
+  catch { return fallback?.value??null; }
+  // A failed write is authoritative only until another tab updates the key.
+  if (fallback && raw===fallback.baseline) return fallback.value;
+  sessionRecords.delete(key);
+  try { return JSON.parse(raw); }
   catch { return null; }
 }
 
+function cupRecord() {
+  const saved=readRecord(cupKey());
+  const valid=Number.isInteger(saved?.place) && saved.place>=1 && saved.place<=4 &&
+    Number.isInteger(saved.total) && saved.total>=cup.tracks.length && saved.total<=5*cup.tracks.length;
+  return valid ? saved : null;
+}
+
+function savedSeason() {
+  const saved=readRecord(seasonKey);
+  if (!saved) return null;
+  const {players,results:rounds,garages:shops,difficulty:level}=saved;
+  const integer=(n,max)=>Number.isInteger(n) && n>=0 && n<=max;
+  if (saved.seed!==undefined && !integer(saved.seed,0xffffffff)) return null;
+  if (!Array.isArray(players) || ![1,2].includes(players.length) || !players.every(id=>cars.has(id)) ||
+      !['easy','normal','hard'].includes(level) || !Array.isArray(rounds) || rounds.length>=season.tracks.length ||
+      !rounds.every(order=>Array.isArray(order) && order.length===4 && new Set(order).size===4 && order.every(i=>integer(i,3))) ||
+      !Array.isArray(shops) || shops.length!==players.length || !shops.every(g=>{
+        if (!integer(g?.wrenches,2*season.tracks.length)) return false;
+        const levels=Object.keys(parts).map(key=>g.levels?.[key]);
+        return levels.every(n=>integer(n,5)) && g.wrenches+2*levels.reduce((a,b)=>a+b,0)<=2*rounds.length;
+      })) return null;
+  return saved;
+}
+
+// Never silently overwrite a different checkpoint from an older tab.
+let revision;
+function checkpoint(finished=false) {
+  const current=readRecord(seasonKey);
+  if (finished && current?.revision!==revision) return;
+  if (current?.revision!==revision && !confirm('Season changed in another tab. Replace that save with this progress?')) {
+    $('checkpoint').textContent='Not saved · another tab changed this season.';
+    return;
+  }
+  if (finished) {
+    saveRecord(seasonKey,null);
+    return;
+  }
+  revision=Date.now()+'-'+Math.random();
+  const players=selectors.slice(0,garages.length).map(s=>s.value);
+  saveRecord(seasonKey,{revision,seed:seasonSeed,players,garages:structuredClone(garages),results:[...results],difficulty:difficulty.value});
+  $('checkpoint').textContent=sessionRecords.has(seasonKey)
+    ? 'Storage unavailable · progress lasts until you reload.' : 'Season saved on this device.';
+}
+
+function workshop(index) {
+  workshopPlayer=index;
+  const garage=garages[index];
+  $('workshop').hidden=false;
+  $('course').hidden=true;
+  $('balance').textContent='P'+(index+1)+' · '+garage.wrenches+' 🔧';
+  const image=document.querySelector('#bay img');
+  const car=cars.get(selectors[index].value);
+  image.src=car.image;
+  image.alt=car.name;
+  paintBay(document.querySelector('#bay canvas').getContext('2d'));
+  for (const [i,select] of selectors.entries()) {
+    const button=$('workshop-p'+(i+1));
+    button.hidden=i>=garages.length;
+    button.textContent='P'+(i+1)+' · '+cars.get(select.value).name;
+    button.setAttribute('aria-pressed',String(index===i));
+  }
+  for (const button of $('parts').children) {
+    const level=garage.levels[button.dataset.part];
+    button.querySelector('b').textContent=level+'/5'+(level===5?' MAX':'');
+    button.disabled=level===5 || garage.wrenches<2;
+  }
+}
+
+const benefits={tires:'Grip and cornering', turbo:'Faster acceleration', engine:'Higher top speed',
+  chassis:'Resist shoves and wall damage', suspension:'Less drag on rough ground'};
+for (const [key,name] of Object.entries(parts)) {
+  const button=document.createElement('button');
+  button.dataset.part=key;
+  button.innerHTML='<span>'+name+'<small>'+benefits[key]+'</small></span><b></b>';
+  button.addEventListener('click',()=>{
+    if (!buyUpgrade(garages[workshopPlayer],key)) return;
+    checkpoint();
+    workshop(workshopPlayer);
+  });
+  $('parts').append(button);
+}
+$('workshop-p1').onclick=()=>workshop(0);
+$('workshop-p2').onclick=()=>workshop(1);
+
 function roster() {
   const type = $('race-type').value;
-  cup = type==='cup' ? cups.find(entry=>entry.id===$('cup').value) : null;
+  cup = type==='season' ? season : type==='cup' ? cups.find(entry=>entry.id===$('cup').value) : null;
+  const savedRun=savedSeason();
+  $('continue-season').hidden=!savedRun;
+  if (savedRun) $('continue-season').textContent='Continue season · Race '+(savedRun.results.length+1)+'/'+season.tracks.length;
   const players = selectors.slice(0,type==='trial' ? 1 : Number($('players').value)).map(s=>s.value);
   const slots = 4-players.length;
   const count = type==='trial' ? 0 : cup ? slots : Math.min(slots,quickBots ?? slots);
   const bots = ['wrx','bronco','evo','skyline'].filter(id=>!players.includes(id)).slice(0,count);
   const track = cup ? cup.tracks[results.length] : tracks[Number($('circuit').value)];
   $('track-choice').hidden = !!cup;
-  $('cup-choice').hidden = !cup;
+  $('cup-choice').hidden = type!=='cup';
   $('grid-settings').hidden = type==='trial';
   $('difficulty-choice').hidden = count===0;
   $('bots').disabled = !!cup;
   $('bots').replaceChildren(...Array.from({length:slots+1},(_,i)=>new Option(String(i),String(i))));
   $('bots').value = String(count);
   $('cup-route').hidden = !cup;
-  $('cup-route').textContent = cup ? cup.tracks.map((t,i)=> (i+1)+'. '+t.name).join('  →  ') : '';
+  $('cup-route').textContent = cup===season ? cups.map(c=>c.name).join(' → ') : cup ? cup.tracks.map((t,i)=> (i+1)+'. '+t.name).join('  →  ') : '';
   if (race?.track !== track) background = scenery(track);
-  const saved = readRecord(cup ? cupKey() : recordKey(track));
-  const valid = cup ? Number.isInteger(saved?.place) && saved.place>=1 && saved.place<=4 &&
-    Number.isInteger(saved.total) && saved.total>=4 && saved.total<=20 : Number.isFinite(saved) && saved>0;
-  best = valid ? saved : null;
+  const lap = cup ? null : readRecord(recordKey(track));
+  best = cup ? cupRecord() : Number.isFinite(lap) && lap>0 ? lap : null;
   race = startRace(track,players,bots,results.at(-1),difficulty.value);
+  if (cup===season) tuneSeason(race,garages.length ? garages : players.map(newGarage),results.length,seasonSeed);
   labels = race.cars.map(c=>c.cpu ? 'C'+(c.index-players.length+1) : 'P'+(c.index+1));
   newRecord = false;
   $('course-name').textContent = track.name;
   $('conditions').textContent = track.description;
   $('clock').textContent = format(0);
-  $('start').textContent = cup ? 'Start Grand Prix →' : race.trial ? 'Start time trial →' : 'Start race →';
-  $('rules').textContent = cup ? '4 races · 3 laps each. Score 5 / 3 / 2 / 1 points. Ties favor more wins, then the last race finish.'
+  $('start').textContent = cup===season ? 'Start new season →' : cup ? 'Start Grand Prix →' : race.trial ? 'Start time trial →' : 'Start race →';
+  $('rules').textContent = cup===season ? season.tracks.length+' races · 3 laps each. Grab a wrench on lap 1 and another on lap 2 or 3. Each expires at lap end. Pickups are yours alone. CPUs get faster each round. Autosaves between races.' : cup ? '4 races · 3 laps each. Score 5 / 3 / 2 / 1 points. Ties favor more wins, then the last race finish.'
     : race.trial ? '3 laps · Set a personal best on this circuit.' : '3 laps · Reduce CPU drivers for a smaller grid.';
   selectors[1].closest('.player').hidden = players.length===1;
   for (const select of selectors) {
@@ -141,9 +241,18 @@ function showPodium(order) {
   }
 }
 
-function finishRound() {
-  results.push(ranking(race).map(c=>c.index));
-  const order = championship(results);
+function showScores(order) {
+  const series=cup===season;
+  $('cup-results').querySelector('caption').textContent=series ? 'Season standings · points by cup' : 'Cup standings';
+  const columns=series ? cups.map(c=>c.name) : cup.tracks.map((_,i)=>'R'+(i+1));
+  const header=$('cup-results').querySelector('thead tr');
+  header.replaceChildren(...['Driver',...columns,'Total'].map(name=>{
+    const th=document.createElement('th');
+    th.textContent=name.endsWith(' Cup') ? name.slice(0,2).toUpperCase() : name;
+    th.setAttribute('aria-label',name);
+    th.title=name;
+    return th;
+  }));
   $('cup-results').hidden = false;
   $('scores').replaceChildren(...order.map(({index,points,total})=>{
     const tr = document.createElement('tr');
@@ -151,11 +260,28 @@ function finishRound() {
     driver.scope = 'row';
     driver.textContent = labels[index]+' · '+cars.get(race.cars[index].id).name;
     tr.append(driver);
-    for (let i=0;i<cup.tracks.length;i++) tr.insertCell().textContent = points[i] ?? '—';
+    for (let i=0;i<columns.length;i++) {
+      const group=points.slice(i*4,i*4+4);
+      const value=series ? group.reduce((sum,n)=>sum+n,0) : points[i];
+      tr.insertCell().textContent=value || '—';
+    }
     tr.insertCell().textContent = total;
     return tr;
   }));
+}
+
+function finishRound() {
+  results.push(ranking(race).map(c=>c.index));
+  const order=championship(results);
+  showScores(order);
   const next = cup.tracks[results.length];
+  if (cup===season) {
+    if (next) {
+      garages.forEach((g,i)=>g.wrenches+=race.cars[i].collected.size);
+      checkpoint();
+      workshop(0);
+    } else checkpoint(true);
+  }
   if (next) {
     $('next-race').textContent = 'Next: '+next.name+' →';
     $('next-race').hidden = false;
@@ -164,10 +290,12 @@ function finishRound() {
     return;
   }
   showPodium(order);
-  $('summary').textContent = labels[order[0].index]+' wins the cup!';
-  $('restart').textContent = 'Race cup again';
+  $('summary').textContent = labels[order[0].index]+(cup===season?' wins the season!':' wins the cup!');
+  $('restart').textContent = cup===season ? 'New season' : 'Race cup again';
   const place = order.findIndex(d=>!race.cars[d.index].cpu)+1;
   const total = order[place-1].total;
+  best=cupRecord()??best;
+  showBest();
   if (!best || place<best.place || (place===best.place && total>best.total)) {
     best = {place,total};
     newRecord = true;
@@ -189,6 +317,7 @@ function updateBoard() {
     lap.textContent=race.finished ? '#'+(i+1) : car.finish ? 'Done' : `${car.laps.length+1}/${lapCount}`;
     const wrong = Math.cos(car.angle-race.track.at(car.progress).angle)*car.speed < -25;
     detail.textContent=car.finish ? format(car.finish) : race.finished ? 'Ranked by progress' : wrong ? 'Wrong way' : car.laps.length ? 'Last lap '+format(car.laps.at(-1)) : car.cpu ? 'CPU' : 'Driver '+(car.index+1);
+    if (car.collected) detail.textContent+=' · 🔧 '+car.collected.size+'/2';
   }
 }
 
@@ -204,6 +333,9 @@ function setPhase(next) {
   $('next-race').hidden=true;
   $('restart').hidden=false;
   $('cup-results').hidden=true;
+  $('workshop').hidden=true;
+  $('course').hidden=false;
+  $('standings').hidden=next==='workshop';
   $('podium').hidden=true;
   $('summary').textContent='';
   if (next==='driving') {
@@ -224,7 +356,7 @@ function setPhase(next) {
 
 function begin() {
   roster();
-  $('mode').textContent=cup ? `${cup.name} · ${results.length+1}/${cup.tracks.length}`
+  $('mode').textContent=cup===season ? cups[Math.floor(results.length/4)].name+' · '+(results.length+1)+'/'+season.tracks.length : cup ? `${cup.name} · ${results.length+1}/${cup.tracks.length}`
     : race.trial ? 'Time trial' : `Race · ${lapCount} laps`;
   if (race.cars.some(c=>c.cpu)) $('mode').textContent += ' · '+difficulty.selectedOptions[0].text;
   $('restart').textContent='Restart';
@@ -274,16 +406,61 @@ function tick(now) {
   } else frame=requestAnimationFrame(tick);
 }
 
-$('setup').addEventListener('submit',e=>{e.preventDefault(); begin();});
+$('setup').addEventListener('submit',e=>{
+  e.preventDefault();
+  if (cup===season) {
+    const existing=savedSeason();
+    if (existing && !confirm('Replace your saved season and its upgrades?')) return;
+    revision=existing?.revision;
+    seasonSeed=Math.floor(Math.random()*2**32);
+    garages=Array.from({length:Number($('players').value)},newGarage);
+    checkpoint();
+  }
+  begin();
+});
+$('continue-season').addEventListener('click',()=>{
+  const saved=savedSeason();
+  if (!saved) return;
+  $('race-type').value='season';
+  $('players').value=String(saved.players.length);
+  saved.players.forEach((id,i)=>selectors[i].value=id);
+  difficulty.value=saved.difficulty;
+  revision=saved.revision;
+  seasonSeed=saved.seed??0;
+  garages=structuredClone(saved.garages);
+  results.splice(0,results.length,...saved.results);
+  if (!results.length) return begin();
+  roster();
+  setPhase('workshop');
+  $('mode').textContent='Season · '+results.length+'/'+season.tracks.length+' complete';
+  $('summary').textContent='Next: '+race.track.name;
+  $('clock').textContent='';
+  $('restart').hidden=true;
+  $('next-race').hidden=false;
+  $('next-race').textContent='Race '+(results.length+1)+' →';
+  showScores(championship(results));
+  $('checkpoint').textContent=sessionRecords.has(seasonKey)?'Saved for this session only.':'Season restored.';
+  workshop(0);
+  $('next-race').focus({preventScroll:true});
+});
 $('next-race').addEventListener('click',begin);
 $('restart').addEventListener('click',()=>{
-  if (phase==='finished') results.length=0;
+  if (phase==='finished') {
+    results.length=0;
+    if (cup===season) {
+      revision=undefined;
+      seasonSeed=Math.floor(Math.random()*2**32);
+      garages=garages.map(newGarage);
+      checkpoint();
+    }
+  }
   begin();
 });
 $('pause').addEventListener('click',()=>setPhase('paused'));
 $('resume').addEventListener('click',()=>setPhase('driving'));
 $('setup-again').addEventListener('click',()=>{
   results.length=0;
+  garages=[];
   setPhase('setup');
   roster();
   $('race-type').focus();

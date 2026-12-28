@@ -1,0 +1,3 @@
+# Interchange Cup
+
+Append Evergreen Eight, Tacoma Interchange, Cascade Tunnel and Seattle Spaghetti after the four stock cups. Crossing roads separate collisions, AI avoidance, rendering and progress. Preserve markers under decks. Existing unfinished seasons continue into 20 races. Keep old bests separate. Each driver's first wrench appears on lap one; the second appears on lap two or three. Use random safe locations stable on restart/resume. Missed pickups expire after their lap.
