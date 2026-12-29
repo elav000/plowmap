@@ -3,9 +3,9 @@ import { httpError } from './retry.js';
 
 // County-scoped results establish relevance even when a forecast-zone lookup fails.
 const countyAlerts = 'https://api.weather.gov/alerts/active?zone=WAC033';
-const weatherEvents = new Set(['Flood Advisory', 'Flood Watch', 'Flood Warning', 'Flash Flood Watch', 'Flash Flood Warning','Wind Advisory', 'High Wind Watch', 'High Wind Warning', 'Extreme Wind Warning']);
+const weatherEvents = new Set(['Red Flag Warning', 'Fire Weather Watch', 'Flood Advisory', 'Flood Watch', 'Flood Warning', 'Flash Flood Watch', 'Flash Flood Warning', 'Wind Advisory', 'High Wind Watch', 'High Wind Warning', 'Extreme Wind Warning']);
 const officialAlert = /^https:\/\/api\.weather\.gov\/alerts\/urn:oid:[\w.:-]+$/;
-const officialZone = /^https:\/\/api\.weather\.gov\/zones\/(?:forecast\/WAZ|county\/WAC)\d{3}$/;
+const officialZone = /^https:\/\/api\.weather\.gov\/zones\/(?:(?:forecast|fire)\/WAZ|county\/WAC)\d{3}$/;
 const [[south, west], [north, east]] = regionView.bounds;
 
 function validPolygon(g) {

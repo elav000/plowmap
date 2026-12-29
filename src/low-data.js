@@ -115,13 +115,22 @@ export function createLowDataView({ reports, layers, locationControls, forecastE
         ? alerts.length + " regional alerts in available feeds · nearest first"
         : "Alerts unavailable until a report is fetched.";
     $("low-alert-more").hidden = alerts.length <= alertLimit;
+    const fireSources = reports.sources.filter(source => source.domain === "fire" && selected.has(source.id));
+    $("low-fire").hidden = !fireSources.length;
+    $("low-fire-status").replaceChildren();
+    for (const source of fireSources) appendText($("low-fire-status"), "div", source.name + " · " + layers.fire.coverage(source.id));
+    $("low-fire-list").replaceChildren();
+    for (const row of layers.fire.rows) {
+      if (selected.has(row.id)) addRow($("low-fire-list"), row.name, (row.stale ? "Stale or undated · " : "") + row.detail,
+        row.source + " " + stamp(row.time), row.url);
+    }
     const waterList = $("low-water-list");
     waterList.replaceChildren();
     for (const row of layers.water.rows) {
       if (selected.has(row.id)) addRow(waterList, row.name, row.detail, "King County · " + stamp(row.time));
     }
     $("low-water").hidden = !waterList.childElementCount;
-    const otherSources = reports.sources.filter(source => selected.has(source.id) && !["outages", "alerts"].includes(source.domain));
+    const otherSources = reports.sources.filter(source => selected.has(source.id) && !["outages", "alerts", "fire"].includes(source.domain));
     $("low-other-heading").hidden = !otherSources.length && !forecastEnabled();
     const otherList = $("low-other-status");
     otherList.replaceChildren();

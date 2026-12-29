@@ -63,8 +63,87 @@ async function readImage(file, url) {
   }
 }
 
+// One low-resolution panorama per lane size and theme. No per-frame drawing.
+function setupSkyline(canvas) {
+  const ctx = canvas.getContext("2d");
+  function draw() {
+    const style = getComputedStyle(canvas);
+    const color = key => style.getPropertyValue("--" + key).trim();
+    const sky = color("sky"), horizon = color("horizon"), ridge = color("ridge");
+    const snow = color("cp-chrome-text"), ink = color("cp-chrome");
+    const width = canvas.width = Math.max(1, Math.round(canvas.clientWidth / 2));
+    canvas.height = 26;
+    let seed = 779;
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    function rect(x, y, w, h, fill) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(Math.round(x), Math.round(y), w, h);
+    }
+    rect(0, 0, width, 26, sky);
+    for (let y = 0; y < 24; y += 4) {
+      ctx.globalAlpha = y / 24;
+      rect(0, y, width, 4, horizon);
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < width / 5; i++) {
+      const x = random() * width, y = random() * 13;
+      const r = i % 17 === 0 ? 1 : 0;
+      rect(x - r, y, 1 + r * 2, 1, snow);
+      rect(x, y - r, 1, 1 + r * 2, snow);
+    }
+    const moon = width * (width < 140 ? .83 : .67);
+    for (let y = -5; y <= 5; y++) {
+      const r = Math.round(Math.sqrt(28 - y * y));
+      rect(moon - r, 9 + y, 2 * r + 1, 1, color("moon"));
+      if (document.documentElement.dataset.theme === "dark") rect(moon - r - 3, 8 + y, 2 * r + 1, 1, sky);
+    }
+    const peaks = color("peaks");
+    for (let x = 0; x < width; x++) {
+      rect(x, 14 + Math.sin(x / 12) * 2 + Math.cos(x / 8) * 2 + random(), 1, 23, peaks);
+    }
+    function peak(center, top, radius) {
+      for (let j = -radius; j <= radius; j++) {
+        const x = center + j;
+        const y = Math.round(top + Math.abs(j) / radius * (25 - top) + Math.sin(j * .46) * .7 + random() * .8);
+        rect(x, y, 1, 26, j < 0 ? ridge : horizon);
+        if (y < top + 6 + Math.cos(j * .7) * 2) {
+          rect(x, y, 1, Math.max(1, Math.round((top + 8 - y) * (.4 + random() * .65))), j < 2 ? snow : ridge);
+        }
+        if (j > 0 && j % 6 < 3) rect(x, y + 5, 1, 2, peaks);
+      }
+    }
+    if (width >= 140) peak(width * .8, 7, 40);
+    peak(width * .42, 8, 34);
+    peak(width * .24, 2, Math.min(48, Math.round(width * .33)));
+    for (const [base, fill] of [[22, color("trees")], [24, ink]]) {
+      for (let x = 0; x < width; x += 2 + Math.floor(random() * 4)) {
+        const height = Math.round(2 + random() * 6 + 4 * Math.cos(x / 35) ** 4);
+        for (let y = 0; y < height; y++) {
+          const d = Math.floor((y + 1) / 4);
+          rect(x - d, base - height + y, 2 * d + 1, 1, fill);
+        }
+      }
+    }
+    const fade = Math.min(18, width / 10);
+    for (let x = 0; x < fade; x++) {
+      ctx.globalAlpha = 1 - x / fade;
+      rect(x, 0, 1, 25, sky);
+      rect(width - x - 1, 0, 1, 25, sky);
+    }
+    ctx.globalAlpha = 1;
+    rect(0, 23, width, 3, ink);
+    rect(0, 23, width, 1, ridge);
+    const stripe = color("cp-stripe");
+    for (let x = 0; x < width; x += 17) rect(x, 25, 6, 1, stripe);
+  }
+  new ResizeObserver(draw).observe(canvas);
+  new MutationObserver(draw).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+}
+
 export function setupPlow() {
   const truck = $("pixel-plow");
+  const lane = truck.parentElement;
+  setupSkyline(lane.querySelector("canvas"));
   const unit = truck.querySelector(".plow-unit").cloneNode(true);
   const snow = truck.querySelector(".snow-bank");
   const dialog = $("plow-dialog");
@@ -99,7 +178,7 @@ export function setupPlow() {
 
   function render(initial = false) {
     const animation = truck.getAnimations()[0];
-    const previousFront = truck.getBoundingClientRect().right;
+    const previousFront = truck.getBoundingClientRect().right - lane.getBoundingClientRect().left;
     truck.replaceChildren();
     const leader = presets.get(settings.style);
     // Don't send a separate favicon request to a custom image host.
@@ -128,9 +207,9 @@ export function setupPlow() {
     if (animation) {
       const width = truck.offsetWidth;
       const timing = animation.effect.getTiming();
-      const front = Math.min(innerWidth - 4, Math.max(width, previousFront));
+      const front = Math.min(lane.clientWidth - 2, Math.max(width + 2, previousFront));
       // The CSS delay places time zero at the center, including after a resize.
-      animation.currentTime = initial ? 0 : timing.delay + timing.duration * front / (innerWidth + width);
+      animation.currentTime = initial ? 0 : timing.delay + timing.duration * front / (lane.clientWidth + width);
       updateSpeed();
     }
   }

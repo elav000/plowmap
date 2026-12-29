@@ -1,4 +1,5 @@
 import { loadNwsAlerts, validateNwsAlerts } from "./nws-alerts.js";
+import { fireIds, validateFireFeature } from "./fire.js";
 import { waterReading } from "./water.js";
 import { linkStations } from "./link-stops.js";
 import { httpError } from "./retry.js";
@@ -29,6 +30,8 @@ async function query(layer, fields, options = {}, signal) {
       params.delete("resultOffset");
       if (options.water === "phases") params.set("maxAllowableOffset","0.0001");
     }
+    if (options.summary) params.set("returnGeometry", "false");
+    if (options.simplify) params.set("maxAllowableOffset", "0.001");
     if (options.regional) {
       params.set("geometry", regionalEnvelope);
       params.set("geometryType", "esriGeometryEnvelope");
@@ -44,6 +47,8 @@ async function query(layer, fields, options = {}, signal) {
     if (data.error) throw new Error(data.error.message);
     if (data.type !== "FeatureCollection" || !Array.isArray(data.features)) throw new Error("Unexpected data response");
     if (options.water && (data.exceededTransferLimit || data.properties?.exceededTransferLimit)) throw new Error("Incomplete water report");
+    if (options.fire && (data.exceededTransferLimit || data.properties?.exceededTransferLimit)) throw new Error("Incomplete fire or air report");
+    if (options.summary) for (const feature of data.features) feature.geometry = null;
     validateGeoJSON(data.features);
     // Some ArcGIS services silently repeat the last page when pagination is unsupported.
     if (offset && data.features.length && JSON.stringify(data.features) === previousPage) {
@@ -116,7 +121,21 @@ async function loadRailAlerts(signal) {
 }
 
 const floodService = "https://gismaps.kingcounty.gov/arcgis/rest/services/Hydro/KingCo_flood_info/MapServer/";
+const incidents = "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0";
+const smoke = "https://services2.arcgis.com/C8EMgrsFcRFL6LrL/arcgis/rest/services/NOAA_Satellite_Smoke_Detection_(v1)/FeatureServer/0";
+const airNow = "https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Air_Now_Current_Monitors_PM25/FeatureServer/0";
+function incidentFeed(id, name, category) {
+  return { id, name, interval: 15 * 60000, load: signal => query(incidents,
+    "IncidentName,IncidentTypeCategory,ModifiedOnDateTime_dt,FireOutDateTime,IncidentSize,PercentContained",
+    { regional: true, fire: true, where: "IncidentTypeCategory = '" + category + "' AND FireOutDateTime IS NULL" }, signal) };
+}
 export const feeds = [
+  incidentFeed("wildfires", "NIFC wildfires", "WF"),
+  incidentFeed("burns", "NIFC prescribed burns", "RX"),
+  ...["smoke", "smokeText"].map(id => ({ id, name: "NOAA satellite smoke", interval: 30 * 60000,
+    load: signal => query(smoke, "Density,End_", { regional: true, fire: true, summary: id === "smokeText", simplify: id === "smoke" }, signal) })),
+  { id: "airQuality", name: "EPA AirNow PM2.5 AQI", interval: 30 * 60000,
+    load: signal => query(airNow, "SiteName,ValidTime,PM25_AQI,PM25_Measured,PM25,Status", { regional: true, fire: true }, signal) },
   { id: "riverPhases", name: "King County river phases", interval: 600000, load: signal => query(floodService+"7","*",{water:"phases"},signal) },
   { id: "riverGauges", name: "King County river gauges", interval: 600000, load: signal => query(floodService+"0","*",{water:"gauges"},signal) },
   { id: "railMap", name: "Link routes and stations", load: loadRailMap, interval: 24 * HOUR },
@@ -231,6 +250,9 @@ export function validateFeedData(feedId, value) {
     return value;
   }
   validateGeoJSON(value);
+  if ((fireIds.includes(feedId) || feedId === "smokeText") && !value.every(feature => validateFireFeature(feedId, feature))) {
+    throw new Error("Invalid fire or air report");
+  }
   if (feedId === "riverPhases" || feedId === "riverGauges") {
     if (!value.length || !value.every(({geometry,properties})=>{
       const {name}=waterReading(feedId,properties);

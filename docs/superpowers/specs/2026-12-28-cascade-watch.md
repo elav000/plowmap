@@ -1,0 +1,3 @@
+# Cascade Watch: wildfires and air quality
+
+Use opt-in map layers after Wind & weather. Prefer separate regional ArcGIS queries to a combined hazard score: EPA AirNow PM2.5 AQI points, NOAA HMS satellite smoke polygons, NIFC WFIGS wildfire (WF) and prescribed (RX) points. Exclude out fires. Times mean observed, satellite window end, and record modified respectively. A report is not proof of active burning, an evacuation area, or a ground-level exposure estimate. Provide source links and stale/empty/error status independently. Keep NWS fire weather notices in the alerts list with independent shading. Keep Low data opt-in and omit plume geometry there. No keys, new server dependency, or public deployment.

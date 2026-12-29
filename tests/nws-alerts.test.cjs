@@ -17,6 +17,25 @@ async function load(features, lookup) {
     return lookup(url);
   }});
 }
+test('NWS fire weather notices use the same validation as wind and flood alerts', async () => {
+  const events = ['Red Flag Warning','Fire Weather Watch'];
+  const rows = await load(events.map((event,i) => feature(i,{event},polygon)));
+  assert.deepEqual(rows.map(row => row.event),events);
+});
+
+test('NWS Washington fire zones shade local warnings and failed lookups keep the notice', async () => {
+  const fire = 'https://api.weather.gov/zones/fire/WAZ657';
+  const features = [feature(1,{event:'Red Flag Warning',affectedZones:[fire]})];
+  const rows = await load(features, url => {
+    assert.equal(url,fire);
+    return Response.json({geometry:polygon});
+  });
+  assert.deepEqual(rows[0].geometries,[polygon]);
+  const missing = await load(features, () => new Response(null,{status:503}));
+  assert.equal(missing[0].event,'Red Flag Warning');
+  assert.deepEqual(missing[0].geometries,[]);
+});
+
 test('actual flood products retain warning polygons and text independently of wind', async () => {
   const events=['Flood Watch','Flood Advisory','Flood Warning','Flash Flood Warning','Flash Flood Watch'];
   const rows=await load(events.map((event,i)=>feature(i,{event},polygon)));

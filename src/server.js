@@ -9,7 +9,7 @@ const files = new Map([
   ["src/styles.css", "text/css"], ["index.html", "text/html"], ["snowplow.png", "image/png"],
   ["vendor/leaflet/leaflet.js", "text/javascript"], ["vendor/leaflet/leaflet.css", "text/css"],
   ...["layers-2x", "layers", "marker-icon-2x", "marker-icon", "marker-shadow"].map(name => ["vendor/leaflet/images/" + name + ".png", "image/png"]),
-  ...["app", "plow", "vehicles", "after-hours", "racing", "race-art", "rail", "trains", "link-stops", "cache", "cities", "nws-alerts", "wind", "water", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
+  ...["app", "plow", "vehicles", "after-hours", "racing", "race-art", "rail", "trains", "link-stops", "cache", "cities", "nws-alerts", "wind", "water", "fire", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
     .map(name => ["src/" + name + ".js", "text/javascript"])
 ]);
 
@@ -98,7 +98,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const host = process.env.PLOWMAP_HOST || "127.0.0.1";
   const port = Number(process.env.PLOWMAP_PORT || 8765);
   createServer({ feedIds }).listen(port, host, () => {
-    console.log("King County Roads & Rail listening at http://" + host + ":" + port);
+    console.log("Cascade Watch listening at http://" + host + ":" + port);
     console.log("Shared feeds:", feedIds.join(", ") || "disabled");
   });
 }

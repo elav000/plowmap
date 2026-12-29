@@ -12,7 +12,7 @@ const staticFiles = new Map([
   ['vendor/leaflet/leaflet.css', 'text/css'],
   ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
   ['src/styles.css', 'text/css'],
-  ...['app', 'plow', 'vehicles', 'after-hours', 'racing', 'race-art', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'water', 'feeds', 'reports', 'runtime-config',
+  ...['app', 'plow', 'vehicles', 'after-hours', 'racing', 'race-art', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'water', 'fire', 'feeds', 'reports', 'runtime-config',
     'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => ['src/' + name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
@@ -113,6 +113,8 @@ test('expanded legend receives clicks where it overlaps the zoom controls', asyn
   await mockPublicServices(context, origin, []);
   const page = await context.newPage();
   await page.goto(origin);
+  assert.equal(await page.title(), 'Cascade Watch — King County, Washington');
+  assert.equal(await page.locator('header h1').innerText(), 'Cascade Watch');
   await page.click('#legend-options summary');
   const zoom = page.locator('.leaflet-control-zoom-in');
   const topPanel = () => zoom.evaluate(el => {
@@ -199,7 +201,7 @@ test('legend sections remember layout separately from layer selections and resto
   const toggle = key => section(key).locator('summary').click();
   const pressed = key => page.locator('[data-layer="' + key + '"]').getAttribute('aria-pressed');
   assert.deepEqual(await page.locator('.legend-group details[open] summary .group-name').allTextContents(),
-    ['Road alerts & cameras','Wind & weather','Link light rail','Power outages','Flooding & water','Winter activity']);
+    ['Road alerts & cameras','Wind & weather','Wildfires & air quality','Link light rail','Power outages','Flooding & water','Winter activity']);
   assert.equal(await isOpen('options'), false);
   const localLayout = () => section('local').evaluate(el => ({
     height: el.offsetHeight,
@@ -273,6 +275,64 @@ test('legend sections remember layout separately from layer selections and resto
   await page.setViewportSize({width:1280,height:800});
   await page.waitForFunction(() => !document.querySelector('#legend-winter').open);
   assert.equal(await isOpen('alerts'),true);
+});
+
+test('fire layers are opt-in, independent, persistent and use geometry-free Low data smoke', {timeout:25000}, async t => {
+  const {server,origin} = await startTestServer();
+  t.after(()=>{server.close();server.closeAllConnections();});
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(()=>browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4500);
+  await mockPublicServices(page.context(),origin,[]);
+  const requests = [];
+  const now = Date.now();
+  const day = Math.floor((now - Date.UTC(new Date(now).getUTCFullYear(),0,1))/86400000)+1;
+  const end = new Date(now).getUTCFullYear()+String(day).padStart(3,'0')+' '+new Date(now).toISOString().slice(11,16).replace(':','');
+  await page.route(/(WFIGS_Incident|NOAA_Satellite_Smoke|Air_Now_Current)/, route => {
+    const url = new URL(route.request().url());
+    const smoke = url.pathname.includes('NOAA');
+    const burn = url.searchParams.get('where').includes('RX');
+    const air = url.pathname.includes('Air_Now');
+    requests.push(url);
+    const properties = air ? {SiteName:'Bellevue',PM25_AQI:42,PM25_Measured:1,Status:'Active',ValidTime:now} :
+      smoke ? {Density:'Heavy',End_:end} : {IncidentName:burn?'Valley piles':'Ridge',IncidentTypeCategory:burn?'RX':'WF',ModifiedOnDateTime_dt:now};
+    const geometry = smoke ? {type:'Polygon',coordinates:[[[-122,47.5],[-122,47.6],[-121.9,47.5],[-122,47.5]]]} :
+      {type:'Point',coordinates:[air?-122.1:burn?-121.8:-122,47.6]};
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{type:'FeatureCollection',features:[{type:'Feature',properties,geometry}]}});
+  });
+  await page.goto(origin);
+  await page.click('#fire-panel summary');
+  assert.equal(requests.length,0);
+  await page.check('#show-fireWeather');
+  assert.equal(await page.innerText('#fire-count'), '1 layer');
+  await page.check('#show-airQuality');
+  await page.locator('#fire-list button').filter({hasText:'Bellevue'}).click();
+  assert.match(await page.innerText('.leaflet-popup'),/PM2.5 AQI 42 · Good/);
+  assert.equal(requests.length,1);
+  for (const id of ['smoke','burns','wildfires']) await page.check('#show-'+id);
+  await page.locator('#fire-list button').nth(3).waitFor();
+  assert.match(await page.innerText('#fire-list'),/Prescribed burn record/);
+  assert.match(await page.innerText('#fire-list'),/Reported wildfire/);
+  assert.equal(await page.locator('.fire-badge').count(),3);
+  assert.equal(await page.innerText('#fire-count'), '5 layers');
+  await page.locator('#fire-list button').filter({hasText:'Heavy smoke'}).click();
+  await page.locator('.leaflet-popup').filter({hasText:'not ground-level'}).waitFor();
+  await page.uncheck('#show-burns');
+  assert.doesNotMatch(await page.innerText('#fire-list'),/Valley piles/);
+  await page.evaluate(()=>localStorage.setItem('eastside-winter-roads-providers-v1-low-v2','["smokeText"]'));
+  await page.reload();
+  assert.ok(await page.isChecked('#show-airQuality'));
+  assert.ok(!await page.isChecked('#show-burns'));
+  await page.click('#low-data-toggle');
+  await page.locator('#low-fire-list li').filter({hasText:'Heavy smoke'}).waitFor();
+  assert.ok(requests.some(url => url.searchParams.get('returnGeometry')==='false'));
+  await page.setViewportSize({width:375,height:800});
+  await page.click('#low-data-toggle');
+  if (!await page.isVisible('#mobile-reports-menu')) await page.click('#sidebar-toggle');
+  await page.click('[data-mobile-report=fire-panel]');
+  await page.locator('#fire-list button').filter({hasText:'Bellevue'}).click();
+  assert.match(await page.innerText('.leaflet-popup'),/PM2.5 AQI 42/);
 });
 
 test('flood reports stay distinct from river conditions and modeled wind',async t=>{
@@ -587,7 +647,7 @@ test('wind and road alerts share both lists and expire offline without hiding un
       properties:{AlertID:id,AlertName:name,AlertEndDate:[now-1000,now+30000,null][id]}}))}));
   await page.goto(origin + '/plowmap/');
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
-  const order = ['location-panel','alerts-panel','local-data-panel','rail-panel','outages-panel','water-panel','winter-panel','resources-panel'];
+  const order = ['location-panel','alerts-panel','local-data-panel','fire-panel','rail-panel','outages-panel','water-panel','winter-panel','resources-panel'];
   assert.deepEqual(await page.locator('.sidebar-panel').evaluateAll(nodes => nodes.map(n => n.id)), order);
   assert.deepEqual(await page.locator('[data-mobile-report]').evaluateAll(nodes => nodes.map(n => n.dataset.mobileReport)), order);
   await page.click('#alerts-panel > summary');
@@ -1262,6 +1322,50 @@ test('PSE and Tanner social feeds are opt-in, dismissible and usable even when t
   }
 });
 
+test('camera popup pans into view after delayed image load and a taller refresh', {timeout:20000}, async t => {
+  const {server, origin} = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const context = await browser.newContext({viewport:{width:1500,height:900}});
+  await mockPublicServices(context, origin, []);
+  await context.route('**/KingCo_Road_Alerts/MapServer/3/query?*', route => route.fulfill({
+    headers:{'access-control-allow-origin':'*'},
+    json:{type:'FeatureCollection',features:[{
+      type:'Feature', properties:{Location:'Edge camera',ImageURL:'https://example.com/edge.jpg'},
+      geometry:{type:'Point',coordinates:[-122.1,47.6]}
+    }]}
+  }));
+  const pending = [];
+  await context.route('https://example.com/edge.jpg*', route => { pending.push(route); });
+  const page = await context.newPage();
+  page.setDefaultTimeout(4000);
+  await page.goto(origin);
+  const pin = page.locator('.camera-pin').first();
+  await pin.waitFor();
+  await page.evaluate(async () => {
+    const {map} = await import('/src/app.js');
+    map.setView([47.6,-122.1], 13, {animate:false});
+    map.panBy([0, Math.round(map.getSize().y/2)-220], {animate:false});
+  });
+  await pin.click();
+  for (const height of [180, 320]) {
+    if (height === 320) await page.getByText('Refresh image',{exact:true}).click();
+    await page.getByText('Loading camera image…').waitFor();
+    await page.waitForTimeout(350); // Let the initial Leaflet pan finish before the image arrives.
+    assert.equal(pending.length,1);
+    await pending.shift().fulfill({contentType:'image/svg+xml',
+      body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="'+height+'"><rect width="100%" height="100%"/></svg>'});
+    await page.getByText(/Image fetched/).waitFor();
+    await page.waitForTimeout(400);
+    const frame = await page.locator('#map').boundingBox();
+    const box = await page.locator('.leaflet-popup').boundingBox();
+    assert.ok(box.y >= frame.y, 'camera clipped by '+(frame.y-box.y)+'px');
+    assert.ok(box.y+box.height <= frame.y+frame.height);
+    assert.equal(pending.length,0);
+  }
+});
+
 test('phone layout opens reports and map controls as separate, usable panels', { timeout: 60000 }, async t => {
   const { server, origin } = await startTestServer();
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
@@ -1361,7 +1465,7 @@ test('phone layout opens reports and map controls as separate, usable panels', {
 
   await page.locator('#sidebar-toggle').click();
   assert.equal(await page.locator('#sidebar-toggle').textContent(), '← Maps');
-  assert.equal(await page.locator('#mobile-reports-menu button').count(), 8);
+  assert.equal(await page.locator('#mobile-reports-menu button').count(), 9);
   const alertMenu = page.locator('#mobile-reports-menu button').nth(1);
   assert.match(await alertMenu.innerText(), /Road & weather alerts/);
   await alertMenu.click();
@@ -1618,10 +1722,22 @@ test('header starts with one centered, stationary vehicle and moves only on clic
   assert.equal(await truck.getAttribute('aria-pressed'), 'true');
   assert.equal(await truck.locator('.plow-unit').count(), 1);
   assert.equal((await truck.locator('.snow-bank').boundingBox()).width, 0);
-  for (const width of [1280, 375]) {
+  for (const width of [1280, 761, 320, 375]) {
     await page.setViewportSize({width, height: 800});
-    assert.ok(Math.abs(await center() - width / 2) < 1);
+    const [header, title, lane, refresh, tools] = await Promise.all(
+      ['header','header h1','.plow-lane','#refresh','.pane-tools'].map(selector => page.locator(selector).boundingBox()));
+    assert.ok(title.x + title.width <= lane.x && lane.x + lane.width <= refresh.x, 'lane fits between title and Refresh');
+    assert.ok(title.y >= lane.y && title.y + title.height <= lane.y + lane.height);
+    assert.ok(Math.abs(await center() - (lane.x + lane.width / 2)) < 1);
+    assert.ok(header.height <= 106 && tools.height <= 44, JSON.stringify({width,header,tools}));
   }
+  const skyline = page.locator('.plow-lane canvas');
+  await page.emulateMedia({colorScheme:'light'});
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  const day = await skyline.evaluate(canvas => canvas.toDataURL());
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark', null, {timeout:2000});
+  assert.notEqual(await skyline.evaluate(canvas => canvas.toDataURL()), day);
   await truck.click({button:'right'});
   assert.equal(await page.inputValue('#plow-speed'), '0');
   assert.equal(await page.inputValue('#plow-snow'), '0');
@@ -1919,7 +2035,8 @@ test('garage collections preview and apply unique local sprites, icons and ASCII
   assert.equal(new Set(convoy).size, 4);
   await page.setViewportSize({width:320,height:640});
   const parked = await truck.boundingBox();
-  assert.ok(parked.x >= 0 && parked.x + parked.width <= 320, JSON.stringify(parked));
+  const lane = await page.locator('.plow-lane').boundingBox();
+  assert.ok(parked.x >= lane.x && parked.x + parked.width <= lane.x + lane.width, JSON.stringify({parked,lane}));
   assert.equal(await icon.getAttribute('href'),leader);
   await open();
   assert.equal(await trailers.first().inputValue(),'skyline');

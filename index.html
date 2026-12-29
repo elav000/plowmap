@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>King County Roads &amp; Rail</title>
+  <title>Cascade Watch — King County, Washington</title>
   <link rel="icon" href="snowplow.png">
   <script>
     (() => {
       const param = new URLSearchParams(window.location.search).get("scoutTheme");
-      const theme = param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-      document.documentElement.setAttribute("data-theme", theme);
+      const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+      const setTheme = () => { document.documentElement.dataset.theme = param || (scheme.matches ? "dark" : "light"); };
+      setTheme();
+      if (!param) scheme.addEventListener("change", setTheme);
       // The old Resources shortcut left a fragment that can scroll the sidebar on reload.
       if (location.hash === "#resources") history.replaceState(history.state, "", location.pathname + location.search);
       if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -20,11 +22,13 @@
 </head>
 <body>
   <header>
-    <h1>King County Roads &amp; Rail</h1>
-    <button id="refresh" class="primary">Refresh</button>
-    <div class="plow-lane"><button id="pixel-plow" class="pixel-plow" type="button" aria-pressed="true" aria-label="Start vehicle animation" title="Click to start or right-click to customize"><span class="plow-unit"><img draggable="false" referrerpolicy="no-referrer" src="snowplow.png" width="84" height="36" alt=""><span class="ascii-plow" aria-hidden="true">  ____  __
+    <div class="masthead">
+      <h1>Cascade Watch</h1>
+      <div class="plow-lane"><canvas aria-hidden="true"></canvas><button id="pixel-plow" class="pixel-plow" type="button" aria-pressed="true" aria-label="Start vehicle animation" title="Click to start or right-click to customize"><span class="plow-unit"><img draggable="false" referrerpolicy="no-referrer" src="snowplow.png" width="84" height="36" alt=""><span class="ascii-plow" aria-hidden="true">  ____  __
  |____||__]_|
   O----O   \_&gt;</span></span><span class="snow-bank" aria-hidden="true"></span></button></div>
+      <button id="refresh" class="primary">Refresh</button>
+    </div>
     <div class="pane-tools">
       <button id="sidebar-toggle" class="primary" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Hide pane" title="Hide pane"><span id="sidebar-toggle-icon" aria-hidden="true">◀</span> <span id="sidebar-toggle-label">Hide pane</span></button>
       <button id="sidebar-all" type="button">Collapse all</button>
@@ -39,6 +43,7 @@
         <button type="button" data-mobile-report="location-panel" aria-controls="location-panel"><span>📍 Location <small class="mobile-report-info" data-mobile-info="place-summary"></small></span></button>
         <button type="button" data-mobile-report="alerts-panel" aria-controls="alerts-panel"><span>⚠️ Road &amp; weather alerts <small class="mobile-report-info" data-mobile-info="alert-count"></small></span></button>
         <button type="button" data-mobile-report="local-data-panel" aria-controls="local-data-panel"><span>📷 Weather &amp; Camera <small class="mobile-report-info" data-mobile-info="local-data-counts"></small></span></button>
+        <button type="button" data-mobile-report="fire-panel" aria-controls="fire-panel"><span>🔥 Wildfires &amp; air quality <small class="mobile-report-info" data-mobile-info="fire-count"></small></span></button>
         <button type="button" data-mobile-report="rail-panel"><span>Link light rail <small class="mobile-report-info" data-mobile-info="rail-summary"></small></span></button>
         <button type="button" data-mobile-report="outages-panel" aria-controls="outages-panel"><span>⚡ Power outages <small class="mobile-report-info" data-mobile-info="outages-summary"></small></span></button>
         <button type="button" data-mobile-report="water-panel" aria-controls="water-panel"><span>🌊 Flooding &amp; water <small class="mobile-report-info" data-mobile-info="water-count"></small></span></button>
@@ -97,6 +102,22 @@
             <button class="tab" data-tab="weather" aria-pressed="false">Weather <span id="weather-count"></span></button>
           </div>
           <div id="details" class="list" aria-live="polite"><p class="empty">Loading local feeds…</p></div>
+        </details>
+      </section>
+      <section>
+        <details id="fire-panel" class="sidebar-panel">
+          <summary class="sidebar-summary"><span>Wildfires &amp; air quality</span><span id="fire-count" class="panel-info">Layers off</span></summary>
+          <div class="switches">
+            <label><input id="show-wildfires" type="checkbox"> <span aria-hidden="true">🔥</span> Wildfire reports</label>
+            <label><input id="show-burns" type="checkbox"> <span aria-hidden="true">RX</span> Prescribed burns</label>
+            <label><input id="show-smoke" type="checkbox"> <span aria-hidden="true">☁</span> Satellite smoke aloft</label>
+            <label><input id="show-airQuality" type="checkbox"> <span aria-hidden="true">●</span> PM2.5 air quality</label>
+            <label><input id="show-fireWeather" type="checkbox"> <span aria-hidden="true">⚑</span> Fire weather alerts</label>
+          </div>
+          <p class="note">Points are reports, not fire boundaries or evacuation zones. Smoke overhead may not reach the ground. Missing reports do not mean conditions are safe.</p>
+          <p class="note">NWS fire weather notices appear in Road &amp; weather alerts. Check <a href="https://www.airnow.gov/" target="_blank" rel="noopener">AirNow</a> and <a href="https://www.dnr.wa.gov/Wildfires" target="_blank" rel="noopener">WA DNR</a>.</p>
+          <div id="fire-status" class="note" role="status"></div>
+          <div id="fire-list" class="list"></div>
         </details>
       </section>
       <section>
@@ -249,6 +270,12 @@
         <div id="low-alert-status" class="low-data-source-status"></div>
         <ul id="low-alert-list"></ul>
         <button id="low-alert-more" type="button" hidden>Show more alerts</button>
+        <section id="low-fire" hidden>
+          <h3>Wildfires &amp; air quality</h3>
+          <p class="note">Reported locations, not evacuation zones. Smoke aloft is not measured surface air quality. Missing reports do not indicate safety.</p>
+          <div id="low-fire-status" class="low-data-source-status"></div>
+          <ul id="low-fire-list"></ul>
+        </section>
         <section id="low-water" hidden>
           <h3>Flooding &amp; water</h3>
           <ul id="low-water-list"></ul>
@@ -319,6 +346,21 @@
                 <span class="wind-light">0–14</span> <span class="wind-brisk">15–29</span> <span class="wind-strong">30+</span>
                 <span id="wind-status" role="status"></span>
               </div>
+            </details>
+          </div>
+          <div class="legend-group">
+            <details id="legend-fire" open>
+              <summary><span class="group-name">Wildfires &amp; air quality</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="fire">Show</button>
+              <div class="legend-row">
+                <button type="button" class="legend-item legend-toggle" data-layer="wildfires" aria-pressed="false"><span aria-hidden="true">🔥</span> Wildfires</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="burns" aria-pressed="false"><span aria-hidden="true">RX</span> Prescribed</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="smoke" aria-pressed="false"><span aria-hidden="true">☁</span> Smoke aloft</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="airQuality" aria-pressed="false"><span aria-hidden="true">●</span> PM2.5 AQI</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="fireWeather" aria-pressed="false"><span aria-hidden="true">⚑</span> Fire weather</button>
+              </div>
+              <div id="aqi-key" hidden></div>
+              <div id="smoke-key" hidden>Smoke aloft: darker = denser · dashed = stale</div>
             </details>
           </div>
           <div class="legend-group">

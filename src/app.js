@@ -6,7 +6,7 @@ import { createLocationControls } from "./location.js?v=6";
 import { createReportStore, reportSources } from "./reports.js?v=5";
 import { createProviderControls } from "./providers.js?v=2";
 import { createLowDataView } from "./low-data.js?v=4";
-import { setupPlow } from "./plow.js?v=5";
+import { setupPlow } from "./plow.js?v=6";
 
 const mobileLayout = window.matchMedia("(max-width: 760px)");
 const LOW_DATA_KEY = "eastside-winter-roads-low-data-v1";
@@ -122,6 +122,7 @@ for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
 const sidebarPanels = {
   "location-panel": "eastside-winter-roads-location-panel-v1",
   "alerts-panel": "eastside-winter-roads-alerts-panel-v1",
+  "fire-panel": "cascade-watch-fire-panel-v1",
   "water-panel": "eastside-winter-roads-water-panel-v1",
   "winter-panel": "eastside-winter-roads-winter-panel-v1",
   "layer-settings": "eastside-winter-roads-layer-settings-panel-v1",
@@ -202,7 +203,7 @@ for (const [id] of Object.entries(sidebarPanels)) {
     if (event.target !== panel) return;
     savePanelState(id);
     updateSidebarAll();
-    if ((id === "local-data-panel" || id === "alerts-panel" || id === "water-panel") && panel.open) renderList();
+    if ((id === "local-data-panel" || id === "alerts-panel" || id === "water-panel" || id === "fire-panel") && panel.open) renderList();
   });
 }
 for (const button of document.querySelectorAll("[data-mobile-report]")) {
@@ -345,7 +346,7 @@ const reports = createReportStore({
   feedIds: providerControls.selected(lowDataMode),
   onUpdate(domain) {
     layers.renderDomain(domain);
-    if (["cameras", "alerts", "weather", "water"].includes(domain)) renderList();
+    if (["cameras", "alerts", "weather", "water", "fire"].includes(domain)) renderList();
     scheduleLowDataRender();
   },
   onStatus: updateReportStatus
@@ -410,7 +411,7 @@ function applyProviderSettings() {
   weatherForecast.setPaused(!forecastEnabled() || lowDataMode);
   const refresh = reports.setMode(lowDataMode, providerControls.selected(lowDataMode));
   $("forecast-panel").hidden = !forecastEnabled();
-  for (const domain of ["winter", "cameras", "alerts", "weather", "outages", "rail", "water"]) layers.renderDomain(domain);
+  for (const domain of ["winter", "cameras", "alerts", "weather", "outages", "rail", "water", "fire"]) layers.renderDomain(domain);
   renderList();
   updateReportStatus();
   if (reportsStarted) startOptionalForecast(refresh || (lowDataMode && forecastEnabled() ? reports.refresh() : undefined));
@@ -465,6 +466,19 @@ function renderList() {
     countAlerts(false, alertItems.length - weatherCount) + " road";
   const related = alertItems.filter(item => item.flood).length;
   $("water-count").textContent = related ? related + " flood-related" : "River conditions";
+  $("fire-list").hidden = lowDataMode;
+  if (!lowDataMode) layers.fire.list(center, item => {
+    if (mobileLayout.matches) {
+      toggleSidebar(false);
+      for (const id of mapPanels) $(id).open = false;
+      map.getContainer().focus({ preventScroll: true });
+    }
+    layers.showItem(item, item.id);
+  });
+  else {
+    $("fire-count").textContent = "Low data";
+    $("fire-status").textContent = "Select Low data sources in Providers. Layer switches apply to Maps.";
+  }
   if ($("water-panel").open) layers.water.list(center, item => {
     if (lowDataMode) {
       setLowDataMode(false);
