@@ -3,8 +3,8 @@ import { createFireLayers, fireIds } from "./fire.js";
 import { createWaterLayers, floodRoad } from "./water.js";
 import { createWindLayer } from "./wind.js";
 import { createTrainLayer } from "./trains.js";
-import { createRailLayer } from "./rail.js?v=3";
-import { HOUR, countyAlertPrefix } from "./feeds.js?v=3";
+import { createRailLayer } from "./rail.js?v=4";
+import { HOUR, countyAlertPrefix } from "./feeds.js?v=4";
 import { disabledOutageFeeds, disabledBasemaps } from "./runtime-config.js?v=2";
 
 function setupColors(key, controls, resetId, onChange) {
@@ -67,6 +67,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   });
   const basemaps = { street, osm, aerial, hybrid: L.layerGroup([aerial, labels]), terrain: L.layerGroup([terrain, labels]) };
   for (const name of disabledBasemaps) delete basemaps[name];
+  const defaultBasemap = basemaps.osm ? "osm" : "street";
   const BASEMAP_KEY = "eastside-winter-roads-basemap-v1";
   const basemapSelect = $("basemap-select");
   for (const option of [...basemapSelect.options]) {
@@ -75,14 +76,14 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   let activeBasemap;
 
   function setBasemap(name) {
-    const selected = Object.hasOwn(basemaps, name) ? name : "street";
+    const selected = Object.hasOwn(basemaps, name) ? name : defaultBasemap;
     if (activeBasemap) map.removeLayer(activeBasemap);
     activeBasemap = basemaps[selected];
     if (tilesEnabled) activeBasemap.addTo(map);
     basemapSelect.value = selected;
   }
 
-  try { setBasemap(localStorage.getItem(BASEMAP_KEY)); } catch { setBasemap("street"); }
+  try { setBasemap(localStorage.getItem(BASEMAP_KEY)); } catch { setBasemap(defaultBasemap); }
   basemapSelect.addEventListener("change", () => {
     setBasemap(basemapSelect.value);
     try { localStorage.setItem(BASEMAP_KEY, basemapSelect.value); }
@@ -137,12 +138,18 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     });
   });
   // Keep right-click as a shortcut, with a separate native picker for touch and keyboard.
-  for (const input of document.querySelectorAll(".legend-item .layer-color")) {
-    const layer = input.nextElementSibling;
+  const colorInputs = { rail: "rail-color", pseOutages: "pse-outage-color", tannerOutages: "tanner-outage-color" };
+  for (const [key, id] of Object.entries(colorInputs)) {
+    const layer = document.querySelector('[data-layer="' + key + '"]');
+    const chip = document.createElement("i");
+    chip.className = "color-chip";
+    chip.style.background = "var(" + (outageColorControls[key]?.property || "--cp-rail") + ")";
+    layer.prepend(chip);
     layer.addEventListener("contextmenu", event => {
       event.preventDefault();
-      input.focus();
-      try { input.showPicker?.(); } catch { /* The swatch remains directly accessible. */ }
+      document.querySelector('[data-tool="settings"]').click();
+      $(id).focus();
+      try { $(id).showPicker?.(); } catch { /* Use the focused native color input. */ }
     });
   }
   const ageKeys = ["ageHour", "ageRecent", "ageOlder"];
@@ -151,7 +158,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   ]));
   const redmondUnits = L.layerGroup();
   const alertCategories = ["closed", "reopened", "alerts"];
-  const checkboxKeys = [...fireIds, "fireWeather", "floodAlerts", "riverPhases", "riverGauges", "rail", "plows", "spreaders", "units", "cameras", "weatherAlerts", "wind", "weather", "pseOutages", "tannerOutages"];
+
 
   // Keep the last nonempty selection for each group alongside the visibility
   // flags so a section can be restored even after a reload or global Hide all.
@@ -162,7 +169,10 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     const keys = [...section.querySelectorAll("[data-layer]")].map(item => item.dataset.layer)
       .filter(key => !disabledOutageFeeds.includes(key));
     section.parentElement.hidden = !keys.length;
-    return { id, button, keys, count: section.querySelector(".group-count"),
+    const note = document.createElement("p");
+    note.className = "source-note";
+    section.append(note);
+    return { id, button, keys, note, count: section.querySelector(".group-count"),
       name: section.querySelector(".group-name").textContent };
   });
 
@@ -189,13 +199,70 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   const layerVisibility = loadVisibility();
   for (const id of disabledOutageFeeds) {
     layerVisibility[id] = false;
-    $("show-" + id).disabled = true;
+    document.querySelector('[data-layer="' + id + '"]').hidden = true;
     $(id + "-summary").textContent = "Live data available on the official map.";
-    $(outageColorControls[id].input).closest(".legend-item").hidden = true;
+    $(outageColorControls[id].input).closest("label").hidden = true;
   }
   const allOutagesDisabled = Object.keys(outageColorControls).every(id => disabledOutageFeeds.includes(id));
   if (allOutagesDisabled) {
     $("outages-summary").textContent = "Official maps";
+  }
+
+  // The key shares the existing live scales, never the interactive buttons.
+  const scales = { local: ["wind-key"], water: ["phase-key"], fire: ["aqi-key", "smoke-key"] };
+  const scaleNodes = new Map(Object.values(scales).flat().map(id => [id, $(id)]));
+  const roads = ["countyAlerts", "redmondAlerts", "stateAlerts"];
+  const sources = {
+    closed: roads, reopened: roads, alerts: roads, cameras: ["countyCameras", "redmondCameras", "stateCameras"],
+    weatherAlerts: ["nwsAlerts"], fireWeather: ["nwsAlerts"], floodAlerts: ["nwsAlerts"],
+    rail: ["railMap", "railAlerts"], plows: ["tracks", "redmondRoutes"], spreaders: ["tracks"],
+    units: ["tracks", "redmondPositions"]
+  };
+  let sourceNotes = new Map();
+  function updateSourceNotes(notes) {
+    sourceNotes = notes;
+    for (const { id, keys, note } of legendSections) {
+      const keyNote = $("key-" + id);
+      const ids = new Set(keys.filter(key => layerVisibility[key]).flatMap(key => sources[key] || [key]));
+      const messages = [...ids].map(source => notes.get(source)).filter(Boolean);
+      // Routine empty results belong in the key, not between visibility controls.
+      note.textContent = messages.filter(message => !message.endsWith(" · 0 reported")).join(" · ");
+      if (keyNote) keyNote.textContent = messages.join(" · ");
+    }
+  }
+  function renderKey() {
+    const content = document.createDocumentFragment();
+    for (const { id, keys, name } of legendSections) {
+      const visible = keys.filter(key => layerVisibility[key] &&
+        (!ageKeys.includes(key) || layerVisibility.plows || layerVisibility.spreaders));
+      if (!visible.length) continue;
+      const heading = document.createElement("h3");
+      heading.textContent = name;
+      content.append(heading);
+      for (const key of visible) {
+        const row = document.createElement("div");
+        row.className = "key-row";
+        const button = document.querySelector('[data-layer="' + key + '"]');
+        for (const node of button.childNodes) row.append(node.cloneNode(true));
+        if (key === "rail") for (const line of [1, 2]) {
+          const badge = document.createElement("b");
+          badge.style.borderBottom = "4px solid var(--cp-train-" + line + ")";
+          badge.textContent = line + " Line";
+          row.append(badge);
+        }
+        content.append(row);
+      }
+      for (const scale of scales[id] || []) content.append(scaleNodes.get(scale));
+      const note = document.createElement("p");
+      note.className = "source-note";
+      note.id = "key-" + id;
+      content.append(note);
+    }
+    if (!content.childNodes.length) content.append("No map layers enabled. Open Layers to turn them on.");
+    // Retain scales for disabled groups so their data can update while hidden.
+    for (const node of scaleNodes.values()) if (!content.contains(node)) content.append(node);
+    $("map-key").replaceChildren(content);
+    updateSourceNotes(sourceNotes);
   }
 
   function applyLayerVisibility(persist = false) {
@@ -216,10 +283,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
         else groups[category].removeLayer(group);
       }
     }
-    for (const key of checkboxKeys) $("show-" + key).checked = layerVisibility[key];
-    const enabledAlerts = alertCategories.filter(key => layerVisibility[key]).length;
-    $("show-alerts").checked = enabledAlerts === alertCategories.length;
-    $("show-alerts").indeterminate = enabledAlerts > 0 && enabledAlerts < alertCategories.length;
+    renderKey();
     document.querySelectorAll("[data-layer]").forEach(button => {
       button.setAttribute("aria-pressed", String(layerVisibility[button.dataset.layer]));
     });
@@ -228,7 +292,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     for (const { id, button, keys, count, name } of legendSections) {
       const selected = keys.filter(key => layerVisibility[key]);
       if (selected.length) selections[id] = selected;
-      count.textContent = selected.length + "/" + keys.length;
+      count.textContent = selected.length + " of " + keys.length + " on";
       button.textContent = selected.length ? "Hide" : "Show";
       button.setAttribute("aria-label", button.textContent + " " + name + " layers");
     }
@@ -252,13 +316,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     }
     applyLayerVisibility(true);
   }
-  for (const key of checkboxKeys) {
-    $("show-" + key).addEventListener("change", event => setLayer(key, event.target.checked));
-  }
-  $("show-alerts").addEventListener("change", event => {
-    for (const key of alertCategories) layerVisibility[key] = event.target.checked;
-    applyLayerVisibility(true);
-  });
+
   document.querySelectorAll(".legend-toggle").forEach(button => button.addEventListener("click", () => {
     const key = button.dataset.layer;
     setLayer(key, !layerVisibility[key]);
@@ -881,7 +939,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
       }
       if (!report) {
         summary.textContent = !reports.activeFeedIds.includes(provider.id) ? "Disabled in Providers" : failures.has(provider.id) ? "Feed unavailable" : "Checking outage feed…";
-        counts.push(provider.short + " —");
+        counts.push(provider.short + (!reports.activeFeedIds.includes(provider.id) ? " off" : failures.has(provider.id) ? " unavailable" : " pending"));
         continue;
       }
       const reportTime = outageReportTime(report.updatedAt);
@@ -890,7 +948,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
       counts.push(provider.short + " " + report.outages.length);
       summary.textContent = report.outages.length.toLocaleString() + " reported outages in region · " +
         (completeCounts ? customers.toLocaleString() + " customers affected · " : "") + reportTime +
-        (provider.id === "pseOutages" ? " · Public mirror" : "") + (failures.has(provider.id) ? " · Cached" : "");
+        (provider.id === "pseOutages" ? " · Third-party mirror" : "") + (failures.has(provider.id) ? " · Cached" : "");
       for (const item of report.outages) {
         const title = outageTitle(provider, item);
         const details = () => outagePopup(provider, item, report.updatedAt);
@@ -1082,7 +1140,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     }
   });
   return {
-    wind, water, fire,
+    wind, water, fire, updateSourceNotes,
     setTrainsEnabled: createTrainLayer(map, groups.rail, resizableMarker, () => markerSize / 100),
     renderDomain, showRail, showItem, showOutage, distanceToAlert, alertDistanceLabel, formatDistance, setTilesEnabled,
     get cameraItems() { return cameraItems; },

@@ -89,7 +89,7 @@ export function createRailLayer(map, group, reports, feedData, onAlertChange) {
         route.bindPopup(() => popup("Link light rail", [properties.DESCRIPTION, "Sound Transit · Seattle GIS"])).addTo(group);
       }
     }
-    select.replaceChildren(new Option("Show station on map…", ""));
+    select.replaceChildren(new Option("Show station on full map…", ""));
     for (const name of [...stations.keys()].sort()) {
       select.add(new Option(name + " · " + linesByStation.get(name).join(" & "), name));
     }
@@ -125,7 +125,7 @@ export function createRailLayer(map, group, reports, feedData, onAlertChange) {
     for (const button of lineButtons) {
       const line = Number(button.dataset.railLine);
       const count = warnings.filter(item => item.lineWide?.includes(line)).length;
-      button.textContent = "Show " + line + " Line" + (count ? " · ⚠️ " + count : "");
+      button.textContent = "Show " + line + " Line on full map" + (count ? " · ⚠️ " + count : "");
       button.title = warnings.filter(item => item.lineWide?.includes(line)).map(item => item.title).join("\n");
     }
     const status = [];

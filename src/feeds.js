@@ -141,7 +141,7 @@ export const feeds = [
   { id: "railMap", name: "Link routes and stations", load: loadRailMap, interval: 24 * HOUR },
   { id: "nwsAlerts", name: "National Weather Service", load: loadNwsAlerts },
   { id: "railAlerts", name: "Sound Transit service alerts", load: loadRailAlerts },
-  { id: "pseOutages", name: "PSE outages", load: signal => powerOutageFeeds.loadPse(regionView.bounds, signal) },
+  { id: "pseOutages", name: "PSE outages · third-party mirror", load: signal => powerOutageFeeds.loadPse(regionView.bounds, signal) },
   { id: "tannerOutages", name: "Tanner Electric outages", load: signal => powerOutageFeeds.loadTanner(regionView.bounds, signal) },
   {
     id: "tracks", name: "County winter tracks",

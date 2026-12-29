@@ -2,7 +2,9 @@
 
 Check which roads crews have plowed or treated in King County, Washington. Find Link light rail stations and service alerts, or explore closures, traffic cameras, weather forecasts and power outages on one map, or read nearby reports in **Low data** mode.
 
-![Redmond and nearby cities with blue plow tracks, road closures, reopened roads and the map legend](docs/screenshots/map.png)
+![Cascade Watch in Midnight Summit mode with Redmond cameras, Link light rail and the Map First Layers panel](docs/screenshots/map.png)
+
+*Map © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The screenshot shows conditions at capture time, not live reports.*
 
 ## Getting started
 
@@ -16,21 +18,21 @@ npm start
 
 Open [localhost:8765](http://localhost:8765) and leave the terminal running. Press **Ctrl+C** to stop the server.
 
-1. Open **Location** and enter a King County street address or city, or choose **Locate me**. On a phone, open **Reports** first.
+1. Open **Reports → Location** and enter a King County street address or city, or use the navigation arrow above zoom to locate yourself.
 2. Pan and zoom to your area, then choose **Save view** to start there next time.
-3. Use **Legend** to show or hide map layers. Collapse a section to save space without changing the map. Use **Hide** or **Show** inside an expanded section to toggle its layers without losing your selections. Sections start expanded and remember their layout separately on desktop and mobile. Use **Providers** to choose which feeds the app downloads. The map and low-data view remember separate selections.
+3. Use **Layers** to show or hide map layers. **Legend** explains the symbols currently enabled. Collapse a section to save space without changing the map. Use **Hide** or **Show** inside an expanded section to toggle its layers without losing your selections. Sections start expanded and remember their layout separately on desktop and mobile. Use **Settings → Providers** to choose which feeds the app downloads. The map and low-data view remember separate selections.
 
 Click a train to see its line and when Sound Transit last reported its position. Static hosting without the [train endpoint](GUIDE.md#live-trains) still supports routes and alerts.
 
-Select **Wind** in the legend to see modeled wind from Open-Meteo. Arrows point downwind; **12 G28** means 12 mph with gusts to 28 mph. **Weather → Wind** shows the hourly forecast, with the direction wind comes from. WSDOT station reports are observations, not the model. Readings stay anchored to named places around King County. Zoom in for more locations, or select a reading for direction, gusts and model time. The layer reuses readings for 15 minutes, uses the Open-Meteo forecast provider and pauses in Low data.
+Select **Wind speeds & gusts** in **Layers** to see modeled wind from Open-Meteo. Arrows point downwind; **12 G28** means 12 mph with gusts to 28 mph. **Weather → Wind** shows the hourly forecast, with the direction wind comes from. WSDOT station reports are observations, not the model. Readings stay anchored to named places around King County. Zoom in for more locations, or select a reading for direction, gusts and model time. The layer reuses readings for 15 minutes, uses the Open-Meteo forecast provider and pauses in Low data.
 
-**Road & weather alerts**, just below **Location**, includes National Weather Service wind advisories, watches and warnings for King County. Toggle **Weather alerts** in the legend to hide the shading without hiding the list. A missing boundary means the affected area cannot be mapped, not that you are outside it. Alerts with official end times expire even offline. Estimated reopening times do not confirm that a road has reopened.
+**Road & weather alerts**, just below **Location**, includes National Weather Service wind advisories, watches and warnings for King County. Toggle **Wind alerts** in **Layers** to hide the shading without hiding the list. A missing boundary means the affected area cannot be mapped, not that you are outside it. Alerts with official end times expire even offline. Estimated reopening times do not confirm that a road has reopened.
 
 Open **Link light rail** to fit the 1 or 2 Line on the map, jump to a station or check service alerts. The header plow starts parked. Click to start or pause it, or right-click while parked to swap it for a train.
 
 ## Using a slow connection
 
-Choose **Low data** to skip map tiles and see outages within 10 miles of your saved view or map center, followed by road and weather alerts sorted by distance. Select **View on map** to open an outage’s details.
+Choose **Low data** in Reports or Settings to skip map tiles and see outages within 10 miles of your saved view or map center, followed by road and weather alerts sorted by distance. Select **View on map** to open an outage’s details.
 
 In this mode, use **Locate me** or pick a built-in city under **Location**. Address and community searches require the full map.
 
@@ -38,7 +40,7 @@ If you lose internet access, keep the local server running and use the same brow
 
 ![Low data view with a sample outage, estimated restoration time, View on map button and nearby road alerts](docs/screenshots/low-data.png)
 
-*Both screenshots use sample outage data.*
+*The Low data screenshot uses sample outage data.*
 
 ## Learn more
 

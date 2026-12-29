@@ -9,9 +9,25 @@
     (() => {
       const param = new URLSearchParams(window.location.search).get("scoutTheme");
       const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-      const setTheme = () => { document.documentElement.dataset.theme = param || (scheme.matches ? "dark" : "light"); };
+      const key = "cascade-watch-theme";
+      let choice;
+      try { choice = localStorage.getItem(key); } catch { /* Session only. */ }
+      if (!["dark", "light"].includes(choice)) choice = "system";
+      const setTheme = () => {
+        document.documentElement.dataset.theme = ["light", "dark"].includes(param) ? param :
+          choice === "system" ? (scheme.matches ? "dark" : "light") : choice;
+      };
       setTheme();
-      if (!param) scheme.addEventListener("change", setTheme);
+      scheme.addEventListener("change", setTheme);
+      document.addEventListener("DOMContentLoaded", () => {
+        const select = document.getElementById("theme");
+        select.value = choice;
+        select.onchange = () => {
+          choice = select.value;
+          try { localStorage.setItem(key, choice); } catch { /* Session only. */ }
+          setTheme();
+        };
+      });
       // The old Resources shortcut left a fragment that can scroll the sidebar on reload.
       if (location.hash === "#resources") history.replaceState(history.state, "", location.pathname + location.search);
       if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -27,18 +43,247 @@
       <div class="plow-lane"><canvas aria-hidden="true"></canvas><button id="pixel-plow" class="pixel-plow" type="button" aria-pressed="true" aria-label="Start vehicle animation" title="Click to start or right-click to customize"><span class="plow-unit"><img draggable="false" referrerpolicy="no-referrer" src="snowplow.png" width="84" height="36" alt=""><span class="ascii-plow" aria-hidden="true">  ____  __
  |____||__]_|
   O----O   \_&gt;</span></span><span class="snow-bank" aria-hidden="true"></span></button></div>
-      <button id="refresh" class="primary">Refresh</button>
+      <button id="health" data-tool="health" aria-controls="dock" aria-expanded="false" aria-live="polite">Checking</button>
+      <button id="refresh" class="primary" aria-label="Refresh"><span>Refresh</span></button>
     </div>
-    <div class="pane-tools">
-      <button id="sidebar-toggle" class="primary" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Hide pane" title="Hide pane"><span id="sidebar-toggle-icon" aria-hidden="true">◀</span> <span id="sidebar-toggle-label">Hide pane</span></button>
-      <button id="sidebar-all" type="button">Collapse all</button>
-      <button id="low-data-toggle" type="button" aria-pressed="false">Low data</button>
-      <button id="providers-toggle" type="button" aria-haspopup="dialog">Providers</button>
-    </div>
-    <span id="last-check" class="status" aria-live="polite">Connecting to public feeds…</span>
   </header>
   <main>
-    <aside id="sidebar" aria-label="Map controls">
+    <div class="map-wrap">
+      <div id="map" aria-label="Interactive map of winter road activity"></div>
+      <div id="low-data-view" class="low-data-view" hidden>
+        <h2>Low data</h2>
+        <p id="low-data-context">Map location</p>
+        <p id="low-data-status" role="status">Loading stored reports…</p>
+        <p id="low-location-status" class="note" role="status"></p>
+        <div class="low-data-actions"><button id="low-locate" type="button">Locate me</button> <button id="low-data-full-map" type="button">Open full map</button> <button id="low-data-alerts-jump" type="button">Alerts ↓</button></div>
+        <h3>⚡ Nearby outages</h3>
+        <p id="low-outage-summary" class="note"></p>
+        <div id="low-outage-status" class="low-data-source-status"></div>
+        <ul id="low-outage-list"></ul>
+        <button id="low-outage-more" type="button" hidden>Show more outages</button>
+        <h3 id="low-alert-heading">⚠️ Road and weather alerts</h3>
+        <p id="low-alert-summary" class="note"></p>
+        <div id="low-alert-status" class="low-data-source-status"></div>
+        <ul id="low-alert-list"></ul>
+        <button id="low-alert-more" type="button" hidden>Show more alerts</button>
+        <section id="low-fire" hidden>
+          <h3>Wildfires &amp; air quality</h3>
+          <p class="note">Reported locations, not evacuation zones. Smoke aloft is not measured surface air quality. Missing reports do not indicate safety.</p>
+          <div id="low-fire-status" class="low-data-source-status"></div>
+          <ul id="low-fire-list"></ul>
+        </section>
+        <section id="low-water" hidden>
+          <h3>Flooding &amp; water</h3>
+          <ul id="low-water-list"></ul>
+        </section>
+        <h3 id="low-other-heading" hidden>Other selected reports</h3>
+        <div id="low-other-status" class="low-data-source-status"></div>
+      </div>
+      <div class="map-top-actions">
+        <button type="button" id="map-locate" aria-label="Center map on my location" title="Center map on my location">
+          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M21.6 2.4 14 22l-3.2-8.8L2 10z"/>
+          </svg>
+        </button>
+        <span id="map-location-status" role="status"></span>
+      </div>
+      <nav id="tools" aria-label="Map tools">
+        <button id="sidebar-toggle" data-tool="reports" aria-controls="dock" aria-expanded="false">Reports</button>
+        <button data-tool="layers" aria-controls="dock" aria-expanded="false">Layers</button>
+        <button data-tool="legend" aria-controls="dock" aria-expanded="false">Legend</button>
+        <button data-tool="weather" aria-controls="dock" aria-expanded="false">Weather</button>
+        <button data-tool="settings" aria-controls="dock" aria-expanded="false">Settings</button>
+      </nav>
+    </div>
+    <aside id="dock" aria-labelledby="dock-title" hidden>
+      <div class="dock-bar"><h2 id="dock-title"></h2><button id="dock-close" aria-label="Close panel">×</button></div>
+      <div data-pane="layers" id="legend-panel" hidden>
+        <div class="legend-body">
+          <button id="legend-all" type="button">Hide all</button>
+          <p class="note">Hidden layers can pause updates. Enable sources in Settings → Providers.</p>
+          <div class="legend-group">
+            <details id="legend-alerts" open>
+              <summary><span class="group-name">Road alerts &amp; cameras</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="alerts">Hide</button>
+              <div class="legend-row">
+                <button type="button" class="legend-item legend-toggle" data-layer="closed" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⛔</span><i class="closure-swatch"></i> Closed</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="reopened" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">✅</span> Reopened</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="alerts" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⚠️</span> Road alert</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>
+              </div>
+            </details>
+          </div>
+          <div class="legend-group">
+            <details id="legend-local" open>
+              <summary><span class="group-name">Wind &amp; weather</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="local">Hide</button>
+              <div class="legend-row">
+                <button type="button" class="legend-item legend-toggle" data-layer="weatherAlerts" aria-pressed="true"><i class="wind-swatch"></i> Wind alerts</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="weather" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather station</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="wind" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">➜</span> Wind speeds &amp; gusts</button>
+              </div>
+              <div id="wind-key" hidden>
+                <div>Wind → blowing toward · G = gusts · mph</div>
+                <span class="wind-light">0–14</span> <span class="wind-brisk">15–29</span> <span class="wind-strong">30+</span>
+                <span id="wind-status" role="status"></span>
+              </div>
+            </details>
+          </div>
+          <div class="legend-group">
+            <details id="legend-fire" open>
+              <summary><span class="group-name">Wildfires &amp; air quality</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="fire">Show</button>
+              <div class="legend-row">
+                <button type="button" class="legend-item legend-toggle" data-layer="wildfires" aria-pressed="false"><span aria-hidden="true">🔥</span> Wildfires</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="burns" aria-pressed="false"><span aria-hidden="true">RX</span> Prescribed</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="smoke" aria-pressed="false"><span aria-hidden="true">☁</span> Smoke aloft</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="airQuality" aria-pressed="false"><span aria-hidden="true">●</span> PM2.5 AQI</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="fireWeather" aria-pressed="false"><span aria-hidden="true">⚑</span> Fire weather</button>
+              </div>
+              <div id="aqi-key" hidden></div>
+              <div id="smoke-key" hidden>Smoke aloft: darker = denser · dashed = stale</div>
+            </details>
+          </div>
+          <div class="legend-group">
+            <details id="legend-rail" open>
+              <summary><span class="group-name">Link light rail</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="rail">Hide</button>
+              <div class="legend-row">
+                <span class="legend-item">
+                  <button type="button" class="legend-toggle" data-layer="rail" aria-pressed="true">Routes &amp; stations</button>
+                </span>
+              </div>
+            </details>
+          </div>
+          <div class="legend-group">
+            <details id="legend-outages" open>
+              <summary><span class="group-name">Power outages</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="outages">Hide</button>
+              <div class="legend-row">
+                <span class="legend-item">
+                  <button type="button" class="legend-toggle" data-layer="pseOutages" aria-pressed="true">PSE outages</button>
+                </span>
+                <span class="legend-item">
+                  <button type="button" class="legend-toggle" data-layer="tannerOutages" aria-pressed="true">Tanner outages</button>
+                </span>
+              </div>
+            </details>
+          </div>
+          <div class="legend-group">
+            <details id="legend-water" open>
+              <summary><span class="group-name">Flooding &amp; water</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="water">Hide</button>
+              <div class="legend-row">
+                <button type="button" class="legend-item legend-toggle" data-layer="floodAlerts" aria-pressed="true"><i class="flood-swatch"></i> Flood alerts</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="riverPhases" aria-pressed="false"><span aria-hidden="true">〰</span> River phases</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="riverGauges" aria-pressed="false"><span class="gauge-key" aria-hidden="true">●</span> Gauges</button>
+              </div>
+              <div id="phase-key" hidden></div>
+            </details>
+          </div>
+          <div class="legend-group">
+            <details id="legend-winter" open>
+              <summary><span class="group-name">Winter activity</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="winter">Hide</button>
+              <div class="legend-row">
+                <button type="button" class="legend-item legend-toggle" data-layer="plows" aria-pressed="true"><i class="swatch"></i> Plowed</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="spreaders" aria-pressed="true"><i class="swatch spreader"></i> Treated</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="units" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">🚚</span> Last position</button>
+              </div>
+              <div class="legend-row">
+                <button type="button" class="legend-item legend-toggle" data-layer="ageHour" aria-pressed="true"><i class="age-line"></i> Last hour</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="ageRecent" aria-pressed="true"><i class="age-line age-mid"></i> 1–3 hours</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="ageOlder" aria-pressed="true"><i class="age-line age-old"></i> 3–12 hours</button>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+      <div data-pane="legend" hidden>
+        <p class="note">Enabled layers only. Missing reports don’t mean conditions are safe.</p>
+        <div id="map-key"></div>
+      </div>
+      <div data-pane="weather" hidden>
+        <p id="forecast-off" hidden>Forecast off. Choose Providers in Settings to enable it.</p>
+        <div id="forecast-panel">
+          <strong id="forecast-current"></strong>
+        <div class="forecast-body">
+          <p id="forecast-location" class="forecast-location">Map location</p>
+          <p id="forecast-status" class="forecast-note" role="status">Loading forecast…</p>
+          <p id="forecast-wind" hidden></p>
+          <div class="forecast-ranges" role="group" aria-label="Forecast range">
+            <button type="button" data-forecast-range="hourly" aria-pressed="true">Hourly</button>
+            <button type="button" data-forecast-range="wind" aria-pressed="false">Wind</button>
+            <button type="button" data-forecast-range="1" aria-pressed="false">1 day</button>
+            <button type="button" data-forecast-range="5" aria-pressed="false">5 days</button>
+            <button type="button" data-forecast-range="10" aria-pressed="false">10 days</button>
+          </div>
+          <p id="forecast-empty" class="forecast-note" hidden></p>
+          <div id="forecast-hours" hidden>
+            <p id="forecast-caption" class="forecast-caption">Hourly precipitation forecast</p>
+            <table class="forecast-table">
+              <thead><tr><th id="forecast-by">By</th><th>Chance</th><th>Precip.</th><th>Snow</th></tr></thead>
+              <tbody id="forecast-rows"></tbody>
+            </table>
+          </div>
+          <button id="forecast-locate">📍 Use my location</button>
+          <p class="forecast-note">Forecast by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
+        </div>
+        </div>
+      </div>
+      <div data-pane="settings" id="settings" hidden>
+        <label>Appearance
+          <select id="theme"><option value="system">System</option><option value="light">Evergreen Pass</option><option value="dark">Midnight Summit</option></select>
+        </label>
+        <label>Map style
+      <select id="basemap-select" aria-label="Map style" title="Map style">
+        <option value="street">Street</option>
+        <option value="osm" selected>OpenStreetMap</option>
+        <option value="aerial">Aerial</option>
+        <option value="hybrid">Hybrid</option>
+        <option value="terrain">Terrain</option>
+      </select>
+        </label>
+            <div class="marker-size-control">
+              <label for="marker-size">Icon size <output id="marker-size-value" for="marker-size">80%</output></label>
+              <input id="marker-size" type="range" min="60" max="150" step="5" value="80">
+            </div>
+
+          <label class="startup-control" for="startup-mode">Open map at
+            <select id="startup-mode">
+              <option value="last">Last map view</option>
+              <option value="county">King County overview</option>
+              <option value="saved" disabled>Saved view</option>
+              <option value="location">My location</option>
+            </select>
+          </label>
+
+        <div class="actions">
+      <button id="providers-toggle" type="button" aria-haspopup="dialog">Providers</button>
+          <button data-mode>Low data</button>
+        </div>
+        <h3>Rail &amp; outage colors</h3>
+        <label><input type="color" class="layer-color" id="rail-color" value="#7941ad" title="Change route and station color" aria-label="Route and station color"> Route and station color</label>
+        <label><input id="train-1-color" class="layer-color" type="color" value="#007655" aria-label="1 Line train color" title="Change 1 Line train color"> 1 Line train color</label>
+        <label><input id="train-2-color" class="layer-color" type="color" value="#1751aa" aria-label="2 Line train color" title="Change 2 Line train color"> 2 Line train color</label>
+        <label><input id="pse-outage-color" class="layer-color" type="color" value="#783ac7" title="Change PSE outage color" aria-label="PSE outage color"> PSE outage color</label>
+        <label><input id="tanner-outage-color" class="layer-color" type="color" value="#eba522" title="Change Tanner outage color" aria-label="Tanner outage color"> Tanner outage color</label>
+              <button id="reset-train-colors" class="color-reset" type="button" hidden>Reset rail colors</button>
+              <button id="reset-outage-colors" class="color-reset" type="button" hidden>Reset outage colors</button>
+      </div>
+      <div data-pane="health" hidden>
+        <p id="last-check" role="status"></p>
+          <p id="cache-status" class="note" role="status" hidden></p>
+          <p id="feed-issues" role="status" hidden></p>
+        <p class="note">Report feeds are checked every five minutes. Sources publish on different schedules. Forecast, modeled wind and live trains have separate status.</p>
+        <button id="retry">Retry reports</button>
+        <ul id="feed-status"></ul>
+      </div>
+      <div id="sidebar" data-pane="reports" hidden>
+        <div class="actions">
+      <button id="sidebar-all" type="button">Collapse all</button>
+      <button id="low-data-toggle" type="button">Low data</button>
+        </div>
       <nav id="mobile-reports-menu" class="mobile-reports-menu" aria-label="Reports" hidden>
         <button type="button" data-mobile-report="location-panel" aria-controls="location-panel"><span>📍 Location <small class="mobile-report-info" data-mobile-info="place-summary"></small></span></button>
         <button type="button" data-mobile-report="alerts-panel" aria-controls="alerts-panel"><span>⚠️ Road &amp; weather alerts <small class="mobile-report-info" data-mobile-info="alert-count"></small></span></button>
@@ -71,14 +316,6 @@
             <button id="save-view">Save view</button>
             <button id="restore-view" disabled>Saved view</button>
           </div>
-          <label class="startup-control" for="startup-mode">Open map at
-            <select id="startup-mode">
-              <option value="last">Last map view</option>
-              <option value="county">King County overview</option>
-              <option value="saved" disabled>Saved view</option>
-              <option value="location">My location</option>
-            </select>
-          </label>
           <p id="location-status" class="note" role="status">Search a city, use your location, or pan and zoom to save a view.</p>
         </details>
       </section>
@@ -107,13 +344,6 @@
       <section>
         <details id="fire-panel" class="sidebar-panel">
           <summary class="sidebar-summary"><span>Wildfires &amp; air quality</span><span id="fire-count" class="panel-info">Layers off</span></summary>
-          <div class="switches">
-            <label><input id="show-wildfires" type="checkbox"> <span aria-hidden="true">🔥</span> Wildfire reports</label>
-            <label><input id="show-burns" type="checkbox"> <span aria-hidden="true">RX</span> Prescribed burns</label>
-            <label><input id="show-smoke" type="checkbox"> <span aria-hidden="true">☁</span> Satellite smoke aloft</label>
-            <label><input id="show-airQuality" type="checkbox"> <span aria-hidden="true">●</span> PM2.5 air quality</label>
-            <label><input id="show-fireWeather" type="checkbox"> <span aria-hidden="true">⚑</span> Fire weather alerts</label>
-          </div>
           <p class="note">Points are reports, not fire boundaries or evacuation zones. Smoke overhead may not reach the ground. Missing reports do not mean conditions are safe.</p>
           <p class="note">NWS fire weather notices appear in Road &amp; weather alerts. Check <a href="https://www.airnow.gov/" target="_blank" rel="noopener">AirNow</a> and <a href="https://www.dnr.wa.gov/Wildfires" target="_blank" rel="noopener">WA DNR</a>.</p>
           <div id="fire-status" class="note" role="status"></div>
@@ -123,7 +353,6 @@
       <section>
         <details id="rail-panel" class="sidebar-panel">
           <summary class="sidebar-summary"><span>Link light rail</span><span id="rail-summary" class="panel-info collapsed-only">—</span></summary>
-          <label><input type="checkbox" id="show-rail" checked> Routes, stations and trains</label>
           <p class="note"><a href="https://www.soundtransit.org/1" target="_blank" rel="noopener">1 Line</a> · Lynnwood – Federal Way<br>
             <a href="https://www.soundtransit.org/2" target="_blank" rel="noopener">2 Line</a> · Lynnwood – Downtown Redmond</p>
           <div class="rail-actions">
@@ -140,14 +369,14 @@
       <section>
         <details id="outages-panel" class="sidebar-panel">
           <summary class="sidebar-summary"><span>Power outages</span><span id="outages-summary" class="panel-info collapsed-only">—</span></summary>
-          <label><input id="show-pseOutages" type="checkbox" checked><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> Puget Sound Energy</label>
+          <label><i class="outage-swatch pse-outage-swatch" aria-hidden="true"></i> Puget Sound Energy</label>
           <p id="pseOutages-summary" class="note">Checking outage feed…</p>
-          <p class="note"><a href="https://www.pse.com/en/outage/outage-map/" target="_blank" rel="noopener">Official PSE outage map</a> · <a href="https://github.com/richardsondev/pse-outages" target="_blank" rel="noopener">Public data mirror</a></p>
+          <p class="note"><a href="https://www.pse.com/en/outage/outage-map/" target="_blank" rel="noopener">Official PSE outage map</a> · <a href="https://github.com/richardsondev/pse-outages" target="_blank" rel="noopener">Third-party data mirror</a></p>
           <button class="note social-feeds" type="button" aria-haspopup="dialog" aria-controls="updates-dialog"
             aria-label="Puget Sound Energy Social feeds" data-utility="Puget Sound Energy"
             data-facebook="pugetsoundenergy" data-x="PSETalk">Social feeds</button>
           <hr>
-          <label><input id="show-tannerOutages" type="checkbox" checked><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner Electric</label>
+          <label><i class="outage-swatch tanner-outage-swatch" aria-hidden="true"></i> Tanner Electric</label>
           <p id="tannerOutages-summary" class="note">Checking outage feed…</p>
           <p class="note"><a href="https://tannerelectric.outagemap.coop/#/" target="_blank" rel="noopener">Official Tanner outage map</a></p>
           <button class="note social-feeds" type="button" aria-haspopup="dialog" aria-controls="updates-dialog"
@@ -158,11 +387,6 @@
       <section>
         <details id="water-panel" class="sidebar-panel">
           <summary class="sidebar-summary"><span>Flooding &amp; water</span><span id="water-count" class="panel-info">—</span></summary>
-          <div class="switches">
-            <label><input id="show-floodAlerts" type="checkbox" checked><i class="flood-swatch"></i> Flood alerts</label>
-            <label><input id="show-riverPhases" type="checkbox"> River flood phases</label>
-            <label><input id="show-riverGauges" type="checkbox"> River &amp; lake gauges</label>
-          </div>
           <p class="note">River phases indicate expected conditions, not flooded streets. Use the Flood filter in Road &amp; weather alerts for related reports.</p>
           <p class="note"><a href="https://flood.kingcounty.gov/" target="_blank" rel="noopener">King County Flood Warning System ↗</a></p>
           <p id="water-status" class="note" role="status"></p>
@@ -171,29 +395,14 @@
       </section>
       <section>
         <details id="winter-panel" class="sidebar-panel" open>
-          <summary class="sidebar-summary"><span>Winter activity · 12h</span><span id="winter-summary" class="panel-info collapsed-only">—</span><span id="winter-warning" class="panel-warning" hidden></span></summary>
+          <summary class="sidebar-summary"><span>Winter activity · 12h</span><span id="winter-summary" class="panel-info collapsed-only">—</span></summary>
           <div class="stats">
             <div class="stat"><strong id="track-count">—</strong><span>countywide tracks</span></div>
             <div class="stat"><strong id="unit-count">—</strong><span>county reporting units</span></div>
           </div>
           <p class="note" id="plow-time" aria-live="polite">Checking county track data…</p>
           <p class="note" id="redmond-plow-time" aria-live="polite">Checking Redmond snow routes and GPS…</p>
-          <details class="layer-options" id="layer-settings">
-            <summary>Map layers and track details</summary>
-            <div class="switches">
-              <label><input id="show-plows" type="checkbox" checked><span class="swatch"></span> Plowed roads</label>
-              <label><input id="show-spreaders" type="checkbox" checked><span class="swatch spreader"></span> Sanded / treated roads</label>
-              <label><input id="show-units" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🚚</span> Last recorded vehicle locations</label>
-              <label><input id="show-cameras" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">📷</span> Traffic cameras</label>
-              <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Road closures, alerts and reopenings</label>
-              <label><input id="show-weatherAlerts" type="checkbox" checked><i class="wind-swatch"></i> Wind alerts</label>
-              <label><input id="show-wind" type="checkbox"><span aria-hidden="true">➜</span> Wind speeds and gusts</label>
-              <label><input id="show-weather" type="checkbox"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather stations</label>
-            </div>
             <p class="note">County truck markers are estimated from the last treatment track. Redmond markers show the city's last reported GPS positions. City route ages use Redmond’s reported hours since plowing.</p>
-          </details>
-          <p id="cache-status" class="note" role="status" hidden></p>
-          <p id="feed-issues" role="status" hidden></p>
         </details>
       </section>
       <section id="resources">
@@ -251,197 +460,8 @@
           <p class="note"><a href="https://kingcounty.gov/en/dept/kcit/data-information-services/gis-center/about/terms-conditions-copyrights" target="_blank" rel="noopener">King County GIS terms</a> · <a href="https://wsdot.wa.gov/about/policies/travel-information-disclaimer" target="_blank" rel="noopener">WSDOT traveler information disclaimer</a> · <a href="https://www.pse.com/en/pages/terms-of-use" target="_blank" rel="noopener">PSE terms</a></p>
         </details>
       </section>
+      </div>
     </aside>
-    <div class="map-wrap">
-      <div id="map" aria-label="Interactive map of winter road activity"></div>
-      <div id="low-data-view" class="low-data-view" hidden>
-        <h2>Low data</h2>
-        <p id="low-data-context">Map location</p>
-        <p id="low-data-status" role="status">Loading stored reports…</p>
-        <p id="low-location-status" class="note" role="status"></p>
-        <div class="low-data-actions"><button id="low-locate" type="button">Locate me</button> <button id="low-data-full-map" type="button">Open full map</button> <button id="low-data-alerts-jump" type="button">Alerts ↓</button></div>
-        <h3>⚡ Nearby outages</h3>
-        <p id="low-outage-summary" class="note"></p>
-        <div id="low-outage-status" class="low-data-source-status"></div>
-        <ul id="low-outage-list"></ul>
-        <button id="low-outage-more" type="button" hidden>Show more outages</button>
-        <h3 id="low-alert-heading">⚠️ Road and weather alerts</h3>
-        <p id="low-alert-summary" class="note"></p>
-        <div id="low-alert-status" class="low-data-source-status"></div>
-        <ul id="low-alert-list"></ul>
-        <button id="low-alert-more" type="button" hidden>Show more alerts</button>
-        <section id="low-fire" hidden>
-          <h3>Wildfires &amp; air quality</h3>
-          <p class="note">Reported locations, not evacuation zones. Smoke aloft is not measured surface air quality. Missing reports do not indicate safety.</p>
-          <div id="low-fire-status" class="low-data-source-status"></div>
-          <ul id="low-fire-list"></ul>
-        </section>
-        <section id="low-water" hidden>
-          <h3>Flooding &amp; water</h3>
-          <ul id="low-water-list"></ul>
-        </section>
-        <h3 id="low-other-heading" hidden>Other selected reports</h3>
-        <div id="low-other-status" class="low-data-source-status"></div>
-      </div>
-      <div class="map-top-actions">
-        <button type="button" id="map-locate" aria-label="Center map on my location" title="Center map on my location">
-          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/>
-            <path d="M12 0v5m0 14v5M0 12h5m14 0h5"/>
-          </svg>
-        </button>
-        <span id="map-location-status" role="status"></span>
-      <details id="forecast-panel" class="forecast-panel" open>
-        <summary><span><span aria-hidden="true">🌦</span> <span class="forecast-label-text">Weather</span></span> <span id="forecast-current" class="forecast-current">—</span></summary>
-        <div class="forecast-body">
-          <p id="forecast-location" class="forecast-location">Map location</p>
-          <p id="forecast-status" class="forecast-note" role="status">Loading forecast…</p>
-          <p id="forecast-wind" hidden></p>
-          <div class="forecast-ranges" role="group" aria-label="Forecast range">
-            <button type="button" data-forecast-range="hourly" aria-pressed="true">Hourly</button>
-            <button type="button" data-forecast-range="wind" aria-pressed="false">Wind</button>
-            <button type="button" data-forecast-range="1" aria-pressed="false">1 day</button>
-            <button type="button" data-forecast-range="5" aria-pressed="false">5 days</button>
-            <button type="button" data-forecast-range="10" aria-pressed="false">10 days</button>
-          </div>
-          <p id="forecast-empty" class="forecast-note" hidden></p>
-          <div id="forecast-hours" hidden>
-            <p id="forecast-caption" class="forecast-caption">Hourly precipitation forecast</p>
-            <table class="forecast-table">
-              <thead><tr><th id="forecast-by">By</th><th>Chance</th><th>Precip.</th><th>Snow</th></tr></thead>
-              <tbody id="forecast-rows"></tbody>
-            </table>
-          </div>
-          <button id="forecast-locate">📍 Use my location</button>
-          <p class="forecast-note">Forecast by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
-        </div>
-      </details>
-      </div>
-      <details id="legend-panel" class="map-legend" open>
-        <summary>Legend</summary>
-        <div class="legend-body">
-          <div class="legend-group">
-            <details id="legend-alerts" open>
-              <summary><span class="group-name">Road alerts &amp; cameras</span><span class="group-count"></span></summary>
-              <button type="button" data-toggle-group="alerts">Hide</button>
-              <div class="legend-row">
-                <button type="button" class="legend-item legend-toggle" data-layer="closed" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⛔</span><i class="closure-swatch"></i> Closed</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="reopened" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">✅</span> Reopened</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="alerts" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⚠️</span> Road alert</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>
-              </div>
-            </details>
-          </div>
-          <div class="legend-group">
-            <details id="legend-local" open>
-              <summary><span class="group-name">Wind &amp; weather</span><span class="group-count"></span></summary>
-              <button type="button" data-toggle-group="local">Hide</button>
-              <div class="legend-row">
-                <button type="button" class="legend-item legend-toggle" data-layer="weatherAlerts" aria-pressed="true"><i class="wind-swatch"></i> Wind alerts</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="weather" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather station</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="wind" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">➜</span> Wind speeds &amp; gusts</button>
-              </div>
-              <div id="wind-key" hidden>
-                <div>Wind → blowing toward · G = gusts · mph</div>
-                <span class="wind-light">0–14</span> <span class="wind-brisk">15–29</span> <span class="wind-strong">30+</span>
-                <span id="wind-status" role="status"></span>
-              </div>
-            </details>
-          </div>
-          <div class="legend-group">
-            <details id="legend-fire" open>
-              <summary><span class="group-name">Wildfires &amp; air quality</span><span class="group-count"></span></summary>
-              <button type="button" data-toggle-group="fire">Show</button>
-              <div class="legend-row">
-                <button type="button" class="legend-item legend-toggle" data-layer="wildfires" aria-pressed="false"><span aria-hidden="true">🔥</span> Wildfires</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="burns" aria-pressed="false"><span aria-hidden="true">RX</span> Prescribed</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="smoke" aria-pressed="false"><span aria-hidden="true">☁</span> Smoke aloft</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="airQuality" aria-pressed="false"><span aria-hidden="true">●</span> PM2.5 AQI</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="fireWeather" aria-pressed="false"><span aria-hidden="true">⚑</span> Fire weather</button>
-              </div>
-              <div id="aqi-key" hidden></div>
-              <div id="smoke-key" hidden>Smoke aloft: darker = denser · dashed = stale</div>
-            </details>
-          </div>
-          <div class="legend-group">
-            <details id="legend-rail" open>
-              <summary><span class="group-name">Link light rail</span><span class="group-count"></span></summary>
-              <button type="button" data-toggle-group="rail">Hide</button>
-              <div class="legend-row">
-                <span class="legend-item">
-                  <input type="color" class="layer-color" id="rail-color" value="#7941ad" title="Change route and station color" aria-label="Route and station color">
-                  <button type="button" class="legend-toggle" data-layer="rail" aria-pressed="true">Routes &amp; stations</button>
-                </span>
-                <label class="train-color"><input id="train-1-color" class="layer-color" type="color" value="#007655" aria-label="1 Line train color" title="Change 1 Line train color">1</label>
-                <label class="train-color"><input id="train-2-color" class="layer-color" type="color" value="#1751aa" aria-label="2 Line train color" title="Change 2 Line train color">2</label>
-              </div>
-              <button id="reset-train-colors" class="color-reset" type="button" hidden>Reset rail colors</button>
-            </details>
-          </div>
-          <div class="legend-group">
-            <details id="legend-outages" open>
-              <summary><span class="group-name">Power outages</span><span class="group-count"></span></summary>
-              <button type="button" data-toggle-group="outages">Hide</button>
-              <div class="legend-row">
-                <span class="legend-item">
-                  <input id="pse-outage-color" class="layer-color" type="color" value="#783ac7" title="Change PSE outage color" aria-label="PSE outage color">
-                  <button type="button" class="legend-toggle" data-layer="pseOutages" aria-pressed="true">PSE outages</button>
-                </span>
-                <span class="legend-item">
-                  <input id="tanner-outage-color" class="layer-color" type="color" value="#eba522" title="Change Tanner outage color" aria-label="Tanner outage color">
-                  <button type="button" class="legend-toggle" data-layer="tannerOutages" aria-pressed="true">Tanner outages</button>
-                </span>
-              </div>
-              <button id="reset-outage-colors" class="color-reset" type="button" hidden>Reset outage colors</button>
-            </details>
-          </div>
-          <div class="legend-group">
-            <details id="legend-water" open>
-              <summary><span class="group-name">Flooding &amp; water</span><span class="group-count"></span></summary>
-              <button type="button" data-toggle-group="water">Hide</button>
-              <div class="legend-row">
-                <button type="button" class="legend-item legend-toggle" data-layer="floodAlerts" aria-pressed="true"><i class="flood-swatch"></i> Flood alerts</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="riverPhases" aria-pressed="false"><span aria-hidden="true">〰</span> River phases</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="riverGauges" aria-pressed="false"><span class="gauge-key" aria-hidden="true">●</span> Gauges</button>
-              </div>
-              <div id="phase-key" hidden></div>
-            </details>
-          </div>
-          <div class="legend-group">
-            <details id="legend-winter" open>
-              <summary><span class="group-name">Winter activity</span><span class="group-count"></span></summary>
-              <button type="button" data-toggle-group="winter">Hide</button>
-              <div class="legend-row">
-                <button type="button" class="legend-item legend-toggle" data-layer="plows" aria-pressed="true"><i class="swatch"></i> Plowed</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="spreaders" aria-pressed="true"><i class="swatch spreader"></i> Treated</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="units" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">🚚</span> Last position</button>
-              </div>
-              <div class="legend-row">
-                <button type="button" class="legend-item legend-toggle" data-layer="ageHour" aria-pressed="true"><i class="age-line"></i> Last hour</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="ageRecent" aria-pressed="true"><i class="age-line age-mid"></i> 1–3 hours</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="ageOlder" aria-pressed="true"><i class="age-line age-old"></i> 3–12 hours</button>
-              </div>
-            </details>
-          </div>
-          <button id="legend-all" type="button">Hide all</button>
-          <details id="legend-options" class="legend-options">
-            <summary>Map options</summary>
-            <div class="marker-size-control">
-              <label for="marker-size">Icon size <output id="marker-size-value" for="marker-size">80%</output></label>
-              <input id="marker-size" type="range" min="60" max="150" step="5" value="80">
-            </div>
-            <label class="remember-view"><input id="remember-view" type="checkbox"> Restore last map view on reload</label>
-          </details>
-        </div>
-      </details>
-      <select id="basemap-select" class="basemap-picker" aria-label="Map style" title="Map style">
-        <option value="street">Street</option>
-        <option value="osm">OpenStreetMap</option>
-        <option value="aerial">Aerial</option>
-        <option value="hybrid">Hybrid</option>
-        <option value="terrain">Terrain</option>
-      </select>
-    </div>
   </main>
   <dialog id="updates-dialog" class="providers-dialog" aria-labelledby="updates-title">
     <h2 id="updates-title"></h2>

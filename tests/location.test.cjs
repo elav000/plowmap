@@ -104,7 +104,12 @@ async function mockPublicServices(context, origin, forecastRequests) {
   });
 }
 
-test('expanded legend receives clicks where it overlaps the zoom controls', async t => {
+async function tool(page, name) {
+  const trigger = page.locator('[data-tool="' + name + '"]');
+  if (await trigger.getAttribute('aria-expanded', {timeout:2000}) !== 'true') await trigger.click();
+}
+
+test('Map First has one square beveled tool rail, a read-only key and reachable zoom', async t => {
   const {server, origin} = await startTestServer();
   t.after(() => { server.close(); server.closeAllConnections(); });
   const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
@@ -115,19 +120,58 @@ test('expanded legend receives clicks where it overlaps the zoom controls', asyn
   await page.goto(origin);
   assert.equal(await page.title(), 'Cascade Watch — King County, Washington');
   assert.equal(await page.locator('header h1').innerText(), 'Cascade Watch');
-  await page.click('#legend-options summary');
-  const zoom = page.locator('.leaflet-control-zoom-in');
-  const topPanel = () => zoom.evaluate(el => {
-    const box = el.getBoundingClientRect();
-    return document.elementFromPoint(box.x + box.width/2, box.y + box.height/2).closest('#legend-panel, .leaflet-control-zoom')?.id;
-  });
-  assert.equal(await topPanel(),'legend-panel');
-  await page.click('#legend-panel > summary');
-  assert.equal(await topPanel(),'');
-  await zoom.click();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled, null, {timeout:4000});
+  assert.deepEqual(errors, []);
+  assert.deepEqual(await page.locator('#tools button').allTextContents(), ['Reports','Layers','Legend','Weather','Settings']);
+  assert.ok(await page.isHidden('#dock'));
+  const width = async () => (await page.locator('#map').boundingBox()).width;
+  const full = await width();
+  assert.ok(full > 1180);
+  for (const size of [[1200,580],[320,568],[667,375]]) {
+    await page.setViewportSize({width:size[0],height:size[1]});
+    for (const name of ['reports','layers','legend','weather','settings']) {
+      await tool(page,name);
+      assert.equal(await page.locator('[data-tool][aria-expanded=true]').count(),1);
+      assert.ok(await page.locator('#tools button').evaluateAll(nodes=>nodes.every(b=>{
+        const box=b.getBoundingClientRect(), style=getComputedStyle(b);
+        return box.width>=44 && box.height>=44 && style.borderRadius==='0px' &&
+          document.elementFromPoint(box.x+22,box.y+22)?.closest('button')===b;
+      })));
+      if (size[0]===1200) assert.ok(await width() < full-300);
+      await page.locator('.leaflet-control-zoom-in').click({trial:true,timeout:1500});
+      if (name==='layers') {
+        const layout = await page.locator('.legend-group:not([hidden])').evaluateAll(groups => groups.map(group => {
+          const bounds = selector => group.querySelector(selector).getBoundingClientRect();
+          const count = bounds('.group-count'), action = bounds('[data-toggle-group]');
+          return {
+            aligned: count.right <= action.left && Math.abs(count.top + count.height/2 - action.top - action.height/2) < 2,
+            edges: [...group.querySelectorAll('[data-layer]')].map(b=>b.getBoundingClientRect().right)
+          };
+        }));
+        assert.ok(layout.every(group => group.aligned), JSON.stringify(layout));
+        const edges = layout.flatMap(group => group.edges);
+        assert.ok(Math.max(...edges)-Math.min(...edges)<1, JSON.stringify(edges));
+      }
+      if (name==='legend') {
+        assert.equal(await page.locator('#map-key :is(button,input,select)').count(),0);
+        assert.match(await page.innerText('#map-key'), /Closed/);
+      }
+    }
+    await page.keyboard.press('Escape');
+    assert.ok(await page.isHidden('#dock'));
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.tool),'settings');
+  }
+  await tool(page,'settings');
+  await page.selectOption('#theme','dark');
+  await page.reload();
+  assert.equal(await page.getAttribute('html','data-theme'),'dark');
+  await page.goto(origin+'/?scoutTheme=light');
+  assert.equal(await page.getAttribute('html','data-theme'),'light');
 });
 
-test('legend colors open beside the matching layer without toggling it', async t => {
+test('Settings edits colors without toggling it', async t => {
   const {server, origin} = await startTestServer();
   t.after(() => { server.close(); server.closeAllConnections(); });
   const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
@@ -136,7 +180,7 @@ test('legend colors open beside the matching layer without toggling it', async t
   await mockPublicServices(context, origin, []);
   const page = await context.newPage();
   await page.goto(origin);
-  assert.equal(await page.locator('#legend-options input[type=color]').count(), 0);
+  assert.equal(await page.locator('#settings input[type=color]').count(), 5);
   assert.equal(await page.locator('.color-toggle').count(), 0);
   await page.evaluate(() => {
     // Observe real pointer targets without opening a native modal in the test.
@@ -149,17 +193,22 @@ test('legend colors open beside the matching layer without toggling it', async t
   for (const [id, input] of [['pseOutages','pse-outage-color'],['tannerOutages','tanner-outage-color'],['rail','rail-color']]) {
     const layer = page.locator(`[data-layer=${id}]`);
     const picker = page.locator('#' + input);
+    await tool(page,'settings');
     await picker.click();
     assert.equal(await page.evaluate(() => window.clickedColor), input);
     assert.equal(await layer.getAttribute('aria-pressed'), 'true');
+    await tool(page,'layers');
     await layer.click();
     assert.equal(await layer.getAttribute('aria-pressed'), 'false');
+    await tool(page,'settings');
     await picker.click();
     assert.equal(await layer.getAttribute('aria-pressed'), 'false');
+    await tool(page,'layers');
     await layer.click();
   }
-  assert.ok(await page.isVisible('#legend-rail #train-1-color'));
-  assert.ok(await page.isVisible('#legend-rail #train-2-color'));
+  await tool(page,'settings');
+  assert.ok(await page.isVisible('#settings #train-1-color'));
+  assert.ok(await page.isVisible('#settings #train-2-color'));
   assert.equal(await page.isVisible('#reset-outage-colors'), false);
   await page.locator('#pse-outage-color').evaluate(input => { input.value = '#114477'; input.dispatchEvent(new Event('input')); });
   await page.click('#reset-outage-colors');
@@ -171,18 +220,21 @@ test('legend colors open beside the matching layer without toggling it', async t
     map.eachLayer(layer => { if (layer instanceof L.Path && layer.options.pane === 'rail') color = layer.options.color; });
     return color;
   }), '#775544');
-  assert.equal(await page.locator('#legend-rail .group-count').innerText(), '1/1');
+  assert.equal(await page.locator('#legend-rail .group-count').innerText(), '1 of 1 on');
+  await tool(page,'layers');
   await page.click('#legend-rail summary');
   assert.equal(await page.isVisible('#train-1-color'), false);
   await page.reload();
   assert.equal(await page.locator('#legend-rail').evaluate(el => el.open), false);
+  await tool(page,'layers');
   await page.click('#legend-rail summary');
   assert.equal(await page.getAttribute('[data-layer=rail]', 'aria-pressed'), 'true');
   await page.setViewportSize({width:390,height:844});
-  await page.click('#legend-panel > summary');
+
   assert.equal(await page.inputValue('#rail-color'), '#775544');
   await page.locator('[data-layer=tannerOutages]').press('Enter');
   assert.equal(await page.getAttribute('[data-layer=tannerOutages]', 'aria-pressed'), 'false');
+  await tool(page,'settings');
   assert.ok(await page.isVisible('#tanner-outage-color'));
 });
 
@@ -195,6 +247,7 @@ test('legend sections remember layout separately from layer selections and resto
   await mockPublicServices(context, origin, []);
   const page = await context.newPage();
   await page.goto(origin);
+  await tool(page,'layers');
   const section = key => page.locator('#legend-' + key);
   const group = key => page.locator('[data-toggle-group="' + key + '"]');
   const isOpen = key => section(key).evaluate(el => el.open);
@@ -202,7 +255,7 @@ test('legend sections remember layout separately from layer selections and resto
   const pressed = key => page.locator('[data-layer="' + key + '"]').getAttribute('aria-pressed');
   assert.deepEqual(await page.locator('.legend-group details[open] summary .group-name').allTextContents(),
     ['Road alerts & cameras','Wind & weather','Wildfires & air quality','Link light rail','Power outages','Flooding & water','Winter activity']);
-  assert.equal(await isOpen('options'), false);
+
   const localLayout = () => section('local').evaluate(el => ({
     height: el.offsetHeight,
     actionWidth: el.querySelector('[data-toggle-group]').offsetWidth,
@@ -211,7 +264,7 @@ test('legend sections remember layout separately from layer selections and resto
   const enabledLayout = await localLayout();
   await group('local').click();
   assert.deepEqual(await localLayout(), enabledLayout);
-  assert.equal(enabledLayout.rows, 2);
+  assert.equal(enabledLayout.rows, 3);
   assert.equal(await pressed('weatherAlerts'),'false');
   assert.equal(await pressed('cameras'),'true');
   await group('local').click();
@@ -219,17 +272,18 @@ test('legend sections remember layout separately from layer selections and resto
   await page.click('[data-layer=ageOlder]');
   await toggle('winter');
   assert.equal(await pressed('plows'), 'true');
-  assert.equal(await section('winter').locator('.group-count').innerText(), '4/6');
+  assert.equal(await section('winter').locator('.group-count').innerText(), '4 of 6 on');
   assert.equal(await group('winter').isVisible(),false);
   assert.equal(await page.isVisible('#legend-all'),true);
   await toggle('winter');
   await group('winter').click();
   assert.equal(await isOpen('winter'),true);
   await toggle('winter');
-  assert.equal(await page.isChecked('#show-plows'),false);
+  assert.equal((await page.getAttribute('[data-layer=plows]','aria-pressed')==='true'),false);
   assert.equal(await pressed('ageHour'),'false');
   assert.equal(await pressed('cameras'),'true');
   await page.reload();
+  await tool(page,'layers');
   assert.equal(await isOpen('winter'),false);
   assert.equal(await group('winter').isVisible(),false);
   await toggle('winter');
@@ -238,10 +292,10 @@ test('legend sections remember layout separately from layer selections and resto
   assert.equal(await pressed('spreaders'),'false');
   assert.equal(await pressed('ageOlder'),'false');
   assert.equal(await pressed('ageHour'),'true');
-  assert.equal(await page.isChecked('#show-plows'),true);
+  assert.equal((await page.getAttribute('[data-layer=plows]','aria-pressed')==='true'),true);
   await group('winter').click();
-  await page.locator('#layer-settings').evaluate(el => { el.open = true; });
-  await page.check('#show-plows');
+
+  await page.click('[data-layer=plows]');
   assert.equal(await pressed('ageHour'),'true');
   assert.equal(await pressed('ageRecent'),'true');
   assert.equal(await pressed('ageOlder'),'false');
@@ -265,7 +319,7 @@ test('legend sections remember layout separately from layer selections and resto
   assert.equal(await pressed('wind'),'false');
   assert.equal(await pressed('weather'),'false');
   await page.setViewportSize({width:375,height:800});
-  await page.click('#legend-panel > summary');
+  await page.waitForFunction(() => document.querySelector('#legend-winter').open);
   assert.equal(await isOpen('winter'),true);
   await toggle('alerts');
   assert.equal(await group('alerts').isVisible(),false);
@@ -302,15 +356,20 @@ test('fire layers are opt-in, independent, persistent and use geometry-free Low 
     return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{type:'FeatureCollection',features:[{type:'Feature',properties,geometry}]}});
   });
   await page.goto(origin);
+  await tool(page,'reports');
   await page.click('#fire-panel summary');
   assert.equal(requests.length,0);
-  await page.check('#show-fireWeather');
+  await tool(page,'layers');
+  await page.click('[data-layer=fireWeather]');
   assert.equal(await page.innerText('#fire-count'), '1 layer');
-  await page.check('#show-airQuality');
+  await page.click('[data-layer=airQuality]');
+  await tool(page,'reports');
   await page.locator('#fire-list button').filter({hasText:'Bellevue'}).click();
   assert.match(await page.innerText('.leaflet-popup'),/PM2.5 AQI 42 · Good/);
   assert.equal(requests.length,1);
-  for (const id of ['smoke','burns','wildfires']) await page.check('#show-'+id);
+  await tool(page,'layers');
+  for (const id of ['smoke','burns','wildfires']) await page.click('[data-layer='+id+']');
+  await tool(page,'reports');
   await page.locator('#fire-list button').nth(3).waitFor();
   assert.match(await page.innerText('#fire-list'),/Prescribed burn record/);
   assert.match(await page.innerText('#fire-list'),/Reported wildfire/);
@@ -318,17 +377,19 @@ test('fire layers are opt-in, independent, persistent and use geometry-free Low 
   assert.equal(await page.innerText('#fire-count'), '5 layers');
   await page.locator('#fire-list button').filter({hasText:'Heavy smoke'}).click();
   await page.locator('.leaflet-popup').filter({hasText:'not ground-level'}).waitFor();
-  await page.uncheck('#show-burns');
+  await tool(page,'layers');
+  await page.click('[data-layer=burns]');
   assert.doesNotMatch(await page.innerText('#fire-list'),/Valley piles/);
   await page.evaluate(()=>localStorage.setItem('eastside-winter-roads-providers-v1-low-v2','["smokeText"]'));
   await page.reload();
-  assert.ok(await page.isChecked('#show-airQuality'));
-  assert.ok(!await page.isChecked('#show-burns'));
+  assert.ok((await page.getAttribute('[data-layer=airQuality]','aria-pressed')==='true'));
+  assert.ok(!(await page.getAttribute('[data-layer=burns]','aria-pressed')==='true'));
+  await tool(page,'reports');
   await page.click('#low-data-toggle');
   await page.locator('#low-fire-list li').filter({hasText:'Heavy smoke'}).waitFor();
   assert.ok(requests.some(url => url.searchParams.get('returnGeometry')==='false'));
   await page.setViewportSize({width:375,height:800});
-  await page.click('#low-data-toggle');
+  await page.click('#low-data-full-map');
   if (!await page.isVisible('#mobile-reports-menu')) await page.click('#sidebar-toggle');
   await page.click('[data-mobile-report=fire-panel]');
   await page.locator('#fire-list button').filter({hasText:'Bellevue'}).click();
@@ -358,37 +419,45 @@ test('flood reports stay distinct from river conditions and modeled wind',async 
   await page.goto(origin);
   assert.equal(await page.locator('#legend-local [data-layer=wind]').count(),1);
   assert.equal(await page.locator('[data-layer=wind]').count(),1);
+  await tool(page,'reports');
   await page.click('#alerts-panel summary');
   await page.click('[data-alert-filter=flood]');
   await page.getByText(/Flood Warning · King County/).first().waitFor({timeout:4000});
   assert.deepEqual(sent,[]);
   await page.click('#water-panel summary');
-  await page.check('#show-riverPhases');
-  await page.check('#show-riverGauges');
+  await tool(page,'layers');
+  await page.click('[data-layer=riverPhases]');
+  await page.click('[data-layer=riverGauges]');
+  await tool(page,'reports');
   await page.locator('#water-list button').filter({hasText:'Lake Sammamish'}).waitFor({timeout:4000});
   assert.match(await page.innerText('#water-list'),/Phase 2/);
   await page.locator('#water-list button').filter({hasText:'Lake Sammamish'}).click();
   assert.match(await page.innerText('.leaflet-popup'),/27.43 ft/);
   assert.doesNotMatch(await page.innerText('.leaflet-popup'),/n\/a cfs/);
   await page.reload();
-  assert.ok(await page.isChecked('#show-riverPhases'));
-  assert.ok(await page.isChecked('#show-riverGauges'));
+  assert.ok((await page.getAttribute('[data-layer=riverPhases]','aria-pressed')==='true'));
+  assert.ok((await page.getAttribute('[data-layer=riverGauges]','aria-pressed')==='true'));
+  await tool(page,'reports');
   await page.locator('#water-list button').filter({hasText:'Tolt River'}).click();
   assert.match(await page.innerText('.leaflet-popup'),/Phase 2/);
   await page.click('.leaflet-popup-close-button');
   await page.locator('.leaflet-riverPhases-pane path').first().click({timeout:1800});
   assert.match(await page.innerText('.leaflet-popup'),/Phase 2/);
   await page.locator('#water-list button').filter({hasText:'Tolt River'}).click();
-  await page.uncheck('#show-riverPhases');
+  await tool(page,'layers');
+  await page.click('[data-layer=riverPhases]');
   assert.doesNotMatch(await page.innerText('#water-list'),/Tolt River/);
   await page.locator('.leaflet-popup').waitFor({state:'detached'});
   await page.evaluate(()=>localStorage.setItem('eastside-winter-roads-providers-v1-low-v2','["riverGauges"]'));
   await page.reload();
+  await tool(page,'reports');
   await page.click('#low-data-toggle');
   await page.locator('#low-water-list li').first().waitFor({timeout:4000});
   assert.match(await page.innerText('#low-water-list'),/27.43 ft/);
   assert.doesNotMatch(await page.innerText('#low-water-list'),/Tolt River/);
-  await page.locator('#water-list button').filter({hasText:'Lake Sammamish'}).click();
+  await tool(page,'reports');
+  assert.ok(await page.isVisible('#low-data-view'));
+  await page.locator('#water-list button').filter({hasText:'Lake Sammamish'}).filter({hasText:'Show on full map'}).click();
   assert.equal(await page.isVisible('#map'),true);
   assert.match(await page.innerText('.leaflet-popup'),/27.43 ft/);
 });
@@ -418,6 +487,7 @@ test('wind layer requests modeled mph only when visible, points downwind and dis
   assert.equal(requests.length,1);
   assert.equal(requests[0].get('wind_speed_unit'),'mph');
   assert.match(requests[0].get('hourly'),/wind_gusts_10m/);
+  await tool(page,'weather');
   assert.match(await page.locator('#forecast-wind').innerText(),/W.*12 mph.*28/);
   await page.click('[data-forecast-range=wind]');
   assert.equal(await page.locator('#forecast-rows tr').count(),6);
@@ -425,6 +495,7 @@ test('wind layer requests modeled mph only when visible, points downwind and dis
   await page.click('[data-forecast-range=hourly]');
   assert.match(await page.locator('.forecast-table thead').innerText(),/Precip/);
   await page.clock.fastForward(14 * 60000);
+  await tool(page,'layers');
   await page.click('[data-layer=wind]');
   await page.locator('.wind-reading').first().waitFor({timeout:3000});
   assert.equal(requests.length,2);
@@ -473,6 +544,7 @@ test('wind layer requests modeled mph only when visible, points downwind and dis
   assert.ok(windRequests() > before);
   await page.reload();
   await page.locator('.wind-reading').first().waitFor({timeout:3000});
+  await tool(page,'reports');
   await page.click('#low-data-toggle');
   assert.equal(await page.locator('.wind-reading').count(),0);
 });
@@ -496,6 +568,7 @@ test('wind shading remains clickable below rail and road paths, and recovered bo
   await page.goto(origin);
   const idle = () => page.waitForFunction(() => !document.querySelector('#refresh').disabled);
   await idle();
+  await tool(page,'reports');
   await page.click('#alerts-panel > summary',{timeout:1500});
   await page.locator('#alert-list button').filter({hasText:'Eastside'}).click();
   assert.match(await page.locator('.wind-details').innerText(), /boundary unavailable/);
@@ -550,7 +623,9 @@ test('a malformed wind refresh retains the cached advisory and a low-only popup 
     id:'https://api.weather.gov/alerts/urn:oid:42', properties
   }]},headers:{'access-control-allow-origin':'*'}}));
   await page.goto(origin);
+  await tool(page,'reports');
   await page.click('#low-data-toggle');
+  await tool(page,'reports');
   await page.click('#alerts-panel > summary');
   const row = page.locator('#alert-list button').filter({hasText:'Wind Advisory'});
   await row.waitFor({timeout:3000});
@@ -563,6 +638,23 @@ test('a malformed wind refresh retains the cached advisory and a low-only popup 
   await page.locator('.wind-details').waitFor({timeout:2000});
   await page.clock.fastForward(65000);
   await page.locator('.wind-details').waitFor({state:'detached',timeout:1500});
+});
+
+test('an empty PSE mirror response is not a zero-outage report or a Tanner failure', async t => {
+  const {server, origin} = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({executablePath: process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context, origin, []);
+  await context.route('**/richardsondev/pse-outages/main/outages.json', route => route.fulfill({status:200, body:''}));
+  const page = await context.newPage();
+  await page.goto(origin);
+  await page.waitForFunction(() => !document.querySelector('#refresh').disabled, null, {timeout:4000});
+  await tool(page,'health');
+  assert.match(await page.innerText('#feed-issues'), /PSE outages · third-party mirror \(unavailable\)/);
+  assert.equal(await page.innerText('#health'), '1 issue');
+  assert.match(await page.textContent('#outages-summary'), /PSE unavailable · Tanner 0/);
 });
 
 test('NWS source failure is not presented as a successful empty report', async t => {
@@ -582,9 +674,16 @@ test('NWS source failure is not presented as a successful empty report', async t
     const page = await context.newPage();
     await page.goto(origin);
     await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+    await tool(page,'reports');
     await page.click('#alerts-panel > summary',{timeout:1500});
     await page.locator('#alert-list').getByText(unavailable ? /National Weather Service · unavailable/ : /No alerts returned/).waitFor({timeout:3000});
-    if (unavailable === 'lock') assert.equal(await page.locator('#alert-count').textContent(), '— weather · — road');
+    if (unavailable === 'lock') {
+      assert.equal(await page.locator('#alert-count').textContent(), '— weather · — road');
+      assert.equal(await page.innerText('#health'), '2 issues');
+    }
+    await tool(page,'health');
+    assert.equal(await page.locator('#feed-status li').filter({hasText:/NOAA.*smoke/i}).count(), 1);
+    assert.match(await page.innerText('#feed-status'), unavailable ? /National Weather Service · unavailable/ : /National Weather Service.*0 reported/);
     await context.close();
   }
 });
@@ -606,6 +705,7 @@ test('filtered alerts follow map center and Locate me instead of the saved start
     }))}
   }));
   await page.goto(origin);
+  await tool(page,'reports');
   await page.click('#alerts-panel > summary');
   await page.click('[data-alert-filter=road]');
   const first = page.locator('#alert-list button').first();
@@ -613,8 +713,23 @@ test('filtered alerts follow map center and Locate me instead of the saved start
   await page.click('#map-locate');
   await page.waitForFunction(() => document.querySelector('#location-status').textContent.startsWith('Centered on your location'));
   assert.match(await first.innerText(), /South/);
+  const dot = page.locator('.device-location');
+  assert.equal(await dot.count(), 1);
+  const position = () => dot.evaluate(el => {
+    const d = el.getBoundingClientRect(), m = document.querySelector('#map').getBoundingClientRect();
+    return Math.hypot(d.x+d.width/2-m.x-m.width/2, d.y+d.height/2-m.y-m.height/2);
+  });
+  assert.ok(await position() < 2);
   await page.evaluate(async () => (await import('/src/app.js')).map.panTo([47.69,-122.3], {animate:false}));
   assert.match(await first.innerText(), /North/);
+  assert.ok(await position() > 50);
+  await page.click('#map-locate');
+  await page.waitForFunction(() => !document.querySelector('#map-locate').disabled);
+  assert.equal(await dot.count(), 1);
+  assert.ok(await position() < 2);
+  await page.evaluate(() => { navigator.geolocation.getCurrentPosition = (_, fail) => fail({code:1}); });
+  await page.click('#map-locate');
+  assert.equal(await dot.count(), 0);
   assert.match(await page.locator('#alert-list .sort-note').innerText(), /Nearest map center/);
   assert.equal(await page.getAttribute('[data-alert-filter=road]', 'aria-pressed'), 'true');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('eastside-winter-roads-view-v1')).saved.lat),47.7);
@@ -650,6 +765,7 @@ test('wind and road alerts share both lists and expire offline without hiding un
   const order = ['location-panel','alerts-panel','local-data-panel','fire-panel','rail-panel','outages-panel','water-panel','winter-panel','resources-panel'];
   assert.deepEqual(await page.locator('.sidebar-panel').evaluateAll(nodes => nodes.map(n => n.id)), order);
   assert.deepEqual(await page.locator('[data-mobile-report]').evaluateAll(nodes => nodes.map(n => n.dataset.mobileReport)), order);
+  await tool(page,'reports');
   await page.click('#alerts-panel > summary');
   const list = page.locator('#alert-list');
   await list.locator('button').first().waitFor();
@@ -667,7 +783,7 @@ test('wind and road alerts share both lists and expire offline without hiding un
   assert.equal(await list.locator('button').count(), 2);
   assert.match(await list.innerText(), /Untimed/);
   assert.doesNotMatch(await list.innerText(), /Wind Advisory/);
-  assert.equal(await page.isChecked('#show-weatherAlerts'), true);
+  assert.equal((await page.getAttribute('[data-layer=weatherAlerts]','aria-pressed')==='true'), true);
   await filter('Weather').click();
   assert.equal(await filter('Weather').getAttribute('aria-pressed'), 'true');
   assert.equal(await list.locator('button').count(), 2);
@@ -675,10 +791,12 @@ test('wind and road alerts share both lists and expire offline without hiding un
   assert.match(await list.locator('button').first().innerText(), /Eastside/);
   await filter('All').click();
   assert.equal(await list.locator('button').count(), 4);
+  await tool(page,'layers');
   await page.click('[data-layer=weatherAlerts]');
-  assert.equal(await page.locator('#show-weatherAlerts').isChecked(),false);
+  assert.equal((await page.getAttribute('[data-layer=weatherAlerts]','aria-pressed')==='true'),false);
+  await tool(page,'reports');
   await list.getByText(/Wind Advisory.*Eastside/).first().click();
-  assert.equal(await page.locator('#show-weatherAlerts').isChecked(),true);
+  assert.equal((await page.getAttribute('[data-layer=weatherAlerts]','aria-pressed')==='true'),true);
   assert.match(await page.locator('.leaflet-popup-content').innerText(), /Secure loose items/);
   await list.getByText(/Wind Advisory.*Foothills/).first().click();
   await page.locator('.leaflet-popup-content').filter({hasText:'Foothills'}).waitFor();
@@ -694,14 +812,16 @@ test('wind and road alerts share both lists and expire offline without hiding un
   await page.clock.fastForward(30000);
   await page.waitForFunction(() => !document.querySelector('#low-alert-list').textContent.includes('Eastside'));
   assert.match(await low.innerText(), /Untimed/);
-  await page.click('#low-data-toggle');
+  await page.click('#low-data-full-map');
   assert.equal(await page.locator('#alert-count').textContent(), '0 weather · 1 road');
   await page.locator('.leaflet-popup-content').waitFor({state:'detached',timeout:2000});
+  await tool(page,'settings');
   await page.click('#providers-toggle');
   await page.uncheck('[value=nwsAlerts]');
   await page.getByRole('button',{name:'Apply',exact:true}).click();
   await context.setOffline(false);
   await page.reload();
+  await tool(page,'settings');
   await page.click('#providers-toggle');
   assert.equal(await page.isChecked('[value=nwsAlerts]'),false);
 });
@@ -740,6 +860,7 @@ test('the map and weather share the selected startup location', { timeout: 60000
   assert.equal(await page.locator('#startup-mode').inputValue(), 'last');
   assert.deepEqual(forecastRequests.at(-1), ['47.44', '-121.80']);
 
+  await tool(page,'reports');
   await page.locator('#city-input').fill('Bellevue');
   await page.locator('#city-go').click();
   await verifyForecast('Bellevue');
@@ -748,8 +869,7 @@ test('the map and weather share the selected startup location', { timeout: 60000
 
   const shortcut = page.getByRole('button', {name:'Center map on my location'});
   const buttonBox = await shortcut.boundingBox({timeout:1500});
-  const forecastBox = await page.locator('#forecast-panel').boundingBox();
-  assert.ok(buttonBox.x + buttonBox.width < forecastBox.x && buttonBox.y === forecastBox.y);
+  assert.ok(buttonBox.y < (await page.locator('.leaflet-control-zoom').boundingBox()).y);
   await shortcut.click();
   await verifyForecast('Your location');
   assert.deepEqual(forecastRequests.at(-1), ['47.52', '-122.21']);
@@ -758,16 +878,20 @@ test('the map and weather share the selected startup location', { timeout: 60000
   await verifyForecast('Saved view');
 
   // A retained saved view must not override an explicit county overview.
+  await tool(page,'settings');
   await page.locator('#startup-mode').selectOption('county');
   await verifyForecast('King County map center');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await verifyForecast('King County map center');
   assert.equal(await page.locator('#startup-mode').inputValue(), 'county');
 
+  await tool(page,'reports');
   await page.locator('#restore-view').click();
   await verifyForecast('Saved view');
+  await tool(page,'settings');
   await page.locator('#startup-mode').selectOption('last');
   await verifyForecast('Last map view');
+  assert.match(await page.innerText('#settings'), /last viewed location/i);
   await page.evaluate(async () => {
     const { map } = await import(document.querySelector('script[type=module]').src);
     map.setView([47.61, -122.33], 14, { animate: false });
@@ -776,6 +900,7 @@ test('the map and weather share the selected startup location', { timeout: 60000
   await verifyForecast('Last map view');
   assert.deepEqual(forecastRequests.at(-1), ['47.61', '-122.33']);
 
+  await tool(page,'settings');
   await page.locator('#startup-mode').selectOption('location');
   await verifyForecast('Your location');
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -783,9 +908,11 @@ test('the map and weather share the selected startup location', { timeout: 60000
   assert.deepEqual(forecastRequests.at(-1), ['47.52', '-122.21']);
 
   // The weather panel can deliberately request a different location.
+  await tool(page,'settings');
   await page.locator('#startup-mode').selectOption('county');
   await verifyForecast('King County map center');
   const mapCenter = await page.evaluate(async () => (await import(document.querySelector('script[type=module]').src)).map.getCenter());
+  await tool(page,'weather');
   await page.locator('#forecast-locate').click();
   await page.waitForFunction(() => document.querySelector('#forecast-location').textContent === 'Your location' &&
     document.querySelector('#forecast-status').textContent.startsWith('Fetched'));
@@ -847,6 +974,9 @@ test('a failed feed retains its previous report while other feeds update, and ta
   releaseCounty();
   await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Partial update'));
   assert.match(await page.locator('#feed-issues').textContent(), /County cameras \(previous report from/);
+  await tool(page,'health');
+  assert.match(await page.innerText('#health'), /1 issue/);
+  assert.match(await page.innerText('#feed-status'), /County cameras.*cached/i);
   assert.equal(await page.locator('#camera-count').textContent(), '(3)');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Partial update'));
@@ -906,20 +1036,21 @@ test('the Pages configuration works at a repository subpath with public-use rest
   });
   await page.goto(origin + '/plowmap/', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked'));
+  await tool(page,'settings');
   const basemapPicker = page.getByRole('combobox', { name: 'Map style' });
-  assert.equal(await basemapPicker.inputValue(), 'street');
+  assert.equal(await basemapPicker.inputValue(), 'osm');
   assert.deepEqual(await basemapPicker.locator('option').evaluateAll(options => options.map(option => option.value)), ['street', 'osm', 'terrain']);
   await basemapPicker.selectOption('terrain');
   assert.equal(await basemapPicker.inputValue(), 'terrain');
-  assert.equal(await page.locator('#show-pseOutages').isDisabled(), true);
-  assert.equal(await page.locator('#show-tannerOutages').isDisabled(), true);
+  assert.equal(await page.locator('#settings label:has(#pse-outage-color)').isVisible(), false);
+  await tool(page,'layers');
   assert.equal(await page.locator('#outages-summary').textContent(), 'Official maps');
   assert.equal(await page.locator('#legend-outages').isVisible(), false);
-  await page.locator('#legend-panel').evaluate(panel => { panel.open = true; });
+  await tool(page,'layers');
   await page.locator('#legend-all').click();
   await page.locator('#legend-all').click();
-  assert.equal(await page.locator('#show-pseOutages').isChecked(), false);
-  assert.equal(await page.locator('#show-tannerOutages').isChecked(), false);
+  assert.equal((await page.getAttribute('[data-layer=pseOutages]','aria-pressed')==='true'), false);
+  assert.equal((await page.getAttribute('[data-layer=tannerOutages]','aria-pressed')==='true'), false);
   assert.deepEqual(restrictedRequests, []);
   assert.deepEqual(errors, []);
 });
@@ -935,6 +1066,7 @@ test('older tabs cannot overwrite saved location or startup mode by navigating o
   await oldTab.goto(origin, { waitUntil: 'domcontentloaded' });
   const newTab = await context.newPage();
   await newTab.goto(origin, { waitUntil: 'domcontentloaded' });
+  await tool(newTab,'reports');
   await newTab.locator('#city-input').fill('Bellevue');
   await newTab.locator('#city-go').click();
   await newTab.locator('#save-view').click();
@@ -975,6 +1107,7 @@ test('legacy saved and last view settings migrate without losing the existing ma
   const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem('eastside-winter-roads-last-view-v1')));
   assert.equal(migrated.lat, 47.65);
   assert.ok(Math.abs(migrated.lng + 121.95) < 1e-8);
+  await tool(page,'reports');
   await page.locator('#restore-view').click();
   const center = await page.evaluate(async () => {
     const { map } = await import(document.querySelector('script[type=module]').src);
@@ -1097,7 +1230,7 @@ test('winter tracks, closures, and outage footprints render real-shaped provider
   assert.match(await page.locator('.leaflet-tooltip.pseOutages').textContent(), /Small area · 20 customers affected/);
   await page.locator('.closed-pin').click();
   assert.match(await page.locator('.leaflet-popup-content').textContent(), /Downed tree and power lines/);
-  await page.locator('#legend-panel').evaluate(panel => { panel.open = true; });
+  await tool(page,'layers');
   await page.locator('[data-layer="closed"]').click();
   assert.equal(await page.locator('.closed-pin').count(), 0);
   assert.equal(await page.locator('.reopened-pin').count(), 1);
@@ -1178,6 +1311,10 @@ test('cold browser failures are shared by waiting tabs and recover after cooldow
     await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Partial update') &&
       !document.querySelector('#refresh').disabled);
     assert.match(await page.locator('#feed-issues').textContent(), /County cameras \(unavailable\)/);
+    await tool(page,'legend');
+    assert.match(await page.innerText('#map-key'), /County cameras.*unavailable/);
+    await tool(page,'layers');
+    assert.match(await page.innerText('#legend-alerts'), /County cameras.*unavailable/);
   }
   assert.equal(requests, 1);
   const retry = await second.evaluate(async () => (await import('/src/cache.js?v=2')).reportCache.read('retry:countyCameras'));
@@ -1217,6 +1354,7 @@ test('forecast failure backoff survives reloads and location changes', { timeout
   assert.equal(calls, 1);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.querySelector('#forecast-status').textContent.includes('Retrying later'));
+  await tool(page,'reports');
   await page.locator('#city-input').fill('Bellevue');
   await page.locator('#city-go').click();
   await page.waitForFunction(() => document.querySelector('#forecast-location').textContent === 'Bellevue' &&
@@ -1250,6 +1388,7 @@ test('PSE and Tanner social feeds are opt-in, dismissible and usable even when t
     const page = await context.newPage();
     page.setDefaultTimeout(3000);
     await page.goto(origin);
+    await tool(page,'reports');
     if (phone) {
       await page.click('#low-data-toggle');
       await page.click('#sidebar-toggle');
@@ -1364,6 +1503,16 @@ test('camera popup pans into view after delayed image load and a taller refresh'
     assert.ok(box.y+box.height <= frame.y+frame.height);
     assert.equal(pending.length,0);
   }
+  await page.evaluate(async () => {
+    const {map} = await import('/src/app.js');
+    map.panBy([-490,0], {animate:false});
+  });
+  await tool(page,'settings');
+  await page.waitForTimeout(400);
+  const popup = await page.locator('.leaflet-popup').boundingBox();
+  const rail = await page.locator('#tools').boundingBox();
+  assert.ok(popup.x + popup.width <= rail.x, 'dock should not clip an open camera');
+  assert.equal(pending.length,0);
 });
 
 test('phone layout opens reports and map controls as separate, usable panels', { timeout: 60000 }, async t => {
@@ -1394,46 +1543,23 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.querySelector('#last-check').textContent.startsWith('Checked'));
   assert.equal(await page.locator('#sidebar').isVisible(), false);
-  assert.equal(await page.locator('#legend-panel').evaluate(panel => panel.open), false);
-  assert.equal(await page.locator('#forecast-panel').evaluate(panel => panel.open), false);
-  const metrics = await page.evaluate(() => {
-    const map = document.querySelector('#map').getBoundingClientRect();
-    const legend = document.querySelector('#legend-panel').getBoundingClientRect();
-    const basemap = document.querySelector('#basemap-select').getBoundingClientRect();
-    const zoom = document.querySelector('.leaflet-control-zoom').getBoundingClientRect();
-    const forecast = document.querySelector('#forecast-panel').getBoundingClientRect();
-    const weatherLabel = document.querySelector('.forecast-label-text').getBoundingClientRect();
-    return { vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth,
-      sh: document.documentElement.scrollHeight, mapHeight: map.height, mapBottom: map.bottom,
-      legendBottom: legend.bottom, basemapBottom: basemap.bottom,
-      zoomLeft: zoom.left, zoomTop: zoom.top, legendLeft: legend.left,
-      forecastTop: forecast.top, forecastRight: forecast.right, basemapRight: basemap.right,
-      weatherLabelWidth: weatherLabel.width, forecastWidth: forecast.width };
-  });
-  assert.equal(metrics.vw, metrics.sw);
-  assert.equal(metrics.vh, metrics.sh);
-  assert.ok(metrics.mapHeight > metrics.vh * .75);
-  assert.ok(Math.abs(metrics.legendBottom - metrics.basemapBottom) <= 1);
-  assert.ok(metrics.mapBottom - metrics.legendBottom < 35);
-  assert.ok(Math.abs(metrics.zoomLeft - metrics.legendLeft) <= 1);
-  assert.ok(Math.abs(metrics.zoomTop - metrics.forecastTop) <= 1);
-  assert.ok(Math.abs(metrics.forecastRight - metrics.basemapRight) <= 1);
-  assert.equal(metrics.weatherLabelWidth, 1);
-  assert.ok(metrics.forecastWidth < 248);
+  assert.ok(await page.isHidden('#dock'));
+  assert.ok((await page.locator('#map').boundingBox()).height > 700);
   const locate = page.locator('#map-locate');
   const locationBox = await locate.boundingBox({timeout:1500});
-  assert.ok(locationBox.width >= 42 && locationBox.x + locationBox.width < metrics.forecastRight - metrics.forecastWidth);
+  assert.ok(locationBox.width >= 44);
   await page.evaluate(() => {
     navigator.geolocation.getCurrentPosition = (_, fail) => fail({code:1});
   });
   await locate.click();
   assert.match(await page.locator('#map-location-status').innerText(), /permission was denied/);
   assert.equal(await locate.isEnabled(), true);
-  assert.equal(await page.locator('#forecast-panel').evaluate(panel => panel.open),false);
-  assert.equal(await page.locator('#legend-panel > summary').textContent(), 'Legend');
+  assert.ok(await page.isHidden('#dock'));
+
+  await tool(page,'settings');
   const basemapPicker = page.getByRole('combobox', { name: 'Map style' });
   assert.deepEqual(await basemapPicker.locator('option').evaluateAll(options => options.map(option => option.value)), ['street', 'osm', 'aerial', 'hybrid', 'terrain']);
-  assert.equal(await basemapPicker.inputValue(), 'street');
+  assert.equal(await basemapPicker.inputValue(), 'osm');
   const pickerBounds = await basemapPicker.boundingBox();
   for (const value of ['aerial', 'hybrid', 'terrain']) {
     await basemapPicker.selectOption(value);
@@ -1441,30 +1567,17 @@ test('phone layout opens reports and map controls as separate, usable panels', {
     assert.deepEqual(await basemapPicker.boundingBox(), pickerBounds);
   }
 
-  await page.locator('#forecast-panel > summary').click();
-  assert.ok(await page.locator('.forecast-label-text').evaluate(label => label.getBoundingClientRect().width > 1));
+  await tool(page,'weather');
+  assert.ok((await page.locator('#dock').boundingBox()).y > 300);
   await page.waitForFunction(() => document.querySelector('#forecast-status').textContent.startsWith('Fetched'));
   await page.locator('[data-forecast-range="10"]').click();
   assert.match(await page.locator('#forecast-caption').textContent(), /Daily totals/);
-  assert.equal(await page.evaluate(() => Boolean(document.elementFromPoint(30, document.querySelector('#forecast-panel').getBoundingClientRect().top + 20).closest('#map-locate'))), true);
-  await page.locator('#forecast-panel > summary').click();
-  const legendToggle = page.locator('#legend-panel > summary');
-  const closedLegend = await legendToggle.boundingBox();
-  await legendToggle.click();
-  const openedLegend = await legendToggle.boundingBox();
-  assert.equal(openedLegend.x, closedLegend.x);
-  assert.equal(openedLegend.y, closedLegend.y);
-  await page.locator('#legend-options > summary').click();
-  assert.equal((await legendToggle.boundingBox()).y, closedLegend.y);
-  await page.locator('#legend-options > summary').click();
-  assert.equal(await page.locator('#forecast-panel').evaluate(panel => panel.open), false);
+  await tool(page,'layers');
+
   await page.locator('[data-layer="cameras"]').click();
   assert.equal(await page.locator('[data-layer="cameras"]').getAttribute('aria-pressed'), 'false');
   await page.locator('[data-layer="cameras"]').click();
-  await page.locator('#legend-panel > summary').click();
-
-  await page.locator('#sidebar-toggle').click();
-  assert.equal(await page.locator('#sidebar-toggle').textContent(), '← Maps');
+  await tool(page,'reports');
   assert.equal(await page.locator('#mobile-reports-menu button').count(), 9);
   const alertMenu = page.locator('#mobile-reports-menu button').nth(1);
   assert.match(await alertMenu.innerText(), /Road & weather alerts/);
@@ -1474,7 +1587,7 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   assert.match(await page.locator('#alert-list').innerText(), /No weather alerts/);
   await page.click('#mobile-report-back');
   assert.equal(await page.locator('#mobile-reports-menu').isVisible(), true);
-  assert.equal(await page.locator('.map-wrap').evaluate(el => el.inert), true);
+  assert.equal(await page.locator('.map-wrap').evaluate(el => el.inert), false);
   await page.locator('[data-mobile-report="location-panel"]').click();
   assert.equal(await page.locator('#location-panel').isVisible(), true);
   assert.equal(await page.locator('#winter-panel').isVisible(), false);
@@ -1487,24 +1600,26 @@ test('phone layout opens reports and map controls as separate, usable panels', {
 
   const osmTile = /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/;
   const tileRequest = page.waitForRequest(osmTile);
+  await tool(page,'settings');
   await basemapPicker.selectOption('osm');
   assert.equal((await tileRequest).headers().referer, origin + '/');
   assert.deepEqual(await basemapPicker.boundingBox(), pickerBounds);
   const osmCredit = page.locator('.leaflet-control-attribution').getByRole('link', { name: 'OpenStreetMap' });
   assert.ok(await osmCredit.isVisible());
-  await page.click('#low-data-toggle');
+  await page.click('[data-mode]');
   assert.equal(await osmCredit.count(), 0);
   await page.click('#sidebar-toggle');
-  assert.equal(await page.locator('#sidebar-toggle').textContent(), '← Low data');
+  assert.ok(await page.isVisible('#mobile-reports-menu'));
   await page.click('#sidebar-toggle');
   assert.equal(await page.locator('.leaflet-tile-pane img').count(), 0);
-  await page.click('#low-data-toggle');
+  await page.click('#low-data-full-map');
   assert.ok(await osmCredit.isVisible());
   await page.locator('#sidebar-toggle').click();
   await page.locator('[data-mobile-report="resources-panel"]').click();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  assert.equal(await page.locator('#resources-panel').isVisible(), true);
-  await page.locator('#sidebar-toggle').click();
+  assert.ok(await page.isHidden('#dock'));
+  await tool(page,'settings');
+
   assert.equal(await basemapPicker.inputValue(), 'osm');
   assert.ok(await osmCredit.isVisible());
 
@@ -1515,30 +1630,25 @@ test('phone layout opens reports and map controls as separate, usable panels', {
   assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 375);
 
   await page.setViewportSize({ width: 1100, height: 700 });
-  await page.waitForFunction(() => !document.querySelector('#sidebar').hidden);
+  await tool(page,'reports');
   assert.equal(await page.locator('#sidebar-all').isVisible(), true);
   assert.equal(await page.locator('#mobile-reports-menu').isVisible(), false);
-  assert.equal(await page.locator('#forecast-panel').evaluate(panel => panel.open), true);
-  assert.equal(await page.locator('#legend-panel').evaluate(panel => panel.open), true);
-  const desktopSpacing = await page.evaluate(() => {
-    const zoom = document.querySelector('.leaflet-control-zoom').getBoundingClientRect();
-    const legend = document.querySelector('#legend-panel').getBoundingClientRect();
-    const forecast = document.querySelector('#forecast-panel').getBoundingClientRect();
-    return { left: Math.abs(zoom.left - legend.left), top: Math.abs(zoom.top - forecast.top) };
-  });
-  assert.ok(desktopSpacing.left <= 1 && desktopSpacing.top <= 1, JSON.stringify(desktopSpacing));
+  await tool(page,'settings');
   const desktopPickerBounds = await basemapPicker.boundingBox();
   await basemapPicker.selectOption('street');
   assert.equal(await osmCredit.count(), 0);
   assert.deepEqual(await basemapPicker.boundingBox(), desktopPickerBounds);
+  await page.reload();
+  await tool(page,'settings');
+  assert.equal(await basemapPicker.inputValue(), 'street');
   const before = await page.evaluate(async () => {
     const { map } = await import(document.querySelector('script[type=module]').src);
     window.testViewResets = 0;
     map.on('viewreset', () => window.testViewResets++);
     return { center: map.getCenter(), zoom: map.getZoom() };
   });
-  await page.locator('#sidebar-toggle').click();
-  await page.locator('#sidebar-toggle').click();
+  await page.click('#dock-close');
+  await tool(page,'reports');
   const after = await page.evaluate(async () => {
     const { map } = await import(document.querySelector('script[type=module]').src);
     return { center: map.getCenter(), zoom: map.getZoom(), resets: window.testViewResets };
@@ -1607,8 +1717,10 @@ test('low data prioritizes nearby outages, preserves cached reports offline, and
   assert.doesNotMatch(await page.locator('#low-outage-list').textContent(), /Distant example/);
   assert.equal(await page.locator('#low-outage-list a').count(), 0);
   assert.equal(await page.locator('#low-outage-status a').count(), 2);
+  assert.match(await page.textContent('#low-outage-status'), /PSE outages · third-party mirror/);
   assert.equal(requests.some(url => /open-meteo|BaseMaps|SnowRoutes|LiGOplowdata|\/Cameras\/|TravelInfoCamerasWeather/i.test(url)), false);
 
+  await tool(page,'settings');
   await page.locator('#providers-toggle').click();
   assert.equal(await page.locator('#providers-dialog').isVisible(), true);
   await page.locator('#provider-options input[value="tannerOutages"]').uncheck();
@@ -1630,13 +1742,15 @@ test('low data prioritizes nearby outages, preserves cached reports offline, and
   assert.match(await page.locator('.leaflet-popup-content').textContent(), /Tomorrow 8 AM/);
   assert.equal(await page.locator('.leaflet-popup-content a').textContent(), 'View official outage map');
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  await tool(page,'settings');
   await page.locator('#providers-toggle').click();
   assert.equal(await page.locator('#provider-options input[value="countyAlerts"]').isChecked(), true);
   assert.equal(await page.locator('#provider-options input[value="pseOutages"]').isChecked(), false);
   assert.equal(await page.locator('#provider-options input[value="forecast"]').isChecked(), false);
   await page.locator('#providers-cancel').click();
-  await page.locator('#low-data-toggle').click();
+  await page.click('[data-mode]');
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  await tool(page,'settings');
   await page.locator('#providers-toggle').click();
   assert.equal(await page.locator('#provider-options input[value="pseOutages"]').isChecked(), true);
   assert.equal(await page.locator('#provider-options input[value="tannerOutages"]').isChecked(), false);
@@ -1675,6 +1789,7 @@ test('addresses resolve or offer local choices, and low data uses device or buil
     return route.fulfill({ json: { candidates }, headers: { 'access-control-allow-origin': '*' } });
   });
   await page.goto(origin);
+  await tool(page,'reports');
   async function search(value) {
     await page.fill('#city-input', value);
     await page.click('#city-go');
@@ -1696,6 +1811,7 @@ test('addresses resolve or offer local choices, and low data uses device or buil
   assert.equal(await page.inputValue('#city-input'), 'Bellevue');
   await page.click('#low-data-toggle');
   assert.ok(await page.isHidden('#city-form'));
+  await tool(page,'reports');
   await page.selectOption('#city-fallback', 'Redmond');
   await page.waitForFunction(() => document.querySelector('#low-data-context').textContent.startsWith('Redmond'));
   await page.click('#low-locate');
@@ -1725,7 +1841,7 @@ test('header starts with one centered, stationary vehicle and moves only on clic
   for (const width of [1280, 761, 320, 375]) {
     await page.setViewportSize({width, height: 800});
     const [header, title, lane, refresh, tools] = await Promise.all(
-      ['header','header h1','.plow-lane','#refresh','.pane-tools'].map(selector => page.locator(selector).boundingBox()));
+      ['header','header h1','.plow-lane','#refresh','#health'].map(selector => page.locator(selector).boundingBox()));
     assert.ok(title.x + title.width <= lane.x && lane.x + lane.width <= refresh.x, 'lane fits between title and Refresh');
     assert.ok(title.y >= lane.y && title.y + title.height <= lane.y + lane.height);
     assert.ok(Math.abs(await center() - (lane.x + lane.width / 2)) < 1);
@@ -2062,6 +2178,7 @@ test('garage collections preview and apply unique local sprites, icons and ASCII
   assert.match(await truck.locator('img').nth(4).getAttribute('src'), /^data:image\/png/);
   assert.equal(await truck.locator('img').last().getAttribute('src'), leader);
   assert.equal(await icon.getAttribute('href'), leader);
+  await tool(page,'reports');
   await page.click('#low-data-toggle');
   const text = await truck.locator('.ascii-plow').allTextContents();
   assert.equal(text[0], text[5]);
@@ -2121,11 +2238,12 @@ test('paused plow garage saves custom images and built-in vehicles in a convoy, 
   assert.notEqual(golfImage, trainImage);
   assert.equal(await page.locator('link[rel=icon]').getAttribute('href'),golfImage);
   assert.ok(await golfImages.first().evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
+  await tool(page,'reports');
   await page.click('#low-data-toggle');
   const ascii = truck.locator('.ascii-plow').first();
   assert.ok(await ascii.isVisible());
   assert.match(await ascii.textContent(), /_o_+o_/);
-  await page.click('#low-data-toggle');
+  await page.click('#low-data-full-map');
   await truck.click({ button: 'right' });
   assert.equal(await page.inputValue('#plow-style'), 'golf');
   await page.click('#plow-reset');
@@ -2168,6 +2286,7 @@ test('Link shows shared stations, filters expired and unrelated alerts, and supp
   await page.clock.install({time: now * 1000});
   await page.goto(origin);
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  await tool(page,'reports');
   await page.click('#rail-panel > summary');
   assert.deepEqual(await page.locator('#rail-notices summary').allTextContents(), [
     '⚠️ 1 Line · Line-wide · Example change', '⚠️ 1 Line · 2 Line · Westlake · Elevator closed',
@@ -2176,11 +2295,13 @@ test('Link shows shared stations, filters expired and unrelated alerts, and supp
   assert.match(await page.locator('#rail-summary').textContent(), /⚠️ 2 · 1 upcoming/);
   assert.match(await page.locator('[data-rail-line="1"]').textContent(), /⚠️ 1/);
   assert.doesNotMatch(await page.locator('[data-rail-line="2"]').textContent(), /⚠️/);
+  await tool(page,'layers');
   await page.click('[data-layer="rail"]');
-  assert.equal(await page.isChecked('#show-rail'), false);
+  assert.equal((await page.getAttribute('[data-layer=rail]','aria-pressed')==='true'), false);
   assert.equal(await page.locator('.link-station').count(), 0);
+  await tool(page,'reports');
   await page.click('[data-rail-line="2"]');
-  assert.equal(await page.isChecked('#show-rail'), true);
+  assert.equal((await page.getAttribute('[data-layer=rail]','aria-pressed')==='true'), true);
   const station = page.locator('.link-station.rail-warning[title^="Westlake Station"]');
   await station.waitFor();
   await page.selectOption('#rail-station', 'Westlake');
@@ -2193,6 +2314,10 @@ test('Link shows shared stations, filters expired and unrelated alerts, and supp
   assert.match(await page.locator('#rail-summary').textContent(), /⚠️ 1 · 1 upcoming/);
   await context.setOffline(true);
   await page.locator('#low-data-view').waitFor();
+  await tool(page,'reports');
+  assert.match(await page.innerText('[data-rail-line="1"]'), /full map/i);
+  assert.match(await page.locator('#rail-station option').first().textContent(), /full map/i);
+  await tool(page,'settings');
   await page.click('#providers-toggle');
   await page.check('[value=railAlerts]');
   await page.getByRole('button',{name:'Apply',exact:true}).click();
@@ -2227,6 +2352,7 @@ test('hidden rail and outage feeds pause independently of low data, and train ba
   await idle();
   const hidden = /link-positions|Sound_Transit_Link_Light_|alerts_pb|pse-outages|outagemap-data/;
   assert.deepEqual(urls.filter(url => hidden.test(url)), []);
+  await tool(page,'layers');
   await page.click('[data-layer="rail"]');
   const byDirection = direction => page.locator(`.link-train[aria-label*="${direction}"]`);
   const train = byDirection('Southbound');
@@ -2272,6 +2398,7 @@ test('hidden rail and outage feeds pause independently of low data, and train ba
   await page.click('#refresh');
   await idle();
   assert.deepEqual(urls.filter(url => hidden.test(url)), []);
+  await tool(page,'reports');
   await page.click('#low-data-toggle');
   await idle();
   assert.ok(urls.some(url => url.includes('outagemap-data')));

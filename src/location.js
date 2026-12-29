@@ -73,7 +73,7 @@ export function createLocationControls(map, onChange, lowData) {
     $("restore-view").disabled = !viewSettings.saved;
     $("startup-mode").querySelector('option[value="saved"]').disabled = !viewSettings.saved;
     $("startup-mode").value = viewSettings.startup;
-    $("remember-view").checked = viewSettings.startup === "last";
+
   }
 
   function currentView() {
@@ -92,6 +92,19 @@ export function createLocationControls(map, onChange, lowData) {
 
   const locateButtons = [$("locate"), $("low-locate"), $("map-locate")];
   let messageTimer;
+  // A one-time location fix, never a live tracking indicator or a saved view.
+  const dot = L.marker([0, 0], {
+    icon: L.divIcon({ className: "device-location", iconSize: [18, 18] }),
+    interactive: false, keyboard: false, title: "Last device location"
+  });
+  let dotTimer, dotExpires = 0;
+  function clearDot() {
+    clearTimeout(dotTimer);
+    dot.remove();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() >= dotExpires) clearDot();
+  });
   function setLocating(busy) {
     for (const button of locateButtons) button.disabled = busy;
     $("map-locate").setAttribute("aria-busy", String(busy));
@@ -137,6 +150,7 @@ export function createLocationControls(map, onChange, lowData) {
 
   function locate(event) {
     cancelLocationRequest();
+    clearDot();
     function showMessage(message) {
       locationMessage(message);
       if (!fromMap) return;
@@ -160,6 +174,9 @@ export function createLocationControls(map, onChange, lowData) {
       nearbyOverride = { place: "My location", view: { lat: latitude, lng: longitude } };
       updatePlace("My location", false);
       map.setView([latitude, longitude], 14, { animate: false });
+      dot.setLatLng([latitude, longitude]).addTo(map);
+      dotExpires = Date.now() + 5 * 60000;
+      dotTimer = setTimeout(clearDot, 5 * 60000);
       syncForecastToMap("Your location");
       showMessage("Centered on your location" + (Number.isFinite(accuracy) ? " (accuracy about " + Math.round(accuracy) + " m)." : "."));
       onChange();
@@ -203,14 +220,6 @@ export function createLocationControls(map, onChange, lowData) {
     if (!persisted) $("location-status").textContent = "Startup choice set for this session. Browser storage is unavailable.";
   });
 
-  $("remember-view").addEventListener("change", event => {
-    const latest = loadViewSettings(viewSettings);
-    saveViewSettings({ startup: event.target.checked ? "last" : latest.saved ? "saved" : "county" });
-    updateViewControls();
-    rememberLastView();
-    $("location-status").textContent = event.target.checked ? "The last viewed location will open automatically." :
-      viewSettings.saved ? "Your saved view will open by default." : regionView.name + " will open by default.";
-  });
 
   function updatePlace(name, namedPlace = true) {
     selectedPlace = name;
