@@ -2,7 +2,7 @@
 
 Check which roads crews have plowed or treated in King County, Washington. Find Link light rail stations and service alerts, or explore closures, traffic cameras, weather forecasts and power outages on one map, or read nearby reports in **Low data** mode.
 
-![Cascade Watch in Midnight Summit mode with Redmond cameras, Link light rail and the Map First Layers panel](docs/screenshots/map.png)
+![Cascade Watch in Midnight Summit mode with Redmond cameras, Link light rail and the Map First Layers panel](docs/screenshots/map-first-midnight.png)
 
 *Map © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The screenshot shows conditions at capture time, not live reports.*
 
@@ -38,9 +38,9 @@ In this mode, use **Locate me** or pick a built-in city under **Location**. Addr
 
 If you lose internet access, keep the local server running and use the same browser to read previously cached reports. Check the timestamps to see how old they are. Live updates and map tiles require a connection.
 
-![Low data view with a sample outage, estimated restoration time, View on map button and nearby road alerts](docs/screenshots/low-data.png)
+![Cascade Watch Low data view with outage source status, nearby road alerts and the Reports panel](docs/screenshots/map-first-low-data.png)
 
-*The Low data screenshot uses sample outage data.*
+*Reports reflect conditions at capture time.*
 
 ## Learn more
 
