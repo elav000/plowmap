@@ -1,4 +1,4 @@
-import { feeds as allFeeds, validateFeedData, fetchFeedRecord, FEED_TIMEOUT, REFRESH_INTERVAL } from "./feeds.js?v=3";
+import { feeds as allFeeds, validateFeedData, fetchFeedRecord, FEED_TIMEOUT, REFRESH_INTERVAL } from "./feeds.js?v=4";
 import { nextRetry, httpError } from "./retry.js";
 import { reportCache } from "./cache.js?v=2";
 import { sharedFeedIds, disabledOutageFeeds } from "./runtime-config.js?v=2";
@@ -36,7 +36,7 @@ async function loadRecord(feed, previous, signal) {
   return response.json();
 }
 
-export const reportSources = feeds.map(({ id, name }) => ({ id, name, domain: domains[id] }));
+export const reportSources = feeds.map(({ id, name, interval = REFRESH_INTERVAL }) => ({ id, name, interval, domain: domains[id] }));
 
 export function createReportStore({ onUpdate, onStatus, lowData = false, feedIds = null }) {
   const normalizeSelection = ids => reportSources.filter(source => !Array.isArray(ids) || ids.includes(source.id)).map(source => source.id);
@@ -191,7 +191,10 @@ export function createReportStore({ onUpdate, onStatus, lowData = false, feedIds
       } else await update();
     } catch (error) {
       // A busy or suspended tab may hold the lock. Let the next normal refresh try again.
-      if (!signal.aborted && error.name !== "TimeoutError") console.warn(feed.name, error);
+      if (!signal.aborted) {
+        if (!feedFetchedAt.has(feed.id)) fail(feed, error);
+        if (error.name !== "TimeoutError") console.warn(feed.name, error);
+      }
     } finally {
       inFlight.delete(feed.id);
       onStatus();
@@ -258,6 +261,7 @@ export function createReportStore({ onUpdate, onStatus, lowData = false, feedIds
 
   return {
     paused, setHiddenFeeds, data, feedFetchedAt, failures, sources: reportSources, restore, refresh, start, setMode,
+    retryAt: id => retries.get(id)?.retryAt,
     get activeFeedIds() { return [...selectedIds]; },
     get refreshing() { return pending !== null; }
   };

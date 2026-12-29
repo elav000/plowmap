@@ -68,7 +68,8 @@ export function createLowDataView({ reports, layers, locationControls, forecastE
     for (const provider of outageProviders) {
       if (!selected.has(provider.id)) continue;
       const report = reports.data[provider.id]?.[0];
-      const status = appendText(outageStatuses, "div", sourceStatus(provider) +
+      const source = reports.sources.find(feed => feed.id === provider.id);
+      const status = appendText(outageStatuses, "div", sourceStatus(source || provider) +
         (report ? " · Provider report " + stamp(report.updatedAt) : ""));
       status.append(" · ", safeLink(provider.url, "Official map"));
       for (const item of report?.outages || []) {
