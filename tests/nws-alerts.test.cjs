@@ -17,6 +17,13 @@ async function load(features, lookup) {
     return lookup(url);
   }});
 }
+test('actual flood products retain warning polygons and text independently of wind', async () => {
+  const events=['Flood Watch','Flood Advisory','Flood Warning','Flash Flood Warning','Flash Flood Watch'];
+  const rows=await load(events.map((event,i)=>feature(i,{event},polygon)));
+  assert.deepEqual(rows.map(r=>r.event),events);
+  assert.ok(rows.every(r=>r.geometries.length===1));
+});
+
 test('one record per local alert; fetch shared zones once and omit distant polygons', async () => {
   const calls = [];
   const other = zone.replace('314','321');
@@ -64,8 +71,8 @@ test('unclosed rings never generate a false local outline', async () => {
   assert.deepEqual(rows.map(row => row.geometries), [[],[]]);
 });
 
-test('expired, cancelled, non-wind and test events are excluded; malformed data fails closed', async () => {
-  assert.deepEqual(await load([{ends:iso(-1)}, {expires:iso(0)}, {status:'Test'}, {messageType:'Cancel'}, {event:'Flood Watch'}].map((p,i) => feature(i,p))), []);
+test('expired, cancelled, unrelated and test events are excluded; malformed data fails closed', async () => {
+  assert.deepEqual(await load([{ends:iso(-1)}, {expires:iso(0)}, {status:'Test'}, {messageType:'Cancel'}, {event:'Dense Fog Advisory'}].map((p,i) => feature(i,p))), []);
   await assert.rejects(load([feature(1,{ends:null,expires:null})]));
   await assert.rejects(load(null));
   const [row] = await load([feature(1,{ends:iso(1)},polygon)]);

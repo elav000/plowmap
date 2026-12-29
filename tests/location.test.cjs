@@ -12,7 +12,7 @@ const staticFiles = new Map([
   ['vendor/leaflet/leaflet.css', 'text/css'],
   ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
   ['src/styles.css', 'text/css'],
-  ...['app', 'plow', 'vehicles', 'after-hours', 'racing', 'race-art', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'feeds', 'reports', 'runtime-config',
+  ...['app', 'plow', 'vehicles', 'after-hours', 'racing', 'race-art', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'water', 'feeds', 'reports', 'runtime-config',
     'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => ['src/' + name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);
@@ -199,7 +199,7 @@ test('legend sections remember layout separately from layer selections and resto
   const toggle = key => section(key).locator('summary').click();
   const pressed = key => page.locator('[data-layer="' + key + '"]').getAttribute('aria-pressed');
   assert.deepEqual(await page.locator('.legend-group details[open] summary .group-name').allTextContents(),
-    ['Road & weather alerts','Winter activity','Link light rail','Power outages','Cameras & weather']);
+    ['Road alerts & cameras','Wind & weather','Link light rail','Power outages','Flooding & water','Winter activity']);
   assert.equal(await isOpen('options'), false);
   const localLayout = () => section('local').evaluate(el => ({
     height: el.offsetHeight,
@@ -207,10 +207,12 @@ test('legend sections remember layout separately from layer selections and resto
     rows: new Set([...el.querySelectorAll('[data-layer]')].map(button => button.offsetTop)).size
   }));
   const enabledLayout = await localLayout();
-  await page.click('[data-layer=cameras]');
+  await group('local').click();
   assert.deepEqual(await localLayout(), enabledLayout);
-  assert.equal(enabledLayout.rows, 1);
-  await page.click('[data-layer=cameras]');
+  assert.equal(enabledLayout.rows, 2);
+  assert.equal(await pressed('weatherAlerts'),'false');
+  assert.equal(await pressed('cameras'),'true');
+  await group('local').click();
   await page.click('[data-layer=spreaders]');
   await page.click('[data-layer=ageOlder]');
   await toggle('winter');
@@ -249,14 +251,15 @@ test('legend sections remember layout separately from layer selections and resto
   assert.equal(await pressed('ageOlder'),'false');
   await toggle('winter');
   await group('alerts').click();
-  assert.equal(await pressed('weatherAlerts'),'false');
+  assert.equal(await pressed('weatherAlerts'),'true');
   assert.equal(await pressed('closed'),'false');
-  assert.equal(await pressed('cameras'),'true');
+  assert.equal(await pressed('cameras'),'false');
   await group('local').click();
   await page.click('#legend-all');
   assert.equal(await isOpen('winter'),false);
   await group('local').click();
-  assert.equal(await pressed('cameras'),'true');
+  assert.equal(await pressed('weatherAlerts'),'true');
+  assert.equal(await pressed('cameras'),'false');
   assert.equal(await pressed('wind'),'false');
   assert.equal(await pressed('weather'),'false');
   await page.setViewportSize({width:375,height:800});
@@ -270,6 +273,64 @@ test('legend sections remember layout separately from layer selections and resto
   await page.setViewportSize({width:1280,height:800});
   await page.waitForFunction(() => !document.querySelector('#legend-winter').open);
   assert.equal(await isOpen('alerts'),true);
+});
+
+test('flood reports stay distinct from river conditions and modeled wind',async t=>{
+  const {server,origin}=await startTestServer();
+  t.after(()=>{server.close();server.closeAllConnections();});
+  const browser=await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await mockPublicServices(page.context(),origin,[]);
+  page.setDefaultTimeout(4500);
+  const sent=[];
+  const json=(route,body)=>route.fulfill({json:body,headers:{'access-control-allow-origin':'*'}});
+  await page.route('**/KingCo_flood_info/**',route=>{
+    const gauge=route.request().url().includes('/0/query');
+    sent.push(gauge?'gauge':'phase');
+    const time=new Date().toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'2-digit',day:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(',','');
+    const properties=gauge ? {GageLongName:'Lake Sammamish',GageDataDateTime:'at '+time,Flow:'n/a',Elevation:'27.43',Trend:'-0.01 ft/hr'} :
+      {River_Name:'Tolt River',ReportedPhase:2,LastUpdateDateTime:time};
+    const geometry=gauge ? {type:'Point',coordinates:[-122.12,47.67]} : {type:'LineString',coordinates:[[-122.12,47.67],[-122.09,47.69]]};
+    return json(route,{type:'FeatureCollection',features:[{type:'Feature',properties,geometry}]});
+  });
+  await page.route('https://api.weather.gov/**',route=>json(route,{features:[{id:'https://api.weather.gov/alerts/urn:oid:123',properties:{event:'Flood Warning',status:'Actual',expires:new Date(Date.now()+600000).toISOString()}}]}));
+  await page.goto(origin);
+  assert.equal(await page.locator('#legend-local [data-layer=wind]').count(),1);
+  assert.equal(await page.locator('[data-layer=wind]').count(),1);
+  await page.click('#alerts-panel summary');
+  await page.click('[data-alert-filter=flood]');
+  await page.getByText(/Flood Warning · King County/).first().waitFor({timeout:4000});
+  assert.deepEqual(sent,[]);
+  await page.click('#water-panel summary');
+  await page.check('#show-riverPhases');
+  await page.check('#show-riverGauges');
+  await page.locator('#water-list button').filter({hasText:'Lake Sammamish'}).waitFor({timeout:4000});
+  assert.match(await page.innerText('#water-list'),/Phase 2/);
+  await page.locator('#water-list button').filter({hasText:'Lake Sammamish'}).click();
+  assert.match(await page.innerText('.leaflet-popup'),/27.43 ft/);
+  assert.doesNotMatch(await page.innerText('.leaflet-popup'),/n\/a cfs/);
+  await page.reload();
+  assert.ok(await page.isChecked('#show-riverPhases'));
+  assert.ok(await page.isChecked('#show-riverGauges'));
+  await page.locator('#water-list button').filter({hasText:'Tolt River'}).click();
+  assert.match(await page.innerText('.leaflet-popup'),/Phase 2/);
+  await page.click('.leaflet-popup-close-button');
+  await page.locator('.leaflet-riverPhases-pane path').first().click({timeout:1800});
+  assert.match(await page.innerText('.leaflet-popup'),/Phase 2/);
+  await page.locator('#water-list button').filter({hasText:'Tolt River'}).click();
+  await page.uncheck('#show-riverPhases');
+  assert.doesNotMatch(await page.innerText('#water-list'),/Tolt River/);
+  await page.locator('.leaflet-popup').waitFor({state:'detached'});
+  await page.evaluate(()=>localStorage.setItem('eastside-winter-roads-providers-v1-low-v2','["riverGauges"]'));
+  await page.reload();
+  await page.click('#low-data-toggle');
+  await page.locator('#low-water-list li').first().waitFor({timeout:4000});
+  assert.match(await page.innerText('#low-water-list'),/27.43 ft/);
+  assert.doesNotMatch(await page.innerText('#low-water-list'),/Tolt River/);
+  await page.locator('#water-list button').filter({hasText:'Lake Sammamish'}).click();
+  assert.equal(await page.isVisible('#map'),true);
+  assert.match(await page.innerText('.leaflet-popup'),/27.43 ft/);
 });
 
 test('wind layer requests modeled mph only when visible, points downwind and distinguishes observations', async t => {
@@ -526,11 +587,14 @@ test('wind and road alerts share both lists and expire offline without hiding un
       properties:{AlertID:id,AlertName:name,AlertEndDate:[now-1000,now+30000,null][id]}}))}));
   await page.goto(origin + '/plowmap/');
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
-  assert.deepEqual(await page.locator('.sidebar-panel').evaluateAll(nodes => nodes.slice(0,3).map(n => n.id)), ['location-panel','alerts-panel','winter-panel']);
+  const order = ['location-panel','alerts-panel','local-data-panel','rail-panel','outages-panel','water-panel','winter-panel','resources-panel'];
+  assert.deepEqual(await page.locator('.sidebar-panel').evaluateAll(nodes => nodes.map(n => n.id)), order);
+  assert.deepEqual(await page.locator('[data-mobile-report]').evaluateAll(nodes => nodes.map(n => n.dataset.mobileReport)), order);
   await page.click('#alerts-panel > summary');
   const list = page.locator('#alert-list');
   await list.locator('button').first().waitFor();
-  assert.doesNotMatch(await page.locator('#local-data-panel summary').innerText(),/alerts/i);
+  assert.equal(await page.locator('#local-data-panel summary span').first().textContent(), 'Weather & Camera');
+  assert.match(await page.locator('[data-mobile-report="local-data-panel"]').textContent(), /Weather & Camera/);
   assert.match(await list.innerText(), /Wind Advisory.*Eastside/);
   assert.match(await list.innerText(), /In alert area/);
   assert.match(await list.innerText(), /Map boundary unavailable/);
@@ -1297,7 +1361,7 @@ test('phone layout opens reports and map controls as separate, usable panels', {
 
   await page.locator('#sidebar-toggle').click();
   assert.equal(await page.locator('#sidebar-toggle').textContent(), '← Maps');
-  assert.equal(await page.locator('#mobile-reports-menu button').count(), 7);
+  assert.equal(await page.locator('#mobile-reports-menu button').count(), 8);
   const alertMenu = page.locator('#mobile-reports-menu button').nth(1);
   assert.match(await alertMenu.innerText(), /Road & weather alerts/);
   await alertMenu.click();

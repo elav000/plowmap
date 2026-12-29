@@ -430,6 +430,14 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 #wind-key span:not(#wind-status) { font-size: 10px; padding: 1px 3px; }
 #wind-status { font-size: 10px; }
 #forecast-wind { margin: 6px 0; font-size: 11px; font-weight: bold; }
+.flood-swatch { display: inline-block; width: 17px; height: 10px; border: 2px dashed #007a99; background: #007a9924; }
+.gauge-key { color: #08788f; font-size: 14px; }
+#phase-key { margin-top: 5px; font-size: 10px; line-height: 1.7; }
+#phase-key span { display: inline-block; margin-right: 5px; }
+#phase-key span::before { content: ""; display: inline-block; width: 10px; margin-right: 3px; vertical-align: middle; border-top: 4px solid var(--phase-color); }
+#water-list { max-height: 320px; overflow: auto; }
+#alerts-panel .tab { padding-inline: 3px; }
+#legend-local [data-layer=wind] { flex-basis: 100%; }
 .wind-swatch { display: inline-block; width: 17px; height: 10px; border: 2px dashed #8560c0; background: #8560c024; }
 .wind-details { max-height: min(40dvh, 330px); overflow-y: auto; }
 .swatch, .age-line { background: var(--cp-plow-track); border-radius: 0; }
@@ -462,7 +470,7 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
   width: max-content; max-width: min(340px, 76vw); white-space: normal; overflow-wrap: break-word;
 }
 .legend-emoji { display: inline-block; font: 15px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-align: center; }
-.map-pin.closed-pin, .map-pin.reopened-pin, .map-pin.alert-pin {
+.map-pin.closed-pin, .map-pin.reopened-pin, .map-pin.alert-pin, .map-pin.flood-pin {
   font-size: calc(25px * var(--cp-marker-scale));
 }
 .legend-options { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--cp-border); }

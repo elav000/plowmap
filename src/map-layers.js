@@ -1,4 +1,5 @@
 import { $, css, stamp, age, cleanText, popup, safeLink, httpsImage } from "./ui.js";
+import { createWaterLayers, floodRoad } from "./water.js";
 import { createWindLayer } from "./wind.js";
 import { createTrainLayer } from "./trains.js";
 import { createRailLayer } from "./rail.js?v=3";
@@ -94,7 +95,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     else map.removeLayer(activeBasemap);
   }
 
-  const panes = { wind: 535, weatherAlerts: 401, rail: 420, railStops: 530, trains: 560, cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
+  const panes = { riverPhases: 445, riverGauges: 515, wind: 535, weatherAlerts: 401, rail: 420, railStops: 530, trains: 560, cityTracks: 405, tracks: 410, alerts: 440, outages: 450, units: 500, weather: 510, cameras: 520, outageMarkers: 540, incidentMarkers: 550 };
   for (const [name, z] of Object.entries(panes)) {
     map.createPane(name);
     map.getPane(name).style.zIndex = z;
@@ -103,14 +104,16 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   const outageRenderer = L.svg({ pane: "outages" });
   const defaults = {
     plows: true, spreaders: true, units: true, cameras: true,
+    floodAlerts: true, riverPhases: false, riverGauges: false,
     closed: true, reopened: true, alerts: true, weatherAlerts: true, wind: false, weather: false,
     pseOutages: true, tannerOutages: true, rail: true,
     ageHour: true, ageRecent: true, ageOlder: true
   };
   const VISIBILITY_KEY = "eastside-winter-roads-layer-visibility-v1";
-  const groups = Object.fromEntries(["rail", "plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weatherAlerts", "wind", "weather", "pseOutages", "tannerOutages"]
+  const groups = Object.fromEntries(["rail", "plows", "spreaders", "units", "cameras", "closed", "reopened", "alerts", "weatherAlerts", "floodAlerts", "riverPhases", "riverGauges", "wind", "weather", "pseOutages", "tannerOutages"]
     .map(key => [key, L.layerGroup()]));
   const wind = createWindLayer(map, groups.wind);
+  const water = createWaterLayers(map, groups, reports, feedData, onAlertChange);
   const OUTAGE_COLORS_KEY = "eastside-winter-roads-outage-colors-v1";
   const outageColorControls = {
     pseOutages: { property: "--cp-pse-outage", input: "pse-outage-color" },
@@ -145,7 +148,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   ]));
   const redmondUnits = L.layerGroup();
   const alertCategories = ["closed", "reopened", "alerts"];
-  const checkboxKeys = ["rail", "plows", "spreaders", "units", "cameras", "weatherAlerts", "wind", "weather", "pseOutages", "tannerOutages"];
+  const checkboxKeys = ["floodAlerts", "riverPhases", "riverGauges", "rail", "plows", "spreaders", "units", "cameras", "weatherAlerts", "wind", "weather", "pseOutages", "tannerOutages"];
 
   // Keep the last nonempty selection for each group alongside the visibility
   // flags so a section can be restored even after a reload or global Hide all.
@@ -164,6 +167,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     const initial = { ...defaults };
     try {
       const saved = JSON.parse(localStorage.getItem(VISIBILITY_KEY));
+      if (saved && typeof saved.floodAlerts !== "boolean" && saved.weatherAlerts === false) initial.floodAlerts = false;
       if (Array.isArray(saved?.selections?.ages)) {
         selections.ages = ageKeys.filter(key => saved.selections.ages.includes(key));
       }
@@ -192,13 +196,15 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   }
 
   function applyLayerVisibility(persist = false) {
-    const hidden = ["pseOutages", "tannerOutages"].filter(id => !layerVisibility[id]);
+    $("phase-key").hidden = !layerVisibility.riverPhases;
+    const hidden = ["riverPhases", "riverGauges", "pseOutages", "tannerOutages"].filter(id => !layerVisibility[id]);
     if (!layerVisibility.rail) hidden.push("railMap", "railAlerts");
-    reports.setHiddenFeeds(hidden);
     for (const [key, group] of Object.entries(groups)) {
       if (layerVisibility[key] && !disabledOutageFeeds.includes(key)) group.addTo(map);
       else group.remove();
     }
+    // Report callbacks synchronously read map membership.
+    reports.setHiddenFeeds(hidden);
     for (const [category, ages] of Object.entries(trackAgeGroups)) {
       for (const [key, group] of Object.entries(ages)) {
         if (layerVisibility[key]) groups[category].addLayer(group);
@@ -274,7 +280,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   }
 
   function alertCategory(item) {
-    if (item.providerId === "nwsAlerts") return "weatherAlerts";
+    if (item.providerId === "nwsAlerts") return item.flood ? "floodAlerts" : "weatherAlerts";
     return item.closed ? "closed" : item.reopened ? "reopened" : "alerts";
   }
 
@@ -420,6 +426,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     "camera-pin": "📷",
     "weather": "🌡️",
     "alert-pin": "⚠️",
+    "flood-pin": "🌊",
     "closed-pin": "⛔",
     "reopened-pin": "✅",
     "plow-end": "🚚",
@@ -628,8 +635,8 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   // Transparent pixels in a higher Leaflet canvas still intercept pointer events.
   // Only handle background clicks, never clicks on roads, trains or other features.
   map.on("click", event => {
-    if (event.sourceTarget !== map || event.layer || !layerVisibility.weatherAlerts) return;
-    const hit = alertItems.find(item => item.providerId === "nwsAlerts" && item.layer &&
+    if (event.sourceTarget !== map || event.layer) return;
+    const hit = alertItems.find(item => item.providerId === "nwsAlerts" && item.layer && layerVisibility[alertCategory(item)] &&
       distanceToAlert(item, event.latlng) === 0);
     if (hit) L.popup().setLatLng(event.latlng).setContent(hit.popup()).openOn(map);
   });
@@ -639,12 +646,13 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     let next = Infinity;
     // Leaflet closes road popups when their bound layers are replaced.
     const selection = openAlert;
-    for (const category of [...alertCategories, "weatherAlerts"]) groups[category].clearLayers();
+    for (const category of [...alertCategories, "weatherAlerts", "floodAlerts"]) groups[category].clearLayers();
     const records = new Map();
     for (const notice of feedData("nwsAlerts") || []) {
       if (notice.validUntil <= now) continue;
       next = Math.min(next, notice.validUntil);
       records.set(notice.id, {
+        flood: notice.event.includes("Flood"),
         providerId: "nwsAlerts", validUntil: notice.validUntil, name: notice.event + " · " + notice.area, source: "National Weather Service",
         status: "Until " + stamp(notice.endAt), url: notice.url,
         details: [notice.headline, notice.description, notice.instruction],
@@ -703,6 +711,8 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
           key = id + p.Road + p.HeadlineMessage;
         }
         if (!item.name) continue;
+        item.flood = floodRoad(item);
+        if (item.flood) item.status += " · Flood-related";
         const existing = records.get(key);
         if (existing) existing.features.push(feature);
         else records.set(key, { ...item, providerId: id, features: [feature] });
@@ -717,7 +727,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
         const content = popup(item.name, [item.source + " · " + item.status, ...item.details.map(cleanText)]);
         content.dataset.alertKey = key;
         if (item.providerId === "nwsAlerts") {
-          content.className = "wind-details";
+          content.className = item.flood ? "wind-details flood-details" : "wind-details";
           if (!item.features.length) content.prepend("Map boundary unavailable");
         }
         content.append(safeLink(item.url, "View official alert"));
@@ -729,7 +739,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
       }
       if (item.providerId === "nwsAlerts") {
         const layer = item.features.length ? L.geoJSON(item.features, {
-          pane: "weatherAlerts", interactive: false, style: { color: "#8560c0", weight: 2, dashArray: "6 4", fillOpacity: .12 }
+          pane: "weatherAlerts", interactive: false, style: { color: item.flood ? "#007a99" : "#8560c0", weight: 2, dashArray: "6 4", fillOpacity: .12 }
         }).addTo(alertGroup) : null;
         alertItems.push({ ...item, layer, popup: alertPopup });
         continue;
@@ -750,15 +760,15 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
           ? { color: colors.closure, weight: 6, dashArray: "10 8", lineCap: "butt", lineJoin: "round" }
           : { color: item.closed ? colors.closure : item.reopened ? colors.reopened : colors.alert,
             weight: item.reopened ? 4 : 5, dashArray: item.reopened ? null : "7 5", fillOpacity: .15 },
-        pointToLayer: (feature, latlng) => emojiMarker(latlng, "incidentMarkers", item.closed ? "closed-pin" : item.reopened ? "reopened-pin" : "alert-pin", item.name)
+        pointToLayer: (feature, latlng) => emojiMarker(latlng, "incidentMarkers", item.closed ? "closed-pin" : item.reopened ? "reopened-pin" : item.flood ? "flood-pin" : "alert-pin", item.name)
       });
       layer.bindPopup(alertPopup).addTo(alertGroup);
-      if (item.reopened || item.closed) {
+      if (item.reopened || item.closed || item.flood) {
         const parts = item.features.flatMap(feature => lineParts(feature.geometry));
         const longest = parts.reduce((best, part) => part.length > best.length ? part : best, []);
         const midpoint = longest[Math.floor(longest.length / 2)];
         if (midpoint) {
-          emojiMarker([midpoint[1], midpoint[0]], "incidentMarkers", item.reopened ? "reopened-pin" : "closed-pin",
+          emojiMarker([midpoint[1], midpoint[0]], "incidentMarkers", item.reopened ? "reopened-pin" : item.closed ? "closed-pin" : "flood-pin",
             item.status + ": " + item.name).bindPopup(alertPopup).addTo(alertGroup);
         }
       }
@@ -944,7 +954,8 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
       const bounds = item.layer.getBounds();
       if (!bounds.isValid()) return;
       map.fitBounds(bounds, { padding: [55, 55], maxZoom: 15, animate: false });
-      L.popup().setLatLng(bounds.getCenter()).setContent(item.popup()).openOn(map);
+      if (group === "riverPhases") item.layer.getLayers()[0].openPopup(bounds.getCenter());
+      else L.popup().setLatLng(bounds.getCenter()).setContent(item.popup()).openOn(map);
     }
   }
   // Measure to the nearest part of an alert rather than to its map marker.
@@ -1027,6 +1038,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   }
 
   const domains = {
+    water: { panes: [], render: water.render },
     rail: { panes: [], render: rail.render },
     winter: { panes: ["units"], render: () => { renderTracks(); renderRedmondSnow(); } },
     cameras: { panes: ["cameras"], render: renderCameras },
@@ -1049,7 +1061,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     }
   });
   return {
-    wind,
+    wind, water,
     setTrainsEnabled: createTrainLayer(map, groups.rail, resizableMarker, () => markerSize / 100),
     renderDomain, showRail, showItem, showOutage, distanceToAlert, alertDistanceLabel, formatDistance, setTilesEnabled,
     get cameraItems() { return cameraItems; },

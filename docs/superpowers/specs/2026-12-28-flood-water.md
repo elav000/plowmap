@@ -1,0 +1,3 @@
+# Flooding and water — phase 1
+
+Keep wind alerts and modeled arrows independently controllable in one legend section. Add official flood watches, warnings and advisories to existing NWS reports; filter flood-related road alerts without duplicating incidents. Flooding & water controls warning shading, optional county phase lines and gauge readings. Display source timestamps, missing values and stale states explicitly. No inferred inundation or drainage overlays. Use King County Hydro/KingCo_flood_info MapServer 7 and 0. Future work: verify smaller stream and rainfall stations, historical graphs and optional risk polygons.

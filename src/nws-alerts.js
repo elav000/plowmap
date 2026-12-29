@@ -3,7 +3,7 @@ import { httpError } from './retry.js';
 
 // County-scoped results establish relevance even when a forecast-zone lookup fails.
 const countyAlerts = 'https://api.weather.gov/alerts/active?zone=WAC033';
-const windEvents = new Set(['Wind Advisory', 'High Wind Watch', 'High Wind Warning', 'Extreme Wind Warning']);
+const weatherEvents = new Set(['Flood Advisory', 'Flood Watch', 'Flood Warning', 'Flash Flood Watch', 'Flash Flood Warning','Wind Advisory', 'High Wind Watch', 'High Wind Warning', 'Extreme Wind Warning']);
 const officialAlert = /^https:\/\/api\.weather\.gov\/alerts\/urn:oid:[\w.:-]+$/;
 const officialZone = /^https:\/\/api\.weather\.gov\/zones\/(?:forecast\/WAZ|county\/WAC)\d{3}$/;
 const [[south, west], [north, east]] = regionView.bounds;
@@ -48,7 +48,7 @@ function polygons(g) {
 
 export function validateNwsAlerts(records) {
   if (!Array.isArray(records) || !records.every(row => row && officialAlert.test(row.id) && row.url === row.id &&
-      windEvents.has(row.event) && ['area','headline','description','instruction'].every(key => typeof row[key] === 'string') &&
+      weatherEvents.has(row.event) && ['area','headline','description','instruction'].every(key => typeof row[key] === 'string') &&
       Number.isFinite(row.validUntil) && Number.isFinite(row.endAt) && row.validUntil <= row.endAt &&
       Array.isArray(row.geometries) && row.geometries.every(validPolygon))) throw new Error('Invalid NWS alert report');
   return records;
@@ -77,8 +77,8 @@ export async function loadNwsAlerts(signal, { fetcher = fetch, now = Date.now, z
   const seen = new Set();
   const rows = await Promise.all(features.map(async ({ id, properties: p, geometry }) => {
     if (!p || typeof p.event !== 'string') throw new Error('Invalid NWS feature');
-    if (!windEvents.has(p.event)) return;
-    if (!['Actual', 'Exercise', 'System', 'Test', 'Draft'].includes(p.status)) throw new Error('Invalid NWS wind alert status');
+    if (!weatherEvents.has(p.event)) return;
+    if (!['Actual', 'Exercise', 'System', 'Test', 'Draft'].includes(p.status)) throw new Error('Invalid NWS weather alert status');
     if (p.status !== 'Actual' || p.messageType === 'Cancel' || seen.has(id)) return;
     seen.add(id);
     const ends = Date.parse(p.ends), expires = Date.parse(p.expires);

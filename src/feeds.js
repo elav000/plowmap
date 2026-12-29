@@ -1,4 +1,5 @@
 import { loadNwsAlerts, validateNwsAlerts } from "./nws-alerts.js";
+import { waterReading } from "./water.js";
 import { linkStations } from "./link-stops.js";
 import { httpError } from "./retry.js";
 import { regionView } from "./cities.js?v=3";
@@ -22,6 +23,12 @@ async function query(layer, fields, options = {}, signal) {
       f: "geojson", where: options.where || "1=1", outFields: fields, outSR: "4326",
       returnGeometry: "true", resultRecordCount: String(pageSize), resultOffset: String(offset)
     });
+    if (options.water) {
+      // These joined county layers reject pagination. Never accept a truncated report.
+      params.delete("resultRecordCount");
+      params.delete("resultOffset");
+      if (options.water === "phases") params.set("maxAllowableOffset","0.0001");
+    }
     if (options.regional) {
       params.set("geometry", regionalEnvelope);
       params.set("geometryType", "esriGeometryEnvelope");
@@ -36,6 +43,7 @@ async function query(layer, fields, options = {}, signal) {
     const data = await response.json();
     if (data.error) throw new Error(data.error.message);
     if (data.type !== "FeatureCollection" || !Array.isArray(data.features)) throw new Error("Unexpected data response");
+    if (options.water && (data.exceededTransferLimit || data.properties?.exceededTransferLimit)) throw new Error("Incomplete water report");
     validateGeoJSON(data.features);
     // Some ArcGIS services silently repeat the last page when pagination is unsupported.
     if (offset && data.features.length && JSON.stringify(data.features) === previousPage) {
@@ -107,7 +115,10 @@ async function loadRailAlerts(signal) {
   return [{ updatedAt: Number(feed.header.timestamp) * 1000, notices }];
 }
 
+const floodService = "https://gismaps.kingcounty.gov/arcgis/rest/services/Hydro/KingCo_flood_info/MapServer/";
 export const feeds = [
+  { id: "riverPhases", name: "King County river phases", interval: 600000, load: signal => query(floodService+"7","*",{water:"phases"},signal) },
+  { id: "riverGauges", name: "King County river gauges", interval: 600000, load: signal => query(floodService+"0","*",{water:"gauges"},signal) },
   { id: "railMap", name: "Link routes and stations", load: loadRailMap, interval: 24 * HOUR },
   { id: "nwsAlerts", name: "National Weather Service", load: loadNwsAlerts },
   { id: "railAlerts", name: "Sound Transit service alerts", load: loadRailAlerts },
@@ -220,6 +231,15 @@ export function validateFeedData(feedId, value) {
     return value;
   }
   validateGeoJSON(value);
+  if (feedId === "riverPhases" || feedId === "riverGauges") {
+    if (!value.length || !value.every(({geometry,properties})=>{
+      const {name}=waterReading(feedId,properties);
+      if (typeof name!=="string" || !name.trim()) return false;
+      if (feedId==="riverGauges") return geometry?.type==="Point";
+      const lines=geometry?.type==="MultiLineString" ? geometry.coordinates : geometry?.type==="LineString" ? [geometry.coordinates] : [];
+      return lines.length && lines.every(line=>line.length>=2);
+    })) throw new Error("Invalid county water report");
+  }
   if (feedId === "railMap" && !value.every(feature => feature.geometry?.type === "Point"
     ? typeof feature.properties.NAME === "string" && Number.isInteger(feature.properties.LINK_TYPE)
     : ["LineString", "MultiLineString"].includes(feature.geometry?.type))) throw new Error("Invalid Link map");

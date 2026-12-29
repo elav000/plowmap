@@ -115,6 +115,12 @@ export function createLowDataView({ reports, layers, locationControls, forecastE
         ? alerts.length + " regional alerts in available feeds · nearest first"
         : "Alerts unavailable until a report is fetched.";
     $("low-alert-more").hidden = alerts.length <= alertLimit;
+    const waterList = $("low-water-list");
+    waterList.replaceChildren();
+    for (const row of layers.water.rows) {
+      if (selected.has(row.id)) addRow(waterList, row.name, row.detail, "King County · " + stamp(row.time));
+    }
+    $("low-water").hidden = !waterList.childElementCount;
     const otherSources = reports.sources.filter(source => selected.has(source.id) && !["outages", "alerts"].includes(source.domain));
     $("low-other-heading").hidden = !otherSources.length && !forecastEnabled();
     const otherList = $("low-other-status");

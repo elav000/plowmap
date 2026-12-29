@@ -38,10 +38,11 @@
       <nav id="mobile-reports-menu" class="mobile-reports-menu" aria-label="Reports" hidden>
         <button type="button" data-mobile-report="location-panel" aria-controls="location-panel"><span>📍 Location <small class="mobile-report-info" data-mobile-info="place-summary"></small></span></button>
         <button type="button" data-mobile-report="alerts-panel" aria-controls="alerts-panel"><span>⚠️ Road &amp; weather alerts <small class="mobile-report-info" data-mobile-info="alert-count"></small></span></button>
-        <button type="button" data-mobile-report="winter-panel" aria-controls="winter-panel"><span>❄️ Winter activity <small class="mobile-report-info" data-mobile-info="winter-summary"></small></span></button>
+        <button type="button" data-mobile-report="local-data-panel" aria-controls="local-data-panel"><span>📷 Weather &amp; Camera <small class="mobile-report-info" data-mobile-info="local-data-counts"></small></span></button>
         <button type="button" data-mobile-report="rail-panel"><span>Link light rail <small class="mobile-report-info" data-mobile-info="rail-summary"></small></span></button>
         <button type="button" data-mobile-report="outages-panel" aria-controls="outages-panel"><span>⚡ Power outages <small class="mobile-report-info" data-mobile-info="outages-summary"></small></span></button>
-        <button type="button" data-mobile-report="local-data-panel" aria-controls="local-data-panel"><span>📷 Cameras &amp; weather <small class="mobile-report-info" data-mobile-info="local-data-counts"></small></span></button>
+        <button type="button" data-mobile-report="water-panel" aria-controls="water-panel"><span>🌊 Flooding &amp; water <small class="mobile-report-info" data-mobile-info="water-count"></small></span></button>
+        <button type="button" data-mobile-report="winter-panel" aria-controls="winter-panel"><span>❄️ Winter activity <small class="mobile-report-info" data-mobile-info="winter-summary"></small></span></button>
         <button type="button" data-mobile-report="resources-panel" aria-controls="resources-panel"><span>🔗 Resources</span></button>
       </nav>
       <button id="mobile-report-back" class="mobile-report-back" type="button" hidden>← All reports</button>
@@ -83,35 +84,19 @@
             <button type="button" class="tab" data-alert-filter="all" aria-pressed="true" aria-controls="alert-list">All</button>
             <button type="button" class="tab" data-alert-filter="road" aria-pressed="false" aria-controls="alert-list">Road</button>
             <button type="button" class="tab" data-alert-filter="weather" aria-pressed="false" aria-controls="alert-list">Weather</button>
+            <button type="button" class="tab" data-alert-filter="flood" aria-pressed="false" aria-controls="alert-list">Flood</button>
           </div>
           <div id="alert-list" class="list" aria-live="polite"><p class="empty">Loading alerts…</p></div>
         </details>
       </section>
       <section>
-        <details id="winter-panel" class="sidebar-panel" open>
-          <summary class="sidebar-summary"><span>Winter activity · 12h</span><span id="winter-summary" class="panel-info collapsed-only">—</span><span id="winter-warning" class="panel-warning" hidden></span></summary>
-          <div class="stats">
-            <div class="stat"><strong id="track-count">—</strong><span>countywide tracks</span></div>
-            <div class="stat"><strong id="unit-count">—</strong><span>county reporting units</span></div>
+        <details id="local-data-panel" class="sidebar-panel">
+          <summary class="sidebar-summary"><span>Weather &amp; Camera</span><span id="local-data-counts" class="panel-info">—</span></summary>
+          <div class="tabs" aria-label="Local data">
+            <button class="tab" data-tab="cameras" aria-pressed="true">Cameras <span id="camera-count"></span></button>
+            <button class="tab" data-tab="weather" aria-pressed="false">Weather <span id="weather-count"></span></button>
           </div>
-          <p class="note" id="plow-time" aria-live="polite">Checking county track data…</p>
-          <p class="note" id="redmond-plow-time" aria-live="polite">Checking Redmond snow routes and GPS…</p>
-          <details class="layer-options" id="layer-settings">
-            <summary>Map layers and track details</summary>
-            <div class="switches">
-              <label><input id="show-plows" type="checkbox" checked><span class="swatch"></span> Plowed roads</label>
-              <label><input id="show-spreaders" type="checkbox" checked><span class="swatch spreader"></span> Sanded / treated roads</label>
-              <label><input id="show-units" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🚚</span> Last recorded vehicle locations</label>
-              <label><input id="show-cameras" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">📷</span> Traffic cameras</label>
-              <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Road closures, alerts and reopenings</label>
-              <label><input id="show-weatherAlerts" type="checkbox" checked><i class="wind-swatch"></i> Weather alerts</label>
-              <label><input id="show-wind" type="checkbox"><span aria-hidden="true">➜</span> Wind speeds and gusts</label>
-              <label><input id="show-weather" type="checkbox"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather stations</label>
-            </div>
-            <p class="note">County truck markers are estimated from the last treatment track. Redmond markers show the city's last reported GPS positions. City route ages use Redmond’s reported hours since plowing.</p>
-          </details>
-          <p id="cache-status" class="note" role="status" hidden></p>
-          <p id="feed-issues" role="status" hidden></p>
+          <div id="details" class="list" aria-live="polite"><p class="empty">Loading local feeds…</p></div>
         </details>
       </section>
       <section>
@@ -150,13 +135,44 @@
         </details>
       </section>
       <section>
-        <details id="local-data-panel" class="sidebar-panel">
-          <summary class="sidebar-summary"><span>Cameras &amp; weather</span><span id="local-data-counts" class="panel-info">—</span></summary>
-          <div class="tabs" aria-label="Local data">
-            <button class="tab" data-tab="cameras" aria-pressed="true">Cameras <span id="camera-count"></span></button>
-            <button class="tab" data-tab="weather" aria-pressed="false">Weather <span id="weather-count"></span></button>
+        <details id="water-panel" class="sidebar-panel">
+          <summary class="sidebar-summary"><span>Flooding &amp; water</span><span id="water-count" class="panel-info">—</span></summary>
+          <div class="switches">
+            <label><input id="show-floodAlerts" type="checkbox" checked><i class="flood-swatch"></i> Flood alerts</label>
+            <label><input id="show-riverPhases" type="checkbox"> River flood phases</label>
+            <label><input id="show-riverGauges" type="checkbox"> River &amp; lake gauges</label>
           </div>
-          <div id="details" class="list" aria-live="polite"><p class="empty">Loading local feeds…</p></div>
+          <p class="note">River phases indicate expected conditions, not flooded streets. Use the Flood filter in Road &amp; weather alerts for related reports.</p>
+          <p class="note"><a href="https://flood.kingcounty.gov/" target="_blank" rel="noopener">King County Flood Warning System ↗</a></p>
+          <p id="water-status" class="note" role="status"></p>
+          <div id="water-list" class="list"></div>
+        </details>
+      </section>
+      <section>
+        <details id="winter-panel" class="sidebar-panel" open>
+          <summary class="sidebar-summary"><span>Winter activity · 12h</span><span id="winter-summary" class="panel-info collapsed-only">—</span><span id="winter-warning" class="panel-warning" hidden></span></summary>
+          <div class="stats">
+            <div class="stat"><strong id="track-count">—</strong><span>countywide tracks</span></div>
+            <div class="stat"><strong id="unit-count">—</strong><span>county reporting units</span></div>
+          </div>
+          <p class="note" id="plow-time" aria-live="polite">Checking county track data…</p>
+          <p class="note" id="redmond-plow-time" aria-live="polite">Checking Redmond snow routes and GPS…</p>
+          <details class="layer-options" id="layer-settings">
+            <summary>Map layers and track details</summary>
+            <div class="switches">
+              <label><input id="show-plows" type="checkbox" checked><span class="swatch"></span> Plowed roads</label>
+              <label><input id="show-spreaders" type="checkbox" checked><span class="swatch spreader"></span> Sanded / treated roads</label>
+              <label><input id="show-units" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">🚚</span> Last recorded vehicle locations</label>
+              <label><input id="show-cameras" type="checkbox" checked><span class="legend-emoji" aria-hidden="true">📷</span> Traffic cameras</label>
+              <label><input id="show-alerts" type="checkbox" checked><span class="closure-swatch"></span> Road closures, alerts and reopenings</label>
+              <label><input id="show-weatherAlerts" type="checkbox" checked><i class="wind-swatch"></i> Wind alerts</label>
+              <label><input id="show-wind" type="checkbox"><span aria-hidden="true">➜</span> Wind speeds and gusts</label>
+              <label><input id="show-weather" type="checkbox"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather stations</label>
+            </div>
+            <p class="note">County truck markers are estimated from the last treatment track. Redmond markers show the city's last reported GPS positions. City route ages use Redmond’s reported hours since plowing.</p>
+          </details>
+          <p id="cache-status" class="note" role="status" hidden></p>
+          <p id="feed-issues" role="status" hidden></p>
         </details>
       </section>
       <section id="resources">
@@ -193,6 +209,7 @@
             <summary>Public data services used by this map</summary>
             <ul class="source-list">
               <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/AVL_LiGOplowdata/MapServer" target="_blank" rel="noopener">King County plow and sanding tracks</a></li>
+              <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/Hydro/KingCo_flood_info/MapServer" target="_blank" rel="noopener">King County flood phases and river gauges</a></li>
               <li><a href="https://gismaps.kingcounty.gov/arcgis/rest/services/RoadAlerts/KingCo_Road_Alerts/MapServer" target="_blank" rel="noopener">King County road alerts and cameras</a></li>
               <li><a href="https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_GenericBase/MapServer" target="_blank" rel="noopener">King County basemap</a></li>
               <li><a href="https://gismaps.kingcounty.gov/ArcGIS/rest/services/BaseMaps/KingCo_Aerial_2025/MapServer" target="_blank" rel="noopener">King County 2025 aerial imagery</a></li>
@@ -232,6 +249,10 @@
         <div id="low-alert-status" class="low-data-source-status"></div>
         <ul id="low-alert-list"></ul>
         <button id="low-alert-more" type="button" hidden>Show more alerts</button>
+        <section id="low-water" hidden>
+          <h3>Flooding &amp; water</h3>
+          <ul id="low-water-list"></ul>
+        </section>
         <h3 id="low-other-heading" hidden>Other selected reports</h3>
         <div id="low-other-status" class="low-data-source-status"></div>
       </div>
@@ -274,29 +295,29 @@
         <div class="legend-body">
           <div class="legend-group">
             <details id="legend-alerts" open>
-              <summary><span class="group-name">Road &amp; weather alerts</span><span class="group-count"></span></summary>
+              <summary><span class="group-name">Road alerts &amp; cameras</span><span class="group-count"></span></summary>
               <button type="button" data-toggle-group="alerts">Hide</button>
               <div class="legend-row">
                 <button type="button" class="legend-item legend-toggle" data-layer="closed" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⛔</span><i class="closure-swatch"></i> Closed</button>
                 <button type="button" class="legend-item legend-toggle" data-layer="reopened" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">✅</span> Reopened</button>
                 <button type="button" class="legend-item legend-toggle" data-layer="alerts" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">⚠️</span> Road alert</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="weatherAlerts" aria-pressed="true"><i class="wind-swatch"></i> Weather alerts</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>
               </div>
             </details>
           </div>
           <div class="legend-group">
-            <details id="legend-winter" open>
-              <summary><span class="group-name">Winter activity</span><span class="group-count"></span></summary>
-              <button type="button" data-toggle-group="winter">Hide</button>
+            <details id="legend-local" open>
+              <summary><span class="group-name">Wind &amp; weather</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="local">Hide</button>
               <div class="legend-row">
-                <button type="button" class="legend-item legend-toggle" data-layer="plows" aria-pressed="true"><i class="swatch"></i> Plowed</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="spreaders" aria-pressed="true"><i class="swatch spreader"></i> Treated</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="units" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">🚚</span> Last position</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="weatherAlerts" aria-pressed="true"><i class="wind-swatch"></i> Wind alerts</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="weather" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather station</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="wind" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">➜</span> Wind speeds &amp; gusts</button>
               </div>
-              <div class="legend-row">
-                <button type="button" class="legend-item legend-toggle" data-layer="ageHour" aria-pressed="true"><i class="age-line"></i> Last hour</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="ageRecent" aria-pressed="true"><i class="age-line age-mid"></i> 1–3 hours</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="ageOlder" aria-pressed="true"><i class="age-line age-old"></i> 3–12 hours</button>
+              <div id="wind-key" hidden>
+                <div>Wind → blowing toward · G = gusts · mph</div>
+                <span class="wind-light">0–14</span> <span class="wind-brisk">15–29</span> <span class="wind-strong">30+</span>
+                <span id="wind-status" role="status"></span>
               </div>
             </details>
           </div>
@@ -333,18 +354,30 @@
             </details>
           </div>
           <div class="legend-group">
-            <details id="legend-local" open>
-              <summary><span class="group-name">Cameras &amp; weather</span><span class="group-count"></span></summary>
-              <button type="button" data-toggle-group="local">Hide</button>
+            <details id="legend-water" open>
+              <summary><span class="group-name">Flooding &amp; water</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="water">Hide</button>
               <div class="legend-row">
-                <button type="button" class="legend-item legend-toggle" data-layer="cameras" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">📷</span> Camera</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="wind" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">➜</span> Wind</button>
-                <button type="button" class="legend-item legend-toggle" data-layer="weather" aria-pressed="false"><span class="legend-emoji" aria-hidden="true">🌡️</span> Weather station</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="floodAlerts" aria-pressed="true"><i class="flood-swatch"></i> Flood alerts</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="riverPhases" aria-pressed="false"><span aria-hidden="true">〰</span> River phases</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="riverGauges" aria-pressed="false"><span class="gauge-key" aria-hidden="true">●</span> Gauges</button>
               </div>
-              <div id="wind-key" hidden>
-                <div>Wind → blowing toward · G = gusts · mph</div>
-                <span class="wind-light">0–14</span> <span class="wind-brisk">15–29</span> <span class="wind-strong">30+</span>
-                <span id="wind-status" role="status"></span>
+              <div id="phase-key" hidden></div>
+            </details>
+          </div>
+          <div class="legend-group">
+            <details id="legend-winter" open>
+              <summary><span class="group-name">Winter activity</span><span class="group-count"></span></summary>
+              <button type="button" data-toggle-group="winter">Hide</button>
+              <div class="legend-row">
+                <button type="button" class="legend-item legend-toggle" data-layer="plows" aria-pressed="true"><i class="swatch"></i> Plowed</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="spreaders" aria-pressed="true"><i class="swatch spreader"></i> Treated</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="units" aria-pressed="true"><span class="legend-emoji" aria-hidden="true">🚚</span> Last position</button>
+              </div>
+              <div class="legend-row">
+                <button type="button" class="legend-item legend-toggle" data-layer="ageHour" aria-pressed="true"><i class="age-line"></i> Last hour</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="ageRecent" aria-pressed="true"><i class="age-line age-mid"></i> 1–3 hours</button>
+                <button type="button" class="legend-item legend-toggle" data-layer="ageOlder" aria-pressed="true"><i class="age-line age-old"></i> 3–12 hours</button>
               </div>
             </details>
           </div>

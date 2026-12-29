@@ -122,6 +122,7 @@ for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
 const sidebarPanels = {
   "location-panel": "eastside-winter-roads-location-panel-v1",
   "alerts-panel": "eastside-winter-roads-alerts-panel-v1",
+  "water-panel": "eastside-winter-roads-water-panel-v1",
   "winter-panel": "eastside-winter-roads-winter-panel-v1",
   "layer-settings": "eastside-winter-roads-layer-settings-panel-v1",
   "local-data-panel": "eastside-winter-roads-local-panel-v1",
@@ -201,7 +202,7 @@ for (const [id] of Object.entries(sidebarPanels)) {
     if (event.target !== panel) return;
     savePanelState(id);
     updateSidebarAll();
-    if ((id === "local-data-panel" || id === "alerts-panel") && panel.open) renderList();
+    if ((id === "local-data-panel" || id === "alerts-panel" || id === "water-panel") && panel.open) renderList();
   });
 }
 for (const button of document.querySelectorAll("[data-mobile-report]")) {
@@ -319,7 +320,8 @@ for (const button of alertFilters) {
     renderList();
   });
 }
-function matchesAlertFilter(providerId) {
+function matchesAlertFilter(providerId, item) {
+  if (alertFilter === "flood") return !item || item.flood;
   return alertFilter === "all" || (providerId === "nwsAlerts" ? "weather" : "road") === alertFilter;
 }
 
@@ -343,7 +345,7 @@ const reports = createReportStore({
   feedIds: providerControls.selected(lowDataMode),
   onUpdate(domain) {
     layers.renderDomain(domain);
-    if (["cameras", "alerts", "weather"].includes(domain)) renderList();
+    if (["cameras", "alerts", "weather", "water"].includes(domain)) renderList();
     scheduleLowDataRender();
   },
   onStatus: updateReportStatus
@@ -408,7 +410,7 @@ function applyProviderSettings() {
   weatherForecast.setPaused(!forecastEnabled() || lowDataMode);
   const refresh = reports.setMode(lowDataMode, providerControls.selected(lowDataMode));
   $("forecast-panel").hidden = !forecastEnabled();
-  for (const domain of ["winter", "cameras", "alerts", "weather", "outages", "rail"]) layers.renderDomain(domain);
+  for (const domain of ["winter", "cameras", "alerts", "weather", "outages", "rail", "water"]) layers.renderDomain(domain);
   renderList();
   updateReportStatus();
   if (reportsStarted) startOptionalForecast(refresh || (lowDataMode && forecastEnabled() ? reports.refresh() : undefined));
@@ -451,7 +453,7 @@ function renderList() {
   const cameras = cameraItems.filter(inView);
   const weather = weatherItems.filter(inView);
   $("camera-count").textContent = "(" + cameras.length + ")";
-  const windCount = alertItems.filter(item => item.providerId === "nwsAlerts").length;
+  const weatherCount = alertItems.filter(item => item.providerId === "nwsAlerts").length;
   const alertSources = reports.sources.filter(source => source.domain === "alerts" && reports.activeFeedIds.includes(source.id));
   function countAlerts(isWeather, count) {
     const sources = alertSources.filter(source => (source.id === "nwsAlerts") === isWeather);
@@ -459,8 +461,24 @@ function renderList() {
     if (!sources.every(source => reports.feedFetchedAt.has(source.id))) return count ? count + "+" : "—";
     return count;
   }
-  $("alert-count").textContent = countAlerts(true, windCount) + " weather · " +
-    countAlerts(false, alertItems.length - windCount) + " road";
+  $("alert-count").textContent = countAlerts(true, weatherCount) + " weather · " +
+    countAlerts(false, alertItems.length - weatherCount) + " road";
+  const related = alertItems.filter(item => item.flood).length;
+  $("water-count").textContent = related ? related + " flood-related" : "River conditions";
+  if ($("water-panel").open) layers.water.list(center, item => {
+    if (lowDataMode) {
+      setLowDataMode(false);
+      // Switching providers replaces the Leaflet layers. Never open a detached reading.
+      item = layers.water.rows.find(row => row.id === item.id && row.name === item.name);
+      if (!item) return;
+    }
+    if (mobileLayout.matches) {
+      toggleSidebar(false);
+      for (const id of mapPanels) $(id).open = false;
+      map.getContainer().focus({ preventScroll: true });
+    }
+    layers.showItem(item, item.id);
+  });
   $("weather-count").textContent = "(" + weather.length + ")";
   const counts = $("local-data-counts");
   counts.textContent = "📷 " + cameras.length + " · 🌡️ " + weather.length;
@@ -468,7 +486,7 @@ function renderList() {
   syncMobileMenu();
   scheduleLowDataRender();
   if ($("alerts-panel").open) {
-    const alerts = alertItems.filter(item => matchesAlertFilter(item.providerId))
+    const alerts = alertItems.filter(item => matchesAlertFilter(item.providerId, item))
       .map(item => ({ ...item, distance: layers.distanceToAlert(item, center) }))
       .sort((a, b) => a.distance - b.distance);
     renderReportList($("alert-list"), "alerts", alerts, alertSources.filter(source => matchesAlertFilter(source.id)));
@@ -514,7 +532,7 @@ function renderReportList(list, group, items, alertSources = []) {
   for (const item of items) {
     const button = document.createElement("button");
     button.className = "list-item";
-    button.textContent = item.name;
+    button.textContent = (item.flood ? "🌊 " : "") + item.name;
     const sub = document.createElement("small");
     sub.textContent = [item.source, item.status, group === "alerts" ? layers.alertDistanceLabel(item, item.distance) : ""].filter(Boolean).join(" · ");
     button.append(sub);
