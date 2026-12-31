@@ -109,6 +109,34 @@ async function tool(page, name) {
   if (await trigger.getAttribute('aria-expanded', {timeout:2000}) !== 'true') await trigger.click();
 }
 
+test('PurpleAir opens the current map center and zoom after the view changes', async t => {
+  const {server, origin} = await startTestServer();
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const browser = await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await mockPublicServices(context, origin, []);
+  await context.route('https://map.purpleair.com/**', route => route.fulfill({body: 'PurpleAir map'}));
+  const page = await context.newPage();
+  await page.goto(origin);
+  await tool(page, 'reports');
+  await page.locator('#fire-panel summary').click();
+  const link = page.getByRole('link', {name: /View this area on PurpleAir/});
+  assert.equal(await link.count(), 1, 'The air quality panel should offer a PurpleAir link');
+  const setView = (lat, lng, zoom) => page.evaluate(async ([lat, lng, zoom]) => {
+    const {map} = await import('/src/app.js');
+    map.setView([lat, lng], zoom, {animate: false});
+  }, [lat, lng, zoom]);
+  await setView(47.6062, -122.3321, 11);
+  assert.equal(new URL(await link.getAttribute('href')).hash, '#11/47.6062/-122.3321');
+  await setView(47.6588, -117.426, 9);
+  const popup = page.waitForEvent('popup');
+  await link.click();
+  const purpleAir = await popup;
+  await purpleAir.waitForLoadState('domcontentloaded');
+  assert.equal(purpleAir.url(), 'https://map.purpleair.com/1/mAQI/a10/p604800/cC0#9/47.6588/-117.4260');
+});
+
 test('Map First has one square beveled tool rail, a read-only key and reachable zoom', async t => {
   const {server, origin} = await startTestServer();
   t.after(() => { server.close(); server.closeAllConnections(); });

@@ -355,6 +355,13 @@ $("rail-station").addEventListener("change", event => {
   event.target.value = "";
 });
 const locationControls = createLocationControls(map, renderList, lowDataMode);
+const purpleAirLink = $("purpleair-link");
+function updatePurpleAirLink() {
+  const { lat, lng } = map.wrapLatLng(map.getCenter());
+  purpleAirLink.href = `https://map.purpleair.com/1/mAQI/a10/p604800/cC0#${map.getZoom()}/${lat.toFixed(4)}/${lng.toFixed(4)}`;
+}
+map.whenReady(updatePurpleAirLink);
+map.on("moveend", updatePurpleAirLink);
 const lowDataView = createLowDataView({
   reports, layers, locationControls, forecastEnabled,
   onOutageSelect(providerId, item, updatedAt) {
