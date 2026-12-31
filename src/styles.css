@@ -421,7 +421,7 @@ h2 { font: bold 15px/1.3 "Courier New", Courier, monospace; letter-spacing: -.35
 .outage-marker-hidden { display: none !important; }
 .outage-point::before {
   content: ""; width: var(--outage-dot-size); height: var(--outage-dot-size); border-radius: 50%;
-  background: var(--outage-color); box-shadow: 0 0 0 .5px #fff, 0 0 1px #15213a;
+  background: var(--outage-color); box-shadow: 0 0 0 1px #fff, 0 0 0 2px #15213a;
 }
 .outage-count {
   color: color-mix(in srgb, var(--outage-color) 65%, #15213a);

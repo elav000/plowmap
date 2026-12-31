@@ -1161,7 +1161,8 @@ test('winter tracks, closures, and outage footprints render real-shaped provider
     countyAlert(1, 1, 'Test closure', 47.605), countyAlert(2, 2, 'Test reopening', 47.615)
   ]));
   function pseOutage(id, name, customers, lat, lon, radius) {
-    const corners = radius ? [[lat-radius,lon-radius], [lat-radius,lon+radius], [lat+radius,lon+radius], [lat+radius,lon-radius]] : [];
+    const [dy, dx] = Array.isArray(radius) ? radius : [radius, radius];
+    const corners = radius ? [[lat-dy,lon-dx], [lat-dy,lon+dx], [lat+dy,lon+dx], [lat+dy,lon-dx]] : [];
     return {
       DataProvider: { PointOfInterest: { Id: id, Title: name, MapType: 'Outage', Latitude: lat, Longitude: lon },
         Attributes: [{ RefName: 'Customers impacted', Value: String(customers) }, { RefName: 'Cause', Value: 'Tree' }] },
@@ -1171,7 +1172,8 @@ test('winter tracks, closures, and outage footprints render real-shaped provider
   await context.route('**/richardsondev/pse-outages/**', route => json(route, { LastUpdated: new Date(now).toISOString(), PseMap: [
     pseOutage(1, 'Large area', 1500, 47.6, -122.1, 0.006),
     pseOutage(2, 'Small area', 20, 47.62, -122.1, 0.0001),
-    pseOutage(3, 'Point only', 1, 47.63, -122.1, 0)
+    pseOutage(3, 'Point only', 1, 47.63, -122.1, 0),
+    pseOutage(5, 'Thin area', 1, 47.64, -122.1, [0.00002, 0.04])
   ] }));
   const originX = -13600000, originY = 5900000;
   function tannerPoint(lat, lon) {
@@ -1211,14 +1213,58 @@ test('winter tracks, closures, and outage footprints render real-shaped provider
   assert.deepEqual(layers.filter(layer => layer.pane === 'tracks').map(layer => layer.dash).sort(), ['10 6', '3 5', null].sort());
   assert.ok(layers.some(layer => layer.pane === 'alerts' && layer.dash === '10 8' && layer.weight === 6));
   assert.ok(layers.some(layer => layer.pane === 'alerts' && layer.weight === 8 && !layer.interactive));
-  assert.equal(await page.locator('#outages-summary').textContent(), 'PSE 3 · Tanner 1');
-  assert.match(await page.locator('#pseOutages-summary').textContent(), /1,521 customers affected/);
+  assert.equal(await page.locator('#outages-summary').textContent(), 'PSE 4 · Tanner 1');
+  assert.match(await page.locator('#pseOutages-summary').textContent(), /1,522 customers affected/);
   assert.match(await page.locator('#tannerOutages-summary').textContent(), /40 customers affected/);
-  assert.equal(await page.locator('.leaflet-outages-pane path').count(), 3);
+  assert.equal(await page.locator('.leaflet-outages-pane path').count(), 4);
   assert.equal(await page.locator('.outage-count[data-provider="pseOutages"]').textContent(), '1.5k');
-  assert.equal(await page.locator('.outage-point[data-provider="pseOutages"]').count(), 1);
-  assert.equal(await page.locator('.outage-marker-hidden').count(), 1);
+  const markerFor = name => page.locator(`.leaflet-outageMarkers-pane [aria-label^="PSE · ${name} ·"]`);
+  const pointOnly = markerFor('Point only');
+  const smallArea = markerFor('Small area');
+  const largeArea = markerFor('Large area');
+  const dotWidth = marker => marker.locator('.outage-point').evaluate(
+    element => parseFloat(getComputedStyle(element, '::before').width)
+  );
+  for (const [size, pixels] of [[60, 10], [100, 14], [150, 21], [80, 11]]) {
+    await page.locator('#marker-size').evaluate((input, value) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, size);
+    assert.equal(await dotWidth(pointOnly), pixels, `point-only dot at ${size}%`);
+    assert.equal(await dotWidth(smallArea), pixels, `tiny-polygon dot at ${size}%`);
+  }
+  assert.equal(await markerFor('Thin area').locator('.outage-point').isVisible(), true, 'a nearly hairline polygon still needs a dot');
+  const hitBox = await smallArea.boundingBox();
+  assert.equal(hitBox.width, 32);
+  assert.equal(hitBox.height, 32);
+  await smallArea.click({ position: { x: 4, y: 16 } });
+  assert.match(await page.locator('.leaflet-popup-content').textContent(), /Small area.*20 customers affected/);
+  await page.mouse.move(0, 0);
+  const zoomCenter = await page.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    map.setView([47.66, -122.1], 17, { animate: false });
+    return map.getCenter().lat;
+  });
+  assert.ok(Math.abs(zoomCenter - 47.66) < 0.001, 'the open outage popup does not pull the map back on zoom');
+  const setOutageZoom = zoom => page.evaluate(async zoom => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    map.closePopup();
+    map.setView([47.62, -122.1], zoom, { animate: false });
+  }, zoom);
+  await setOutageZoom(12);
+  await page.locator('.leaflet-popup-content').waitFor({ state: 'detached' });
+  assert.equal(await largeArea.isVisible(), false, 'large footprint needs neither a dot nor an unfitting count');
+  assert.equal(await dotWidth(smallArea), 11);
+  await setOutageZoom(17);
+  assert.equal(await smallArea.isVisible(), false, 'a readable polygon stands on its own');
+  await setOutageZoom(19);
+  assert.equal(await smallArea.locator('.outage-count').textContent(), '20');
+  assert.equal(await dotWidth(pointOnly), 11, 'the point-only dot does not grow with zoom');
   await page.evaluate(async () => {
+    const { map } = await import(document.querySelector('script[type=module]').src);
+    map.setView([47.615, -122.08], 14, { animate: false });
+  });
+  const polygonTooltipId = await page.evaluate(async () => {
     const { map } = await import(document.querySelector('script[type=module]').src);
     let small;
     map.eachLayer(layer => {
@@ -1226,8 +1272,9 @@ test('winter tracks, closures, and outage footprints render real-shaped provider
           layer.getBounds().contains([47.62, -122.1])) small = layer;
     });
     small.fire('mouseover', { latlng: L.latLng(47.62, -122.1) });
+    return small.getTooltip().getElement().id;
   });
-  assert.match(await page.locator('.leaflet-tooltip.pseOutages').textContent(), /Small area · 20 customers affected/);
+  assert.match(await page.locator(`#${polygonTooltipId}`).textContent(), /Small area · 20 customers affected/);
   await page.locator('.closed-pin').click();
   assert.match(await page.locator('.leaflet-popup-content').textContent(), /Downed tree and power lines/);
   await tool(page,'layers');

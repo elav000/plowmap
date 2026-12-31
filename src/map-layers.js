@@ -575,15 +575,17 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
       const labelHeight = Math.ceil(22 * sizeScale);
       // The label's entire bounding box must fit inside the affected area.
       const showCount = countLabel !== "?" && footprint.clearance * zoomScale >= Math.hypot(labelWidth, labelHeight) / 2 + 2;
-      const polygonOnly = footprint.area > 0 && !showCount;
-      const diameter = Math.round(3 * sizeScale * 2) / 2;
-      const hitSize = Math.max(11, Math.ceil(diameter + 6));
+      const diameter = Math.max(10, Math.round(14 * sizeScale));
+      const hitSize = 32;
+      // Keep the dot for footprints smaller than it or too thin to have a visible fill.
+      const polygonOnly = !showCount && footprint.clearance * zoomScale >= 1 &&
+        footprint.area * zoomScale ** 2 >= Math.PI * (diameter / 2) ** 2;
       const width = showCount ? labelWidth : hitSize;
       const height = showCount ? labelHeight : hitSize;
-      const key = polygonOnly ? "polygon-only" : showCount ? `label-${width}-${height}` : `dot-${diameter}-${hitSize}`;
+      const key = polygonOnly ? "polygon-only" : showCount ? `label-${width}-${height}` : `dot-${diameter}`;
       if (key === previousKey) return previousIcon;
       if (polygonOnly) {
-        // A small polygon is its own interactive target. Hide the marker until a count fits.
+        // A readable polygon is its own interactive target until a count fits.
         previousKey = key;
         previousIcon = L.divIcon({ className: "outage-marker-hidden", html: "", iconSize: [0, 0], iconAnchor: [0, 0] });
         return previousIcon;
@@ -601,12 +603,22 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
     };
   }
 
-  function updateResizableMarker(marker, makeIcon) {
+  function updateResizableMarker(marker, makeIcon, { preserveView = false } = {}) {
     const icon = makeIcon();
     if (marker.options.icon === icon) return;
     marker.setIcon(icon);
     marker.getElement()?.setAttribute("aria-label", marker.options.alt);
-    if (marker.isPopupOpen()) marker.getPopup().update();
+    if (!marker.isPopupOpen()) return;
+    const popup = marker.getPopup();
+    if (!preserveView) return popup.update();
+    // Refresh the anchor without undoing the user's zoom target.
+    const autoPan = popup.options.autoPan;
+    popup.options.autoPan = false;
+    try {
+      popup.update();
+    } finally {
+      popup.options.autoPan = autoPan;
+    }
   }
 
   function updateMarkerSize(size, persist = false) {
@@ -1136,7 +1148,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   $("marker-size").addEventListener("input", event => updateMarkerSize(event.target.value, true));
   map.on("zoomend", () => {
     for (const [marker, makeIcon] of resizableMarkers) {
-      if (marker.options.pane === "outageMarkers") updateResizableMarker(marker, makeIcon);
+      if (marker.options.pane === "outageMarkers") updateResizableMarker(marker, makeIcon, { preserveView: true });
     }
   });
   return {
