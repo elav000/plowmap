@@ -30,6 +30,23 @@ Select **Wind speeds & gusts** in **Layers** to see modeled wind from Open-Meteo
 
 Open **Link light rail** to fit the 1 or 2 Line on the map, jump to a station or check service alerts. The header plow starts parked. Click to start or pause it, or right-click while parked to swap it for a train.
 
+## Optional driving directions (Podman CLI)
+
+Node serves directions only when configured. On macOS, use `brew install podman` and, **if you don't have a machine**, `podman machine init --cpus 4 --memory 8192 --disk-size 32 --now plowmap`. No Desktop or Compose required. On Linux use rootless Podman directly. Run from this checkout:
+
+```sh
+sh scripts/start-routing.sh
+podman logs -f plowmap-routing   # Ctrl-C when serving; first build takes several minutes
+node scripts/smoke-routing.mjs
+PLOWMAP_ROUTING_URL=http://127.0.0.1:8002 npm start
+```
+
+In another terminal run `node scripts/smoke-routing.mjs http://127.0.0.1:8765` to check the app. With Playwright Chromium installed, run `PLOWMAP_TEST_ROUTING_URL=http://127.0.0.1:8002 node --test tests/directions.test.cjs` for the browser check. Never expose port 8002 publicly. Use `podman stop plowmap-routing` and `podman start plowmap-routing` to reuse the graph. On macOS start the VM first (`podman machine start plowmap`) if stopped.
+
+The script pins the image digest and builds [Geofabrik Washington](https://download.geofabrik.de/north-america/us/washington.html) data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) in the `plowmap-washington` volume. The latest extract changes daily. Record `podman exec plowmap-routing sha256sum /custom_files/washington-latest.osm.pbf` and retain the volume (PBF, config and tiles) to reproduce a snapshot. Check the provider's `.md5` against `podman exec plowmap-routing md5sum /custom_files/washington-latest.osm.pbf` on download.
+
+For weekly refreshes, stop and rename the container (`podman rename plowmap-routing plowmap-previous`), then run `GRAPH_VOLUME=plowmap-wa-$(date +%Y%m%d) sh scripts/start-routing.sh` with a **new** volume. Allow downtime for graph generation. Check `/status` and both probes before retiring the previous container and volume. To roll back, stop and rename the new container, rename the previous one back and start it. Keep enough disk for both graphs. See [the guide](GUIDE.md#driving-directions) for limits.
+
 ## Using a slow connection
 
 Choose **Low data** in Reports or Settings to skip map tiles and see outages within 10 miles of your saved view or map center, followed by road and weather alerts sorted by distance. Select **View on map** to open an outage’s details.
