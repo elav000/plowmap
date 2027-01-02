@@ -116,6 +116,20 @@ export function indexRoute(coordinates) {
     const runs = [];
     for (const part of parts) {
       const points = part.map(project);
+      // Track continuity in both coordinate systems before merging mileage. A
+      // detour, reversal or new part cannot extend an earlier short run.
+      let traveled = 0, run;
+      const epsilon = 1e-5;
+      function finish() {
+        if (!run) return;
+        // An observation moving from one side of the route to the other may
+        // be a shallow crossing, even if every vertex is inside the corridor.
+        const crosses = run.minOffset < -epsilon && run.maxOffset > epsilon;
+        if (!crosses && Math.abs(run.end-run.start) >= MIN_RUN) {
+          runs.push([Math.min(run.start,run.end),Math.max(run.start,run.end)]);
+        }
+        run = null;
+      }
       for (let i=1; i<points.length; i++) {
         const p=points[i-1], q=points[i], v=minus(q,p), size=length(v);
         if (!size) continue;
@@ -128,17 +142,39 @@ export function indexRoute(coordinates) {
           const x=dot(unit,u), y=dot(unit,w);
           const lo=Math.max(0,Math.min(x,y)), hi=Math.min(span,Math.max(x,y));
           if (hi <= lo) continue;
-          const offset = t => Math.abs(cross(unit,u)+(t-x)*cross(unit,v)/(y-x));
-          if (Math.max(offset(lo),offset(hi))>OFFSET) continue;
-          hits.push({ range:[start+lo,start+hi], low:Math.min((lo-x)/(y-x),(hi-x)/(y-x)), high:Math.max((lo-x)/(y-x),(hi-x)/(y-x)) });
+          const offset = t => cross(unit,u)+(t-x)*cross(unit,v)/(y-x);
+          const left = offset(lo), right = offset(hi);
+          if (Math.max(Math.abs(left),Math.abs(right))>OFFSET) continue;
+          const forward = x < y;
+          const first = forward ? lo : hi, last = forward ? hi : lo;
+          hits.push({
+            start:start+first, end:start+last, forward,
+            low:traveled+size*(first-x)/(y-x), high:traveled+size*(last-x)/(y-x),
+            minOffset:Math.min(left,right), maxOffset:Math.max(left,right)
+          });
         }
         // One observation cannot identify two parallel legs of a divided or looping route.
+        traveled += size;
         hits.sort((a,b)=>a.low-b.low);
-        if (hits.some((hit,j)=>j && (hits[j-1].high-hit.low)*size>1)) continue;
-        for (const hit of hits) runs.push(hit.range);
+        if (hits.some((hit,j)=>j && hits[j-1].high-hit.low>epsilon)) {
+          finish();
+          continue;
+        }
+        for (const hit of hits) {
+          if (run && (Math.abs(run.high-hit.low)>epsilon || Math.abs(run.end-hit.start)>epsilon ||
+              run.forward !== hit.forward)) finish();
+          if (!run) run = hit;
+          else {
+            run.high = hit.high;
+            run.end = hit.end;
+            run.minOffset = Math.min(run.minOffset,hit.minOffset);
+            run.maxOffset = Math.max(run.maxOffset,hit.maxOffset);
+          }
+        }
       }
+      finish();
     }
-    return union(runs).filter(([a,b])=>b-a>=MIN_RUN);
+    return union(runs);
   }
   return { distance, match };
 }

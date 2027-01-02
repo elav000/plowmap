@@ -22,7 +22,8 @@ function describeStation(item, now) {
 
 function render(root, report, inspect, now) {
   const open = new Set([...root.querySelectorAll('details[open]')].map(node=>node.id));
-  const focus = root.contains(document.activeElement) ? document.activeElement.id : null;
+  const focus = root.contains(document.activeElement) ? document.activeElement : null;
+  let replacement;
   const body = document.createDocumentFragment();
   const { maintenance, matchedMeters, stations, cameras, alerts, sources, unlocatedWarnings } = report;
   function group(key, title) {
@@ -36,6 +37,8 @@ function render(root, report, inspect, now) {
   function inspectRow(parent, {item, source, distance}, groupName, description) {
     const location = item.providerId === 'nwsAlerts' ? 'Intersects route' : `${Math.round(distance)} m from route`;
     const button = text(parent,'button',`${item.name} · ${location}`);
+    button.dataset.report = JSON.stringify([source.id, item.name, item.url, item.feature?.geometry.coordinates]);
+    if (focus?.dataset.report === button.dataset.report) replacement = button;
     button.onclick = () => inspect(item,groupName);
     text(parent,'p',`${description} · ${source.name} · ${source.state === 'current' ? 'checked' : source.state} ${stamp(source.at)}`);
   }
@@ -70,7 +73,7 @@ function render(root, report, inspect, now) {
   const status = group('sources','Sources and freshness');
   for (const source of sources) text(status,'p',`${source.name} · ${source.state}${source.at ? ' · fetched '+stamp(source.at) : ''}`);
   root.replaceChildren(body);
-  if (focus) document.getElementById(focus)?.focus({preventScroll:true});
+  if (focus) (replacement || document.getElementById(focus.id))?.focus({preventScroll:true});
 }
 
 export function createConditionsView(root, readReports, inspect) {

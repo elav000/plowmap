@@ -29,6 +29,29 @@ test('matching uses sustained alignment and a union of route intervals',async()=
   assert.deepEqual(divided.match(track(0,800,2.5)),[]);
 });
 
+test('shallow crossings are not treatment, including a vertex on the crossing',async()=>{
+  const {indexRoute}=await import('../src/routing/geometry.js');
+  const path=indexRoute(route.geometry.coordinates);
+  assert.deepEqual(path.match(line(xy(0,-2),xy(100,2))),[]);
+  assert.deepEqual(path.match(line(xy(0,-2),xy(100),xy(200,2))),[]);
+});
+
+test('sub-meter vertices do not turn ambiguous observations into two matches',async()=>{
+  const {indexRoute}=await import('../src/routing/geometry.js');
+  const divided=indexRoute([xy(0),xy(900),xy(900,5),xy(0,5)]);
+  const fine=y=>line(...Array.from({length:1001},(_,i)=>xy(i*0.8,y)));
+  assert.deepEqual(divided.match(fine(2.5)),[]);
+  assert.equal(divided.match(fine(0)).length,1);
+});
+
+test('separate short runs cannot manufacture a continuous observation',async()=>{
+  const {indexRoute}=await import('../src/routing/geometry.js');
+  const path=indexRoute(route.geometry.coordinates);
+  const parts=[track(0,40,-2).coordinates,track(40,80,2).coordinates];
+  assert.deepEqual(path.match({type:'MultiLineString',coordinates:parts}),[]);
+  assert.deepEqual(path.match(line(...parts[0],xy(40,50),...parts[1])),[]);
+});
+
 test('distance checks full lines, areas and holes rather than vertices or boxes',async()=>{
   const {indexRoute}=await import('../src/routing/geometry.js');
   const path=indexRoute(route.geometry.coordinates);

@@ -92,12 +92,15 @@ test('conditions follow selected alternative, refresh and inspect without rerout
   await panel.getByText(/First Street/).waitFor();
   assert.match(await panel.innerText(),/mi of estimated track overlap/);
   assert.match(await panel.innerText(),/incomplete/i);
+  await panel.getByText(/Weather and cameras/).click();
+  const camera=panel.getByRole('button',{name:/Lake cam/});
+  await camera.focus();
   road='Second Street';
-  await page.click('#refresh');
+  await page.evaluate(()=>document.querySelector('#refresh').click());
   await panel.getByText(/Second Street/).waitFor();
   assert.equal(requests,1);
   assert.equal(await page.innerText('#route-steps li'),'Turn left');
-  await panel.getByText(/Weather and cameras/).click();
+  assert.ok(await camera.evaluate(el=>el===document.activeElement));
   assert.equal(images,0);
   await panel.getByRole('button',{name:/Lake cam/}).click();
   await page.waitForSelector('.leaflet-popup');

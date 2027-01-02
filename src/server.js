@@ -76,6 +76,7 @@ export function createServer({ feedIds = [], load, now, positionLoader = loadPos
     if (pathname === "/api/route") {
       const handler = await route;
       if (handler) return handler(request, response);
+      if (request.method !== 'POST') return response.writeHead(405, { Allow: 'POST' }).end();
       return response.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"error":"disabled"}');
     }
     if (request.method !== "GET") return response.writeHead(405, { Allow: "GET" }).end();

@@ -16,6 +16,9 @@ test('dashboard starts without routing files and never serves the private adapte
     assert.equal((await fetch(origin+'/src/routing/server.js')).status,404);
     assert.match(await (await fetch(origin+'/src/runtime-config.js')).text(),/routingEnabled = false/);
     assert.equal((await fetch(origin+'/api/route',{method:'POST'})).status,503);
+    const get=await fetch(origin+'/api/route');
+    assert.equal(get.status,405);
+    assert.equal(get.headers.get('allow'),'POST');
   }
 });
 
