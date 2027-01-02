@@ -138,3 +138,25 @@ test('Link arrows change at the junction on arrival and stay steady through bend
   assert.equal(arrow(0, 'E31-T1', true), undefined);
   assert.equal(arrow(1, 'unknown'), undefined);
 });
+
+test('After Hours entry and snapshot are served by the real Plowmap server', async t => {
+  const { createServer } = await import('../src/server.js');
+  const server = createServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const base = '/vendor/after-hours/game/';
+  const expected = {
+    '/after-hours.html': 'text/html',
+    [base + 'index.html']: 'text/html',
+    [base + 'snowplow.png']: 'image/png',
+    ...Object.fromEntries(['after-hours', 'race-art', 'racing', 'vehicles'].map(name => [base + `src/${name}.js`, 'text/javascript']))
+  };
+  for (const [path, type] of Object.entries(expected)) {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get('content-type'), type, path);
+    await response.arrayBuffer();
+  }
+  assert.equal((await fetch(origin + base + 'README.md')).status, 404);
+});

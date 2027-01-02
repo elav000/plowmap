@@ -56,6 +56,19 @@ npm test
 
 Set `PLOWMAP_BROWSER` to the path of an installed Chromium-based browser executable to use that browser instead. The dependencies are for development only.
 
+## After Hours
+
+Run `npm start` and open `/after-hours.html` on the same host as Plowmap, or use the hidden race entrance in the garage. The game is checked in and works without a network connection. Your Plowmap lap records, difficulty, and season saves stay on the same origin; a standalone instance has separate saves.
+
+The standalone `after-hours` repo owns game development and releases. To import a release or a development commit from a sibling checkout, run from Plowmap:
+
+```sh
+node scripts/update-after-hours.mjs ../after-hours <commit-or-tag>
+npm test
+```
+
+The updater imports only committed game files and records the exact commit in [`vendor/after-hours/UPSTREAM.json`](vendor/after-hours/UPSTREAM.json). Review and commit the whole `vendor/after-hours/` snapshot together. To roll back, import the previous commit or revert the snapshot update commit. Make game changes upstream, not in the snapshot. Plowmap still owns its own header vehicle catalog.
+
 ## Hosting and continuous integration
 
 GitHub Actions runs the test suite on pushes and pull requests to `main`. The project is intended for local use, and automatic GitHub Pages publishing has been disabled.
