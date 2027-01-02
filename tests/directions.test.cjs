@@ -39,6 +39,7 @@ if (process.env.PLOWMAP_TEST_ROUTING_URL) test('Seattle to Bellevue through real
   assert.ok(await page.locator('#route-steps li').count()>1);
   assert.ok(await page.locator('.leaflet-directions-pane path').count()>0);
   await page.waitForSelector('#route-conditions summary');
+  await page.waitForFunction(()=>!document.querySelector('#route-go').disabled);
   console.log(await page.innerText('#route-options'));
 });
 
@@ -144,7 +145,7 @@ test('identical drives combine labels and primary-only mode limits engine work',
   await page.uncheck('#routing-trip [name=alternatives]');
   await page.uncheck('#routing-trip [name=conditions]');
   await page.click('#route-go'); await page.waitForSelector('#route-steps li');
-  assert.deepEqual(calls,[['fastest','shortest'],['highways']]);
+  assert.deepEqual(calls,[['fastest'],['shortest'],['highways']]);
   assert.match(await page.innerText('#route-options'),/Avoid freeways/);
   assert.equal(await page.isVisible('#route-conditions'),false);
 });
@@ -177,7 +178,7 @@ test('conditions follow selected alternative, refresh and inspect without rerout
   road='Second Street';
   await page.evaluate(()=>document.querySelector('#refresh').click());
   await panel.getByText(/Second Street/).waitFor();
-  assert.equal(requests,1);
+  assert.equal(requests,2);
   assert.equal(await page.innerText('#route-steps li'),'Turn left');
   assert.ok(await camera.evaluate(el=>el===document.activeElement));
   assert.equal(images,0);
@@ -216,7 +217,46 @@ test('winter preference refresh moves the badge but not selection, order or turn
   await page.waitForFunction(()=>document.querySelector('#route-options button:last-child').textContent.includes('Winter preferred'));
   assert.equal(await options.first().getAttribute('aria-pressed'),'true');
   assert.equal(await page.innerText('#route-steps li'),'Turn left');
-  assert.equal(calls,1);
+  assert.equal(calls,2);
+});
+
+test('primary appears before a slow comparison and a late winter winner respects manual choice',async t=>{
+  let release;
+  const page=await open(t,async ({profiles})=>{
+    if (profiles.includes('shortest')) await new Promise(resolve=>{release=resolve;});
+    return {routes:result.routes.filter(r=>profiles.includes(r.profile))};
+  },page=>page.route('**/routing/conditions.js',r=>r.fulfill({contentType:'text/javascript',body:`
+    export function winterEvidence(route){return {fraction:route.id===1 ? .7 : .2,oldestMatchAgeMs:1000}}`})));
+  await page.click('#routing-trip summary');
+  await page.selectOption('#routing-trip [name=primary]','winter');
+  await page.uncheck('#routing-trip [name=conditions]');
+  for(const manual of [false,true]) {
+    release=null;
+    if(!manual) await drive(page);
+    else { await page.click('#route-go'); await page.waitForSelector('#route-steps li'); }
+    assert.equal(await page.innerText('#route-steps li'),'Head east');
+    if(manual) await page.locator('#route-options button').first().click();
+    await page.waitForFunction(()=>document.querySelector('#route-status').textContent.includes('Comparing'));
+    assert.ok(release); release();
+    await page.waitForSelector('#route-options button:text("Winter preferred")');
+    assert.equal(await page.innerText('#route-steps li'),manual?'Head east':'Turn left');
+  }
+});
+
+test('closing during comparison keeps displayed winter evidence expiring',async t=>{
+  const page=await open(t,async ({profiles},signal)=>{
+    if(profiles.includes('tolls')) await new Promise(resolve=>signal.addEventListener('abort',resolve));
+    return result;
+  },page=>page.route('**/routing/conditions.js',r=>r.fulfill({contentType:'text/javascript',body:`
+    export function winterEvidence(route){return window.expired ? {reason:'stale'} : {fraction:route.id===1 ? .7 : .2,oldestMatchAgeMs:1000}}`})));
+  await page.click('#routing-trip summary'); await page.check('#routing-trip [name=tolls]');
+  await page.uncheck('#routing-trip [name=conditions]'); await drive(page);
+  await page.waitForSelector('#route-options button:text("Winter preferred")');
+  await page.click('#dock-close');
+  await page.evaluate(()=>{window.expired=true; document.querySelector('#refresh').click();});
+  await page.click('#directions-tool');
+  await page.waitForSelector('#route-winter:text("stale")');
+  assert.doesNotMatch(await page.innerText('#route-options'),/Winter preferred/);
 });
 
 test('analysis failure leaves turns and selection usable',async t=>{
@@ -244,7 +284,7 @@ test('mobile map picks, alternatives, swap, clear, close and Low data',async t=>
   assert.equal(await page.innerText('#route-steps li'),'Turn left');
   await page.click('#route-swap'); await page.click('#route-go');
   await page.waitForSelector('#route-steps li');
-  assert.deepEqual(requests[1].from,requests[0].to);
+  assert.deepEqual(requests.at(-1).from,requests[0].to);
   await page.click('#route-clear');
   assert.equal(await page.locator('.leaflet-directions-pane path').count(),0);
   await page.click('#pick-from'); await page.click('#dock-close');
@@ -308,6 +348,20 @@ test('autocomplete supports keyboard, Escape, selection, disabled mode and manua
   assert.equal(calls,before);
 });
 
+test('typing a destination preserves an origin suggestion still resolving',async t=>{
+  const page=await open(t,async()=>result);
+  await page.evaluate(()=>{
+    const real=window.fetch;
+    window.fetch=(url,opts)=>String(url).includes('/suggest?') ? Promise.resolve(Response.json({suggestions:[{text:'Selected',magicKey:'a'}]})) :
+      String(url).includes('/findAddressCandidates?') ? new Promise(resolve=>{window.resolveFrom=()=>resolve(Response.json({candidates:[{address:'Resolved origin',score:100,location:{x:-122.3,y:47.6}}]}));}) : real(url,opts);
+  });
+  await page.fill('#route-from','123'); await page.getByRole('option',{name:'Selected'}).click();
+  await page.fill('#route-to','456');
+  await page.evaluate(()=>window.resolveFrom());
+  await page.waitForFunction(()=>document.querySelector('#route-from').value==='Resolved origin');
+  await page.locator('#route-to-suggestions [role=option]').waitFor();
+});
+
 test('late suggestions and address resolutions cannot undo edit, swap, clear or Low data',async t=>{
   const page=await open(t,async()=>result);
   await page.evaluate(()=>{
@@ -337,7 +391,7 @@ test('late suggestions and address resolutions cannot undo edit, swap, clear or 
 
 test('search and location respect edits; stale routes, failure and retry',async t=>{
   let count=0;
-  const page=await open(t,async()=>{if(++count===1)throw Error('offline'); return result;});
+  const page=await open(t,async()=>{if(++count<=2)throw Error('offline'); return result;});
   assert.equal(await page.evaluate(()=>!!window.locationCallback),false);
   await page.click('#route-locate');
   await page.fill('#route-from','123');
@@ -351,6 +405,7 @@ test('search and location respect edits; stale routes, failure and retry',async 
   await page.click('#search-from'); await page.waitForSelector('#route-status:text("No matching")');
   assert.ok(await page.isEnabled('#route-go'));
   await page.click('#route-go'); await page.waitForSelector('#route-status:text("unavailable")');
+  await page.waitForFunction(()=>!document.querySelector('#route-go').disabled);
   await page.click('#route-go'); await page.waitForSelector('#route-steps li');
   await page.evaluate(()=>{
     const real=window.fetch;

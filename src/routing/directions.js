@@ -24,7 +24,7 @@ export function createDirections(map, onRoute, preferences, readReports) {
   const options = $('route-options'), steps = $('route-steps');
   const from = $('route-from'), to = $('route-to');
   const points = { from: null, to: null };
-  const suggestions = [];
+  const suggestions = new Map();
   const pins = L.layerGroup().addTo(map), lines = L.layerGroup().addTo(map);
   const pane = map.getPane('directions') || map.createPane('directions');
   pane.style.zIndex = '430';
@@ -37,8 +37,10 @@ export function createDirections(map, onRoute, preferences, readReports) {
     scheduled = setTimeout(()=>{ scheduled = null; rerank?.(); },180);
   }
 
-  function close() {
-    for (const field of suggestions) field.cancel();
+  function close(editedKey) {
+    for (const [key,field] of suggestions) {
+      if (!editedKey || key === editedKey) field.cancel();
+    }
     pending?.abort();
     pending = null;
     picking = null;
@@ -50,8 +52,8 @@ export function createDirections(map, onRoute, preferences, readReports) {
     go.disabled = !points.from || !points.to;
   }
 
-  function resetResults() {
-    close();
+  function resetResults(editedKey) {
+    close(editedKey);
     onRoute(null);
     clearInterval(timer);
     clearTimeout(scheduled);
@@ -76,13 +78,13 @@ export function createDirections(map, onRoute, preferences, readReports) {
 
   function setPoint(key, lat, lon, label) {
     if (!L.latLngBounds(regionView.bounds).contains([lat, lon])) {
-      close();
+      close(key);
       status.textContent = messages.bad_input;
       return;
     }
     points[key] = { lat, lon };
     $('route-' + key).value = label || `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-    resetResults();
+    resetResults(key);
   }
 
   function pick({ latlng }) { setPoint(picking, latlng.lat, latlng.lng); }
@@ -98,10 +100,10 @@ export function createDirections(map, onRoute, preferences, readReports) {
   for (const key of Object.keys(points)) {
     const input = $('route-' + key);
     const field = autocomplete(input,status,(...args)=>setPoint(key,...args));
-    suggestions.push(field);
+    suggestions.set(key,field);
     input.oninput = event => {
       points[key] = null;
-      resetResults();
+      resetResults(key);
       if (!event.isComposing && preferences.get().autocomplete) field.schedule();
     };
     $('pick-' + key).onclick = () => {
@@ -152,7 +154,7 @@ export function createDirections(map, onRoute, preferences, readReports) {
 
   function tripView(prefs, winterEvidence) {
     const routes = [], paths = [];
-    let selectedId;
+    let selectedId, manual = false;
     function select(index) {
       paths.forEach((path, i) => {
         const selected = index === i;
@@ -184,7 +186,7 @@ export function createDirections(map, onRoute, preferences, readReports) {
         routes.push(route);
         paths.push(L.geoJSON(route.geometry, { renderer, interactive:false,
           style:{color:'#bd50aa',weight:5,opacity:0.85,dashArray:'8 6'} }).addTo(lines));
-        const item = button('',()=>select(index));
+        const item = button('',()=>{ manual = true; select(index); });
         item.setAttribute('aria-pressed','false');
         options.append(item);
       }
@@ -194,15 +196,16 @@ export function createDirections(map, onRoute, preferences, readReports) {
         const extra = Math.ceil(route.durationSeconds/60)-Math.ceil(fastest/60);
         options.children[i].textContent = `${name} · ${miles} mi · ${Math.ceil(route.durationSeconds/60)} min${extra ? ` (+${extra} min)` : ''}`;
       });
-      if (routes.length && selectedId == null) {
-        select(0);
+      if (refreshOnly) return;
+      const primary = choices.keys().next().value;
+      if (primary && !manual && selectedId !== primary.id) {
+        select(routes.indexOf(primary));
         map.fitBounds(paths.reduce((bounds,path)=>bounds.extend(path.getBounds()),L.latLngBounds([])),
           {paddingTopLeft:[38,28],paddingBottomRight:[96,32],maxZoom:17,animate:false});
       }
-      if (refreshOnly) return;
-      if (done && ranking) {
+      if (ranking) {
+        if (!rerank) timer = setInterval(refresh,60000);
         rerank = () => render(candidates,failures,true,true);
-        timer = setInterval(refresh,60000);
       }
       const notes = failures.map(({profile,error})=>`${labels[profile]}: ${messages[error] || 'Routing unavailable.'}`);
       status.textContent = [done ? (routes.length ? 'Driving directions' : 'Routing unavailable.') : 'Comparing routes…',...notes].join(' ');

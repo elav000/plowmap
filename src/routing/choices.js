@@ -12,7 +12,8 @@ export async function loadProfiles(points, prefs, signal, progress) {
   const combined = AbortSignal.any([signal,deadline]);
   const routes = [], failures = [];
   while (queue.length && !signal.aborted) {
-    const profiles = queue.splice(0,2);
+    // Never hold a usable primary route behind a slower comparison.
+    const profiles = queue.splice(0,routes.length || failures.length ? 2 : 1);
     try {
       combined.throwIfAborted();
       const response = await fetch('/api/route', {
@@ -33,9 +34,9 @@ export async function loadProfiles(points, prefs, signal, progress) {
   }
 }
 
-export function rankWinter(all, detour, evidence) {
+export function rankWinter(all, detour, evidence, hasBaseline = all.some(r=>r.profile === 'fastest')) {
   const unavailable = reason => ({winter:null,reason});
-  if (!all.some(r=>r.profile === 'fastest')) return unavailable('Standard comparison unavailable.');
+  if (!hasBaseline) return unavailable('Standard comparison unavailable.');
   const fastest = Math.min(...all.map(r=>r.durationSeconds));
   const eligible = all.filter(r=>r.durationSeconds*100 <= fastest*(100+detour));
   if (eligible.length < 2) return unavailable(`No distinct comparison within ${detour}% extra time.`);
@@ -64,7 +65,7 @@ export function chooseRoutes(candidates,prefs,evidence) {
   const names = requested(prefs);
   let ranking;
   if (names.includes('winter')) {
-    try { ranking = rankWinter(all,prefs.detour,evidence); }
+    try { ranking = rankWinter(all,prefs.detour,evidence,byProfile.has('fastest')); }
     catch { ranking = {winter:null,reason:'Analysis unavailable.'}; }
   }
   for (const name of names) {

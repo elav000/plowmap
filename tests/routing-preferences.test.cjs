@@ -1,6 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+test('standard baseline survives duplicate geometry with shortest primary',async()=>{
+  const {chooseRoutes}=await import('../src/routing/choices.js');
+  const a={profile:'shortest',durationSeconds:60,geometry:{coordinates:[[1,2],[3,4]]}};
+  const b={profile:'highways',durationSeconds:65,geometry:{coordinates:[[1,2],[3,5]]}};
+  const {ranking}=chooseRoutes([a,{...a,profile:'fastest'},b],{primary:'shortest',alternatives:true,enabled:['winter'],detour:20},
+    r=>({fraction:r === b ? .7 : .3,oldestMatchAgeMs:500}));
+  assert.equal(ranking.winter,b);
+});
+
 test('winter compares coverage not mileage, enforces detour and withholds on missing evidence',async()=>{
   const {rankWinter}=await import('../src/routing/choices.js');
   const a={durationSeconds:1000,profile:'fastest'}, b={durationSeconds:1200,profile:'shortest'};
