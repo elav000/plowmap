@@ -1,3 +1,4 @@
+import { createConditionsView } from './conditions-view.js';
 import { createDirections } from './directions.js';
 
 function endpoint(key, label, description) {
@@ -28,6 +29,7 @@ export async function mountRouting({ map, bindTool, readReports, inspect }) {
     <button id="route-go" disabled>Get directions</button>
     <p id="route-status" role="status"></p>
     <div id="route-options"></div>
+    <section id="route-conditions" aria-label="Route conditions" hidden></section>
     <ol id="route-steps"></ol>
     <small>Driving estimates exclude live closures and winter conditions. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</small>`;
   let controls;
@@ -44,11 +46,12 @@ export async function mountRouting({ map, bindTool, readReports, inspect }) {
     document.getElementById('dock').append(panel);
     bindTool(button);
     document.getElementById('sidebar-toggle').after(button);
-    controls = createDirections(map);
+    const conditions = createConditionsView(panel.querySelector('#route-conditions'), readReports, inspect);
+    controls = createDirections(map, conditions.select);
     return {
       get picking() { return controls.picking; },
       close: controls.close, clear: controls.clear, destroy,
-      refresh() {}
+      refresh: conditions.refresh
     };
   } catch (error) {
     destroy();

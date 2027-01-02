@@ -38,6 +38,7 @@ if (process.env.PLOWMAP_TEST_ROUTING_URL) test('Seattle to Bellevue through real
   await page.waitForSelector('#route-steps li');
   assert.ok(await page.locator('#route-steps li').count()>1);
   assert.ok(await page.locator('.leaflet-directions-pane path').count()>0);
+  await page.waitForSelector('#route-conditions summary');
   console.log(await page.innerText('#route-options'));
 });
 
@@ -58,6 +59,66 @@ test('missing routing entry cannot break reports or local search',async t=>{
 test('no Directions tool without routing',async t=>{
   const page=await open(t);
   assert.equal(await page.locator('[data-tool=directions]').isVisible(),false);
+});
+
+async function drive(page) {
+  for(const [key,x] of [['from',110],['to',200]]) {
+    await page.click('#pick-'+key);
+    await page.locator('#map').click({position:{x,y:130}});
+  }
+  await page.click('#route-go');
+  await page.waitForSelector('#route-steps li');
+}
+
+test('conditions follow selected alternative, refresh and inspect without rerouting',async t=>{
+  let requests=0, road='First Street', images=0;
+  const page=await open(t,async()=>{requests++;return result;},async page=>{
+    const json=(r,features)=>r.fulfill({json:{type:'FeatureCollection',features}});
+    await page.route('**/SnowRoutes/MapServer/1/query?*',r=>json(r,[{
+      type:'Feature',geometry:{type:'LineString',coordinates:[[-122.26,47.61],[-122.24,47.61]]},properties:{StreetName:road,HoursSincePlowed:1}
+    }]));
+    await page.route('**/KingCo_Road_Alerts/MapServer/3/query?*',r=>json(r,[{
+      type:'Feature',geometry:{type:'Point',coordinates:[-122.26,47.61]},properties:{Location:'Lake cam',ImageURL:'https://example.com/lake.jpg'}
+    }]));
+    await page.route('https://example.com/lake.jpg',r=>{images++;return r.abort();});
+  });
+  await page.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+  await drive(page);
+  const panel=page.locator('#route-conditions');
+  await panel.locator('summary').first().waitFor();
+  assert.doesNotMatch(await panel.textContent(),/Lake cam|First Street/);
+  await page.locator('#route-options button').last().click();
+  await panel.getByText(/Winter maintenance/).click();
+  await panel.getByText(/First Street/).waitFor();
+  assert.match(await panel.innerText(),/mi of estimated track overlap/);
+  assert.match(await panel.innerText(),/incomplete/i);
+  road='Second Street';
+  await page.click('#refresh');
+  await panel.getByText(/Second Street/).waitFor();
+  assert.equal(requests,1);
+  assert.equal(await page.innerText('#route-steps li'),'Turn left');
+  await panel.getByText(/Weather and cameras/).click();
+  assert.equal(images,0);
+  await panel.getByRole('button',{name:/Lake cam/}).click();
+  await page.waitForSelector('.leaflet-popup');
+  assert.match(await page.innerText('.leaflet-popup'),/Lake cam/);
+  await page.click('[data-tool=directions]');
+  await page.click('#route-clear');
+  assert.equal(await panel.isVisible(),false);
+  await drive(page);
+  await page.evaluate(()=>document.querySelector('#low-data-toggle').click());
+  await page.waitForTimeout(200);
+  assert.equal(await panel.textContent(),'');
+});
+
+test('analysis failure leaves turns and selection usable',async t=>{
+  const page=await open(t,async()=>result, page=>page.route('**/routing/conditions.js',r=>r.fulfill({
+    contentType:'text/javascript',body:'export function summarizeRoute(){throw Error("analysis failed");}'
+  })));
+  await drive(page);
+  await page.waitForSelector('#route-conditions:text("unavailable")');
+  await page.locator('#route-options button').last().click();
+  assert.equal(await page.innerText('#route-steps li'),'Turn left');
 });
 
 test('mobile map picks, alternatives, swap, clear, close and Low data',async t=>{

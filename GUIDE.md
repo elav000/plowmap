@@ -33,6 +33,17 @@ Find sends the typed address to King County. Get directions posts the two coordi
 
 These are ordinary driving estimates using a snapshot of OpenStreetMap, not live navigation. Alternatives aren't guaranteed. Check current closures and winter conditions separately; routes do not account for them.
 
+### Conditions along route
+
+Each alternative shows its own summary above the turns. Expand **Winter maintenance**, **Closures and alerts**, **Weather and cameras**, or **Sources and freshness**. Select an item to inspect it on the map. Camera images load only on request. Existing provider choices apply; selecting a route never requests additional feeds. Reports refresh without recalculating your drive.
+
+- Mileage estimates how much of the route overlaps reported King County plowing or spreading and Redmond plowing within 12 hours. Redmond ages are approximate and advance from fetch time. Vehicle positions do not count. A matching run must stay within 3 m, align within 8° and span at least 60 m. Overlapping intervals count once. Tracks within 30 m may appear as nearby only.
+- This compares map lines, **not** road or lane IDs. Short or offset tracks may be missed. Closely spaced parallel roads and stacked roads without height data can be indistinguishable. Mileage is not proof of treatment, passability or safety; unmatched areas are unknown.
+- Road reports within 100 m may concern other roads or directions. Read the official alert before travel. Weather warning polygons must intersect the route. A missing boundary cannot rule out a warning. Stations within 3 km describe one point, not the entire drive. Cameras are within 400 m.
+- Fetches older than 15 minutes are stale. Missing, paused, failed, disabled and stale feeds cannot contribute mileage. Cached notices and station reports may still appear with their source status; check the observation time separately. No reports does not mean clear roads.
+
+All routing-specific browser code, panel markup, styles, geometry and the private server adapter live under `src/routing/`. The dashboard loads the browser entry only when enabled, supplies report snapshots and existing map inspection actions, and works without that directory. Conditions analysis loads on route selection; an analysis failure leaves directions usable. Unset `PLOWMAP_ROUTING_URL` and restart to turn off routing.
+
 ## Architecture
 
 `cities.js` defines the coverage region, city bounds, and default place. The map owns the startup location and hands its selected center to `forecast.js`. The forecast panel can intentionally request a device location independently.

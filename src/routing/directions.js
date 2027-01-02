@@ -16,7 +16,7 @@ function button(label, select) {
   return element;
 }
 
-export function createDirections(map) {
+export function createDirections(map, onRoute) {
   const status = $('route-status'), choices = $('route-choices'), go = $('route-go');
   const options = $('route-options'), steps = $('route-steps');
   const from = $('route-from'), to = $('route-to');
@@ -42,6 +42,7 @@ export function createDirections(map) {
 
   function resetResults() {
     close();
+    onRoute(null);
     lines.clearLayers();
     options.replaceChildren();
     steps.replaceChildren();
@@ -89,6 +90,7 @@ export function createDirections(map) {
     $('pick-' + key).onclick = () => {
       if (picking === key) return close();
       start(`Tap the map to set your ${key === 'from' ? 'start' : 'destination'}.`);
+      map.closePopup();
       picking = key;
       $('pick-' + key).setAttribute('aria-pressed', 'true');
       map.getContainer().classList.add('route-picking');
@@ -141,6 +143,7 @@ export function createDirections(map) {
           : { color: '#bd50aa', weight: 5, opacity: 0.85, dashArray: '8 6' });
       });
       paths[index].bringToFront();
+      onRoute(routes[index]);
       steps.replaceChildren(...routes[index].steps.map(step => {
         const li = document.createElement('li');
         li.textContent = step.instruction;
