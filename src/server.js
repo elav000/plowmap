@@ -15,7 +15,7 @@ const files = new Map([
   ["vendor/leaflet/leaflet.js", "text/javascript"], ["vendor/leaflet/leaflet.css", "text/css"],
   ...["layers-2x", "layers", "marker-icon-2x", "marker-icon", "marker-shadow"].map(name => ["vendor/leaflet/images/" + name + ".png", "image/png"]),
   ["src/routing/styles.css", "text/css"],
-  ...["index", "preferences", "directions", "conditions-view", "geometry", "conditions"].map(name => ["src/routing/" + name + ".js", "text/javascript"]),
+  ...["index", "choices", "preferences", "directions", "conditions-view", "geometry", "conditions"].map(name => ["src/routing/" + name + ".js", "text/javascript"]),
   ...["app", "plow", "vehicles", "rail", "trains", "link-stops", "cache", "cities", "nws-alerts", "wind", "water", "fire", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
     .map(name => ["src/" + name + ".js", "text/javascript"])
 ]);

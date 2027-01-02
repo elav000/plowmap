@@ -21,7 +21,7 @@ async function open(t, router, setup, expectTool=true) {
   if(router && expectTool) await page.click('[data-tool=directions]');
   return page;
 }
-const result = {routes:['Head east','Turn left'].map((instruction,id)=>({id,distanceMeters:12500,durationSeconds:900,
+const result = {routes:['Head east','Turn left'].map((instruction,id)=>({id,profile:id?'shortest':'fastest',distanceMeters:id?11000:12500,durationSeconds:id?960:900,
   geometry:{type:'LineString',coordinates:[[-122.33,47.606],[-122.26,47.6+id/100],[-122.2,47.61]]}, steps:[{instruction,begin:0,end:2}]}))};
 
 if (process.env.PLOWMAP_TEST_ROUTING_URL) test('Seattle to Bellevue through real Valhalla',async t=>{
@@ -105,6 +105,25 @@ async function drive(page) {
   await page.click('#route-go');
   await page.waitForSelector('#route-steps li');
 }
+
+test('identical drives combine labels and primary-only mode limits engine work',async t=>{
+  const calls=[];
+  const page=await open(t,async input=>{
+    calls.push(input.profiles);
+    return {routes:input.profiles.map(profile=>({...result.routes[0],profile}))};
+  });
+  await drive(page);
+  assert.equal(await page.locator('#route-options button').count(),1);
+  assert.match(await page.innerText('#route-options'),/Fastest.*Shortest/);
+  await page.click('#routing-trip summary');
+  await page.selectOption('#routing-trip [name=primary]','highways');
+  await page.uncheck('#routing-trip [name=alternatives]');
+  await page.uncheck('#routing-trip [name=conditions]');
+  await page.click('#route-go'); await page.waitForSelector('#route-steps li');
+  assert.deepEqual(calls,[['fastest','shortest'],['highways']]);
+  assert.match(await page.innerText('#route-options'),/Avoid freeways/);
+  assert.equal(await page.isVisible('#route-conditions'),false);
+});
 
 test('conditions follow selected alternative, refresh and inspect without rerouting',async t=>{
   let requests=0, road='First Street', images=0;

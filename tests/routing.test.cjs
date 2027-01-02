@@ -62,6 +62,29 @@ test('bad POST request target returns 400 and the server remains available',{tim
   assert.equal((await fetch('http://127.0.0.1:'+server.address().port+'/')).status,200);
 });
 
+test('profile allowlist, bounded sequential work and partial failures',async t=>{
+  const calls=[];
+  let busy=false;
+  const post=await serve(t,async (_,opts)=>{
+    assert.equal(busy,false); busy=true;
+    const body=JSON.parse(opts.body);
+    calls.push(body);
+    await new Promise(resolve=>setImmediate(resolve)); busy=false;
+    if(body.costing_options.auto.use_tolls===0) throw Error('down');
+    return Response.json({trip});
+  });
+  for(const profiles of [[],['bogus'],['__proto__'],['winter'],['fastest','fastest'],['fastest','ferries','tolls']]) {
+    assert.equal((await post({...points,profiles})).status,400);
+  }
+  assert.equal(calls.length,0);
+  for(const profiles of [['fastest','shortest'],['highways','ferries'],['tolls','fastest']]) {
+    const data=await (await post({...points,profiles,paved:true})).json();
+    assert.deepEqual(data.routes.map(r=>r.profile),profiles.filter(x=>x!=='tolls'));
+    if(profiles.includes('tolls')) assert.deepEqual(data.failures,[{profile:'tolls',error:'unavailable'}]);
+  }
+  assert.deepEqual(calls.slice(0,5).map(c=>c.costing_options.auto),[{}, {shortest:true},{use_highways:0},{use_ferry:0},{use_tolls:0}].map(x=>({...x,exclude_unpaved:true})));
+});
+
 test('disconnect cancels work and frees a slot', {timeout:5000},async t=>{
   let started=0;
   const full=Promise.withResolvers(), released=Promise.withResolvers();

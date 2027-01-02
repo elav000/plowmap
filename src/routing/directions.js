@@ -1,3 +1,5 @@
+import { loadProfiles, chooseRoutes } from './choices.js';
+import { labels } from './preferences.js';
 import { $ } from '../ui.js';
 import { lookupAddresses } from '../location.js?v=7';
 import { regionView } from '../cities.js?v=3';
@@ -133,8 +135,9 @@ export function createDirections(map, onRoute, preferences) {
   };
   $('route-clear').onclick = clear;
 
-  function show(routes) {
-    const paths = routes.map(route => L.geoJSON(route.geometry, { renderer, interactive: false }).addTo(lines));
+  function tripView(prefs) {
+    const routes = [], paths = [];
+    let selectedId;
     function select(index) {
       paths.forEach((path, i) => {
         const selected = index === i;
@@ -143,33 +146,49 @@ export function createDirections(map, onRoute, preferences) {
           : { color: '#bd50aa', weight: 5, opacity: 0.85, dashArray: '8 6' });
       });
       paths[index].bringToFront();
-      onRoute(routes[index]);
+      selectedId = routes[index].id;
+      if (prefs.conditions) onRoute(routes[index]);
       steps.replaceChildren(...routes[index].steps.map(step => {
         const li = document.createElement('li');
         li.textContent = step.instruction;
         return li;
       }));
     }
-    options.replaceChildren(...routes.map((route, i) => {
-      const miles = (route.distanceMeters / 1609.344).toFixed(1);
-      return button(`Route ${i + 1} · ${miles} mi · ${Math.ceil(route.durationSeconds / 60)} min`, () => select(i));
-    }));
-    select(0);
-    map.fitBounds(lines.getLayers().reduce((bounds, path) => bounds.extend(path.getBounds()), L.latLngBounds([])),
-      { paddingTopLeft: [38, 28], paddingBottomRight: [96, 32], maxZoom: 17, animate: false });
-    status.textContent = 'Driving directions';
+    return (candidates,failures,done) => {
+      const {choices,all} = chooseRoutes(candidates,prefs);
+      const fastest = Math.min(...all.map(r=>r.durationSeconds));
+      for (const route of choices.keys()) {
+        if (routes.includes(route)) continue;
+        const index = routes.length;
+        routes.push(route);
+        paths.push(L.geoJSON(route.geometry, { renderer, interactive:false,
+          style:{color:'#bd50aa',weight:5,opacity:0.85,dashArray:'8 6'} }).addTo(lines));
+        const item = button('',()=>select(index));
+        item.setAttribute('aria-pressed','false');
+        options.append(item);
+      }
+      routes.forEach((route,i)=>{
+        const name = choices.get(route)?.join(' / ') || 'Alternative';
+        const miles = (route.distanceMeters/1609.344).toFixed(1);
+        const extra = Math.round((route.durationSeconds-fastest)/60);
+        options.children[i].textContent = `${name} · ${miles} mi · ${Math.ceil(route.durationSeconds/60)} min${extra ? ` (+${extra} min)` : ''}`;
+      });
+      if (routes.length && selectedId == null) {
+        select(0);
+        map.fitBounds(paths.reduce((bounds,path)=>bounds.extend(path.getBounds()),L.latLngBounds([])),
+          {paddingTopLeft:[38,28],paddingBottomRight:[96,32],maxZoom:17,animate:false});
+      }
+      const notes = failures.map(({profile,error})=>`${labels[profile]}: ${messages[error] || 'Routing unavailable.'}`);
+      status.textContent = [done ? (routes.length ? 'Driving directions' : 'Routing unavailable.') : 'Comparing routes…',...notes].join(' ');
+    };
   }
 
   go.onclick = async () => {
     resetResults();
     const signal = start('Finding routes…');
     try {
-      const response = await fetch('/api/route', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(points), signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) });
-      const data = await response.json();
-      if (signal.aborted) return;
-      if (response.ok && data.routes?.length) show(data.routes);
-      else status.textContent = messages[data.error] || 'Routing unavailable. Try again.';
+      const prefs = preferences.get();
+      await loadProfiles(points,prefs,signal,tripView(prefs));
     } catch {
       if (!signal.aborted) status.textContent = 'Routing unavailable. Try again.';
     } finally {

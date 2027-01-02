@@ -49,12 +49,20 @@ function normalize(trip, id) {
     distanceMeters: Math.round(length * 1000), durationSeconds: time, steps };
 }
 
+const profiles = {
+  fastest: {}, shortest: { shortest:true }, highways: { use_highways:0 },
+  tolls: { use_tolls:0 }, ferries: { use_ferry:0 }
+};
+
 export function createRouter(baseURL, fetchImpl = fetch) {
   const url = new URL('/route', baseURL);
-  return async ({ from, to }, signal) => {
+  async function calculate({ from, to, paved, compare }, signal, profile) {
+    const auto = { ...profiles[profile], exclude_unpaved: paved };
     const response = await fetchImpl(url, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error', signal,
-      body: JSON.stringify({ locations: [from, to], costing: 'auto', units: 'kilometers', shape_format: 'polyline6', alternates: 2 })
+      body: JSON.stringify({ locations: [from, to], costing: 'auto', units: 'kilometers', shape_format: 'polyline6',
+        alternates: !profile || (compare && profile === 'fastest') ? 2 : 0,
+        costing_options: profile ? { auto } : undefined })
     });
     const chunks = [];
     let size = 0;
@@ -68,7 +76,22 @@ export function createRouter(baseURL, fetchImpl = fetch) {
     check(response.ok);
     const alternatives = data.alternates ?? [];
     check(Array.isArray(alternatives) && alternatives.length <= 2);
-    return { routes: [data.trip, ...alternatives.map(item => item.trip)].map(normalize) };
+    return [data.trip, ...alternatives.map(item => item.trip)].map(normalize);
+  }
+  return async (input, signal) => {
+    if (!input.profiles) return {routes:await calculate(input,signal)};
+    const routes = [], failures = [];
+    for (const profile of input.profiles) {
+      signal.throwIfAborted();
+      try {
+        const trips = await calculate(input,signal,profile);
+        for (const trip of trips) routes.push({...trip,profile,id:`${profile}-${trip.id}`});
+      } catch (error) {
+        signal.throwIfAborted();
+        failures.push({profile,error:error instanceof RouteError ? error.message : 'unavailable'});
+      }
+    }
+    return {routes,failures};
   };
 }
 
@@ -92,7 +115,15 @@ async function readPoints(request) {
   let input;
   try { input = JSON.parse(Buffer.concat(chunks).toString()); }
   catch { throw new RouteError(400, 'bad_input'); }
-  return { from: point(input?.from), to: point(input?.to) };
+  const points = { from: point(input?.from), to: point(input?.to) };
+  if (input.profiles === undefined) return points;
+  const { profiles: requested, paved = false, compare = false } = input;
+  if (!Array.isArray(requested) || !requested.length || requested.length > 2 ||
+      new Set(requested).size !== requested.length || typeof paved !== 'boolean' || typeof compare !== 'boolean' ||
+      !requested.every(id => typeof id === 'string' && Object.hasOwn(profiles,id))) {
+    throw new RouteError(400,'bad_input');
+  }
+  return { ...points, profiles:requested, paved, compare };
 }
 
 export function routeHandler(router) {
