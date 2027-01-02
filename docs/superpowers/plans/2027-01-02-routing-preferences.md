@@ -15,6 +15,13 @@
 - No new runtime dependencies, global settings schema, deployment or persistent trip data. Preserve missing-module startup, offline/Low data and existing API clients.
 - No safety claims, invented winter ETA, automatic rerouting or verified closure detours. Preserve 2 KiB request limit, 15-second server deadline and four concurrent upstream calls.
 
+## Architecture contracts from independent review
+
+- Six choices map to at most five engine profiles. Winter is a local comparison, never an engine request of its own. First request the primary (standard auto plus alternatives for Winter), then required baselines, then enabled comparisons. Deduplicate before dispatch. Cap each POST at two unique engine profiles, one POST in flight per trip, at most five distinct engine calls per trip, four concurrent upstream calls server-wide. Enforce a 15-second total trip budget including queueing and per-call aborts. Render usable results progressively; identify skipped, timed-out and failed choices. Do not start new calls on report refresh. Verify timings against local Valhalla rather than assuming latency.
+- For each candidate compute `{routeMeters, matchedMeters, fraction, oldestMatchAgeMs, reason}` using the same projected length for numerator and denominator. Filter by selected treatment age before union; the independent 15-minute feed freshness check still applies. Compare only with fresh comparable evidence, never treat absent coverage as zero evidence of treatment. Withhold for missing baseline, incomplete evidence, no eligible matches or indistinguishable coverage, and explain why. Include a different-length fixture where raw mileage ranks in the wrong order.
+- Keep stable candidate IDs, geometry, display order and selected ID separate from time-dependent annotations. Initial ranking may choose the default before user interaction. Append late choices without displacing a manual selection. Refresh may change evidence and badges only; retain selected line, steps and order even when its Winter badge disappears. Test a change in winter winner without a new POST or selection change.
+- Low data hides and clears Directions, cancels lookups and sends no suggestion or route requests. Test manual Find after suggestion failure only in full-map mode. Keep Suggest and magicKey resolution in a routing-local adapter; do not change ordinary dashboard search or duplicate the existing manual lookup.
+
 ## Review Focus
 
 - Corrupt or blocked storage must not disable directions.
@@ -46,6 +53,6 @@
 
 ### Task 4: Address autocomplete and verification
 
-- [ ] Add Playwright cases in `tests/directions.test.cjs` covering keyboard navigation, tap, Escape, rapid edits, out-of-order resolution, swap, clear, disabled autocomplete, Low data and service failure with working manual Find. Run `node --test tests/directions.test.cjs` for red.
+- [ ] Add Playwright cases in `tests/directions.test.cjs` covering keyboard navigation, tap, Escape, rapid edits, out-of-order resolution, swap, clear, disabled autocomplete, Low data cancellation, and full-map service failure with working manual Find. Run `node --test tests/directions.test.cjs` for red.
 - [ ] Implement `src/routing/autocomplete.js` with accessible combobox/listbox per field, 300 ms delay after three nonblank characters, at most five King County suggestions. Resolve text and magicKey via the same locator, validate region, and guard both requests with cancellation and generation checks. Connect lifecycle to `src/routing/directions.js` and `src/routing/index.js`. Never log partial addresses.
 - [ ] Update `GUIDE.md` with privacy, defaults, limits and avoidance semantics. Run `npm test`, `git diff --check`, the live browser suite using `PLOWMAP_TEST_ROUTING_URL=http://127.0.0.1:8002`, and compare standard/shortest/avoidance runs on local Valhalla. Check a public sample address live separately from fixtures. Stop temporary servers and return Podman to its initial state. Commit `Suggest King County addresses for driving endpoints`.
