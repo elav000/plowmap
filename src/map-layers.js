@@ -39,7 +39,7 @@ function setupColors(key, controls, resetId, onChange) {
   return colors;
 }
 
-export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChange = () => {} } = {}) {
+export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChange = () => {}, picking = () => false } = {}) {
   const { data, feedFetchedAt, failures } = reports;
   function feedData(id) {
     return reports.activeFeedIds.includes(id) ? data[id] : undefined;
@@ -689,7 +689,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
         const marker = pointMarker(feature.geometry, "cameras", "camera-pin", p[title]);
         if (!marker) continue;
         seen.add(image);
-        const item = { name: p[title], source, url: image, layer: marker };
+        const item = { name: p[title], source, url: image, layer: marker, providerId: id, feature };
         // Leaflet calls the content factory again on update. Reuse the image until close.
         let content;
         marker.bindPopup(() => content ??= cameraPopup(item), {
@@ -723,7 +723,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   // Transparent pixels in a higher Leaflet canvas still intercept pointer events.
   // Only handle background clicks, never clicks on roads, trains or other features.
   map.on("click", event => {
-    if (event.sourceTarget !== map || event.layer || map.getContainer().classList.contains("route-picking")) return;
+    if (event.sourceTarget !== map || event.layer || picking()) return;
     const hit = alertItems.find(item => item.providerId === "nwsAlerts" && item.layer && layerVisibility[alertCategory(item)] &&
       distanceToAlert(item, event.latlng) === 0);
     if (hit) L.popup().setLatLng(event.latlng).setContent(hit.popup()).openOn(map);
@@ -880,7 +880,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
       const reading = temp && temp !== "N/A" ? temp + "°F air" : "Air temperature unavailable";
       const speed = String(p.WindSpeed ?? "").trim();
       const observation = /^\d+(\.\d+)?(\s*mph)?$/i.test(speed) ? "Observed wind " + parseFloat(speed) + " mph" : "";
-      const item = { name, source: [reading, observation, "WSDOT"].filter(Boolean).join(" · "), layer: marker };
+      const item = { name, providerId: 'weather', feature, source: [reading, observation, "WSDOT"].filter(Boolean).join(" · "), layer: marker };
       marker.bindPopup(() => popup(name, [
         reading, road && road !== "N/A" ? "Reported surface temperature " + road : "Road surface temperature unavailable",
         observation || "Wind unavailable", "Visibility: " + (p.Visibility || "N/A"),

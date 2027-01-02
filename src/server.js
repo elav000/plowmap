@@ -1,7 +1,6 @@
 import { createServer as createHttpServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { createRouter, routeHandler } from "./routing.js";
 import { nextRetry } from "./retry.js";
 import { feeds, fetchFeedRecord, REFRESH_INTERVAL } from "./feeds.js?v=3";
 
@@ -15,7 +14,9 @@ const files = new Map([
   ["src/styles.css", "text/css"], ["index.html", "text/html"], ["snowplow.png", "image/png"],
   ["vendor/leaflet/leaflet.js", "text/javascript"], ["vendor/leaflet/leaflet.css", "text/css"],
   ...["layers-2x", "layers", "marker-icon-2x", "marker-icon", "marker-shadow"].map(name => ["vendor/leaflet/images/" + name + ".png", "image/png"]),
-  ...["app", "directions", "plow", "vehicles", "rail", "trains", "link-stops", "cache", "cities", "nws-alerts", "wind", "water", "fire", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
+  ["src/routing/styles.css", "text/css"],
+  ...["index", "directions"].map(name => ["src/routing/" + name + ".js", "text/javascript"]),
+  ...["app", "plow", "vehicles", "rail", "trains", "link-stops", "cache", "cities", "nws-alerts", "wind", "water", "fire", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
     .map(name => ["src/" + name + ".js", "text/javascript"])
 ]);
 
@@ -62,7 +63,7 @@ async function loadPositions() {
 }
 
 export function createServer({ feedIds = [], load, now, positionLoader = loadPositions, router } = {}) {
-  const route = routeHandler(router);
+  const route = router && import('./routing/server.js').then(module => module.routeHandler(router)).catch(() => null);
   const positions = createSharedFeedCache([{ id: "link", name: "Link positions" }],
     { load: positionLoader, now, ttl: 15000, retryDelay: 15000, maxRetryDelay: 60000 });
   const enabledFeeds = feeds.filter(feed => feedIds.includes(feed.id));
@@ -72,7 +73,11 @@ export function createServer({ feedIds = [], load, now, positionLoader = loadPos
     let pathname;
     try { pathname = new URL(request.url, "http://localhost").pathname; }
     catch { return response.writeHead(400).end(); }
-    if (pathname === "/api/route") return route(request, response);
+    if (pathname === "/api/route") {
+      const handler = await route;
+      if (handler) return handler(request, response);
+      return response.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"error":"disabled"}');
+    }
     if (request.method !== "GET") return response.writeHead(405, { Allow: "GET" }).end();
     if (pathname === "/api/link-positions.json") {
       const { record, error } = await positions.get("link");
@@ -81,7 +86,7 @@ export function createServer({ feedIds = [], load, now, positionLoader = loadPos
     }
     if (pathname === "/src/runtime-config.js") {
       return response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" })
-        .end("export const sharedFeedIds = " + JSON.stringify(enabledFeeds.map(feed => feed.id)) + ";\nexport const disabledOutageFeeds = [];\nexport const disabledBasemaps = [];\nexport const routingEnabled = " + Boolean(router) + ";");
+        .end("export const sharedFeedIds = " + JSON.stringify(enabledFeeds.map(feed => feed.id)) + ";\nexport const disabledOutageFeeds = [];\nexport const disabledBasemaps = [];\nexport const routingEnabled = " + Boolean(await route) + ";");
     }
     if (pathname.startsWith("/api/reports/")) {
       const result = await cache.get(pathname.slice("/api/reports/".length));
@@ -107,7 +112,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const feedIds = (process.env.PLOWMAP_SHARED_FEEDS || "").split(",").map(id => id.trim()).filter(Boolean);
   const host = process.env.PLOWMAP_HOST || "127.0.0.1";
   const port = Number(process.env.PLOWMAP_PORT || 8765);
-  const router = process.env.PLOWMAP_ROUTING_URL ? createRouter(process.env.PLOWMAP_ROUTING_URL) : undefined;
+  let router;
+  if (process.env.PLOWMAP_ROUTING_URL) {
+    try {
+      const { createRouter } = await import('./routing/server.js');
+      router = createRouter(process.env.PLOWMAP_ROUTING_URL);
+    } catch { console.warn('Routing unavailable; continuing without directions.'); }
+  }
   createServer({ feedIds, router }).listen(port, host, () => {
     console.log("Cascade Watch listening at http://" + host + ":" + port);
     console.log("Shared feeds:", feedIds.join(", ") || "disabled");

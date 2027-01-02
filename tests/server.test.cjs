@@ -1,6 +1,24 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
+test('dashboard starts without routing files and never serves the private adapter',async t=>{
+  const fs=require('node:fs/promises'), path=require('node:path');
+  const dir=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'dashboard-'));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  await fs.cp(path.resolve(__dirname,'../src'),dir,{recursive:true,filter:file=>!/^routing(\.js)?$/.test(path.basename(file))});
+  await fs.writeFile(path.join(dir,'package.json'),'{"type":"module"}');
+  for(const source of ['../src/server.js',require('node:url').pathToFileURL(path.join(dir,'server.js')).href]) {
+    const {createServer}=await import(source);
+    const server=createServer().listen(0,'127.0.0.1');
+    t.after(()=>{server.close();server.closeAllConnections();});
+    await require('node:events').once(server,'listening');
+    const origin='http://127.0.0.1:'+server.address().port;
+    assert.equal((await fetch(origin+'/src/routing/server.js')).status,404);
+    assert.match(await (await fetch(origin+'/src/runtime-config.js')).text(),/routingEnabled = false/);
+    assert.equal((await fetch(origin+'/api/route',{method:'POST'})).status,503);
+  }
+});
+
 test('shared caching coalesces requests, preserves stale data, and retries after cooldown', async () => {
   const { createSharedFeedCache } = await import('../src/server.js');
   let now = 1000;

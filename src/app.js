@@ -1,5 +1,4 @@
 import { routingEnabled } from "./runtime-config.js?v=2";
-import { createDirections } from "./directions.js";
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
 import { weatherForecast } from "./forecast.js?v=8";
@@ -195,10 +194,8 @@ $("mobile-report-back").addEventListener("click", () => {
 });
 let sidebarScrollTop = Number(pendingSidebarView?.top) || 0;
 let activeTool = null;
-const directions = routingEnabled ? createDirections(map) : null;
-if (directions) $("directions-tool").hidden = false;
-else $("directions-tool").remove();
-const tools = [...document.querySelectorAll("[data-tool]")];
+let directions;
+const tools = () => document.querySelectorAll('[data-tool]');
 function selectTool(name) {
   const previous = activeTool;
   if (previous === "directions") directions.close();
@@ -209,7 +206,7 @@ function selectTool(name) {
   if (name === "settings") $("startup-mode").closest("label").after($("location-status"));
   else $("location-panel").append($("location-status"));
   for (const pane of document.querySelectorAll("[data-pane]")) pane.hidden = pane.dataset.pane !== name;
-  for (const button of tools) button.setAttribute("aria-expanded", String(button.dataset.tool === name));
+  for (const button of tools()) button.setAttribute("aria-expanded", String(button.dataset.tool === name));
   if (sidebarVisible) {
     if (mobileLayout.matches) showMobileReport(null);
     else {
@@ -221,11 +218,14 @@ function selectTool(name) {
     $("dock-title").textContent = name === "health" ? "Report feeds" : name[0].toUpperCase() + name.slice(1);
     $("dock-close").focus({ preventScroll: true });
   } else if (previous) {
-    tools.find(button => button.dataset.tool === previous).focus({ preventScroll: true });
+    [...tools()].find(button => button.dataset.tool === previous)?.focus({ preventScroll: true });
   }
   if (!lowDataMode && Boolean(previous) !== Boolean(name)) map.invalidateSize({ animate: false });
 }
-for (const button of tools) button.onclick = () => selectTool(activeTool === button.dataset.tool ? null : button.dataset.tool);
+function bindTool(button) {
+  button.onclick = () => selectTool(activeTool === button.dataset.tool ? null : button.dataset.tool);
+}
+for (const button of tools()) bindTool(button);
 $("dock-close").onclick = () => selectTool(null);
 mobileLayout.addEventListener("change", () => {
   restoreMapDisclosures();
@@ -337,7 +337,23 @@ const reports = createReportStore({
   },
   onStatus: updateReportStatus
 });
-const layers = createMapLayers(map, reports, { tilesEnabled: !lowDataMode, onAlertChange: renderList });
+const layers = createMapLayers(map, reports, {
+  tilesEnabled: !lowDataMode, onAlertChange: renderList, picking: () => directions?.picking
+});
+if (routingEnabled) import('./routing/index.js').then(async ({ mountRouting }) => {
+  directions = await mountRouting({
+    map, bindTool,
+    readReports: () => ({
+      data: reports.data, fetched: reports.feedFetchedAt, failures: reports.failures,
+      active: reports.activeFeedIds, paused: reports.paused, sources: reports.sources,
+      cameras: layers.cameraItems, alerts: layers.alertItems, stations: layers.weatherItems
+    }),
+    inspect(item, group) {
+      if (mobileLayout.matches) selectTool(null);
+      layers.showItem(item, group);
+    }
+  });
+}).catch(() => console.warn('Directions unavailable; continuing with the map.'));
 function updateWind() {
   layers.wind.setEnabled(!lowDataMode && forecastEnabled());
 }
@@ -568,6 +584,7 @@ function renderReportList(list, group, items, alertSources = []) {
 
 
 function updateReportStatus() {
+  directions?.refresh();
   syncMobileMenu();
   const { refreshing, feedFetchedAt } = reports;
   const selected = new Set(reports.activeFeedIds);

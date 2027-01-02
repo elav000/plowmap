@@ -7,7 +7,7 @@ const trip = { units:'kilometers', summary:{length:12.5,time:900}, legs:[{
 }] };
 async function serve(t, upstream) {
   const { createServer } = await import('../src/server.js');
-  const router = upstream && (await import('../src/routing.js')).createRouter('http://private:8002', upstream);
+  const router = upstream && (await import('../src/routing/server.js')).createRouter('http://private:8002', upstream);
   const server = createServer({router}).listen(0,'127.0.0.1');
   t.after(() => { server.close(); server.closeAllConnections(); });
   await once(server, 'listening');

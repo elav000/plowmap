@@ -15,7 +15,7 @@ const staticFiles = new Map([
   ['vendor/leaflet/leaflet.css', 'text/css'],
   ...['layers-2x', 'layers', 'marker-icon-2x', 'marker-icon', 'marker-shadow'].map(name => ['vendor/leaflet/images/' + name + '.png', 'image/png']),
   ['src/styles.css', 'text/css'],
-  ...['app', 'directions', 'plow', 'vehicles', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'water', 'fire', 'feeds', 'reports', 'runtime-config',
+  ...['app', 'plow', 'vehicles', 'rail', 'trains', 'link-stops', 'cache', 'cities', 'forecast', 'outages', 'nws-alerts', 'wind', 'water', 'fire', 'feeds', 'reports', 'runtime-config',
     'map-layers', 'location', 'retry', 'ui', 'low-data', 'providers'].map(name => ['src/' + name + '.js', 'text/javascript']),
   ['snowplow.png', 'image/png']
 ]);

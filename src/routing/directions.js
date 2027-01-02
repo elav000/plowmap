@@ -1,6 +1,6 @@
-import { $ } from './ui.js';
-import { lookupAddresses } from './location.js?v=7';
-import { regionView } from './cities.js?v=3';
+import { $ } from '../ui.js';
+import { lookupAddresses } from '../location.js?v=7';
+import { regionView } from '../cities.js?v=3';
 
 const messages = {
   bad_input: 'Choose both points in the King County map area.',
@@ -22,7 +22,7 @@ export function createDirections(map) {
   const from = $('route-from'), to = $('route-to');
   const points = { from: null, to: null };
   const pins = L.layerGroup().addTo(map), lines = L.layerGroup().addTo(map);
-  const pane = map.createPane('directions');
+  const pane = map.getPane('directions') || map.createPane('directions');
   pane.style.zIndex = '430';
   pane.style.pointerEvents = 'none';
   const renderer = L.svg({ pane: 'directions' });
@@ -173,5 +173,9 @@ export function createDirections(map) {
       if (!signal.aborted) go.disabled = false;
     }
   };
-  return { close, clear };
+  function destroy() {
+    clear();
+    pins.remove(); lines.remove(); renderer.remove();
+  }
+  return { close, clear, destroy, get picking() { return Boolean(picking); } };
 }

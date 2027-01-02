@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { chromium } = require('playwright-core');
 
-async function open(t, router, setup) {
+async function open(t, router, setup, expectTool=true) {
   const {createServer} = await import('../src/server.js');
   const server=createServer({router}).listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -18,14 +18,14 @@ async function open(t, router, setup) {
   await setup?.(page);
   await page.goto(origin);
   await page.waitForSelector('.leaflet-control-zoom');
-  if(router) await page.click('[data-tool=directions]');
+  if(router && expectTool) await page.click('[data-tool=directions]');
   return page;
 }
 const result = {routes:['Head east','Turn left'].map((instruction,id)=>({id,distanceMeters:12500,durationSeconds:900,
   geometry:{type:'LineString',coordinates:[[-122.33,47.606],[-122.26,47.6+id/100],[-122.2,47.61]]}, steps:[{instruction,begin:0,end:2}]}))};
 
 if (process.env.PLOWMAP_TEST_ROUTING_URL) test('Seattle to Bellevue through real Valhalla',async t=>{
-  const {createRouter}=await import('../src/routing.js');
+  const {createRouter}=await import('../src/routing/server.js');
   const page=await open(t,createRouter(process.env.PLOWMAP_TEST_ROUTING_URL));
   for(const [id,lat,lng] of [['from',47.6062,-122.3321],['to',47.6101,-122.2015]]) {
     await page.click('#pick-'+id);
@@ -39,6 +39,20 @@ if (process.env.PLOWMAP_TEST_ROUTING_URL) test('Seattle to Bellevue through real
   assert.ok(await page.locator('#route-steps li').count()>1);
   assert.ok(await page.locator('.leaflet-directions-pane path').count()>0);
   console.log(await page.innerText('#route-options'));
+});
+
+test('missing routing entry cannot break reports or local search',async t=>{
+  const blocked=Promise.withResolvers();
+  const page=await open(t,async()=>result, page=>page.route('**/src/routing/index.js',r=>{blocked.resolve();return r.abort();}),false);
+  assert.equal(await page.locator('[data-tool=directions]').count(),0);
+  await blocked.promise;
+  await page.click('[data-tool=reports]');
+  assert.ok(await page.isVisible('#sidebar'));
+  await page.evaluate(()=>{
+    document.querySelector('#city-input').value='Bellevue';
+    document.querySelector('#city-form').requestSubmit();
+  });
+  assert.match(await page.textContent('#location-status'),/Bellevue/);
 });
 
 test('no Directions tool without routing',async t=>{

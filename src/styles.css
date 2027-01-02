@@ -688,19 +688,6 @@ body main { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-templ
 #dock-close { width: 44px; font-size: 20px; padding: 0; }
 [data-pane] { min-height: 0; padding: 12px; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; }
 #sidebar { padding: 0 0 8px; }
-.low-data #directions-tool { display: none; }
-#tools #directions-tool { font-size: 12px; }
-#directions form, .route-actions { display: flex; gap: 4px; margin-bottom: 6px; align-items: center; }
-#directions label { width: 32px; font-weight: bold; }
-#directions input { min-width: 0; flex: 1; min-height: 44px; font-size: 16px; color: var(--cp-text); background: var(--cp-surface); }
-.route-actions button { flex: auto; }
-#route-options button, #route-choices button, #route-go { width: 100%; margin-block: 2px; }
-#directions button[aria-pressed=true] { background: var(--cp-chrome); color: var(--cp-chrome-text); border-style: inset; }
-#route-steps { padding-left: 24px; line-height: 1.45; }
-#route-steps li { padding: 6px 0; border-bottom: 1px solid var(--cp-border); }
-#map.route-picking { cursor: crosshair; }
-#map.route-picking .leaflet-interactive { pointer-events: none; }
-.route-pin { background: #153b76; color: white; border: 2px solid white; border-radius: 50%; text-align: center; font: bold 16px/22px sans-serif; box-shadow: 0 1px 4px #0009; }
 #dock :is(button,select,summary), #refresh, #health, .low-data-view button { min-height: 44px; }
 #dock :is(button,select) { min-width: 44px; }
 #settings label:not([hidden]) { display: flex; gap: 10px; align-items: center; min-height: 48px; margin: 4px 0; }
