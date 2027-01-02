@@ -1,3 +1,11 @@
+.routing-preferences { margin: 8px 0; border-block: 1px solid var(--cp-border); }
+.routing-preferences summary { cursor: pointer; padding: 12px 0; font-weight: bold; }
+.routing-preferences label { display: flex; gap: 6px; align-items: center; min-height: 44px; }
+#directions .routing-preferences label { width: auto; font-weight: normal; }
+#directions .routing-preferences input { flex: none; min-height: auto; }
+.routing-preferences select { margin-left: auto; max-width: 56%; background: var(--cp-surface); color: var(--cp-text); }
+.routing-preferences fieldset { min-width: 0; border: 1px solid var(--cp-border); }
+.routing-preferences p { line-height: 1.4; }
 .low-data #directions-tool { display: none; }
 #tools #directions-tool { font-size: 12px; }
 #directions form, .route-actions { display: flex; gap: 4px; margin-bottom: 6px; align-items: center; }

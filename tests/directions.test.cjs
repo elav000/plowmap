@@ -61,6 +61,42 @@ test('no Directions tool without routing',async t=>{
   assert.equal(await page.locator('[data-tool=directions]').isVisible(),false);
 });
 
+test('saved routing defaults survive reload, trip overrides do not',async t=>{
+  const page=await open(t,async()=>result);
+  await page.click('[data-tool=settings]');
+  await page.click('#routing-settings summary');
+  await page.selectOption('#routing-settings [name=primary]','tolls');
+  await page.selectOption('#routing-settings [name=detour]','30');
+  await page.reload();
+  await page.click('[data-tool=directions]');
+  await page.click('#routing-trip summary');
+  const primary=page.locator('#routing-trip [name=primary]');
+  assert.equal(await primary.inputValue(),'tolls');
+  assert.equal(await page.inputValue('#routing-trip [name=detour]'),'30');
+  await primary.selectOption('shortest');
+  await page.click('[data-tool=settings]');
+  assert.equal(await page.inputValue('#routing-settings [name=primary]'),'tolls');
+  await page.click('[data-tool=directions]');
+  assert.equal(await primary.inputValue(),'shortest');
+  await page.click('#route-clear');
+  assert.equal(await primary.inputValue(),'tolls');
+  await page.click('[data-tool=settings]');
+  await page.click('#routing-settings summary');
+  await page.click('#routing-settings button');
+  assert.equal(await primary.inputValue(),'fastest');
+});
+
+test('unavailable storage still permits preferences for the session',async t=>{
+  const page=await open(t,async()=>result,page=>page.addInitScript(()=>{
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){if(key==='plowmap-routing-v1') throw Error('blocked'); original.call(this,key,value);};
+  }));
+  await page.click('[data-tool=settings]'); await page.click('#routing-settings summary');
+  await page.selectOption('#routing-settings [name=primary]','winter');
+  assert.match(await page.innerText('#routing-settings'),/session only/i);
+  assert.equal(await page.inputValue('#routing-trip [name=primary]'),'winter');
+});
+
 async function drive(page) {
   for(const [key,x] of [['from',110],['to',200]]) {
     await page.click('#pick-'+key);

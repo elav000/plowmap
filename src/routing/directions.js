@@ -16,7 +16,7 @@ function button(label, select) {
   return element;
 }
 
-export function createDirections(map, onRoute) {
+export function createDirections(map, onRoute, preferences) {
   const status = $('route-status'), choices = $('route-choices'), go = $('route-go');
   const options = $('route-options'), steps = $('route-steps');
   const from = $('route-from'), to = $('route-to');
@@ -57,7 +57,7 @@ export function createDirections(map, onRoute) {
   function clear() {
     from.value = to.value = '';
     points.from = points.to = null;
-    resetResults();
+    preferences.resetTrip();
   }
 
   function setPoint(key, lat, lon, label) {
@@ -180,5 +180,5 @@ export function createDirections(map, onRoute) {
     clear();
     pins.remove(); lines.remove(); renderer.remove();
   }
-  return { close, clear, destroy, get picking() { return Boolean(picking); } };
+  return { close, clear, destroy, resetResults, get picking() { return Boolean(picking); } };
 }

@@ -1,3 +1,4 @@
+import { mountPreferences } from './preferences.js';
 import { createConditionsView } from './conditions-view.js';
 import { createDirections } from './directions.js';
 
@@ -32,9 +33,10 @@ export async function mountRouting({ map, bindTool, readReports, inspect }) {
     <section id="route-conditions" aria-label="Route conditions" hidden></section>
     <ol id="route-steps"></ol>
     <small>Driving estimates exclude live closures and winter conditions. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</small>`;
-  let controls;
+  let controls, preferences;
   function destroy() {
     controls?.destroy();
+    preferences?.destroy();
     button.remove(); panel.remove(); css.remove();
   }
   try {
@@ -47,7 +49,8 @@ export async function mountRouting({ map, bindTool, readReports, inspect }) {
     bindTool(button);
     document.getElementById('sidebar-toggle').after(button);
     const conditions = createConditionsView(panel.querySelector('#route-conditions'), readReports, inspect);
-    controls = createDirections(map, conditions.select);
+    preferences = mountPreferences(document.getElementById('settings'), panel, () => controls?.resetResults());
+    controls = createDirections(map, conditions.select, preferences);
     return {
       get picking() { return controls.picking; },
       close: controls.close, clear: controls.clear, destroy,
