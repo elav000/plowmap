@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { createRouter, routeHandler } from "./routing.js";
 import { nextRetry } from "./retry.js";
 import { feeds, fetchFeedRecord, REFRESH_INTERVAL } from "./feeds.js?v=3";
 
@@ -14,7 +15,7 @@ const files = new Map([
   ["src/styles.css", "text/css"], ["index.html", "text/html"], ["snowplow.png", "image/png"],
   ["vendor/leaflet/leaflet.js", "text/javascript"], ["vendor/leaflet/leaflet.css", "text/css"],
   ...["layers-2x", "layers", "marker-icon-2x", "marker-icon", "marker-shadow"].map(name => ["vendor/leaflet/images/" + name + ".png", "image/png"]),
-  ...["app", "plow", "vehicles", "rail", "trains", "link-stops", "cache", "cities", "nws-alerts", "wind", "water", "fire", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
+  ...["app", "directions", "plow", "vehicles", "rail", "trains", "link-stops", "cache", "cities", "nws-alerts", "wind", "water", "fire", "feeds", "forecast", "location", "low-data", "map-layers", "outages", "providers", "reports", "retry", "ui"]
     .map(name => ["src/" + name + ".js", "text/javascript"])
 ]);
 
@@ -60,15 +61,17 @@ async function loadPositions() {
   return { data, fetchedAt: Date.now() };
 }
 
-export function createServer({ feedIds = [], load, now, positionLoader = loadPositions } = {}) {
+export function createServer({ feedIds = [], load, now, positionLoader = loadPositions, router } = {}) {
+  const route = routeHandler(router);
   const positions = createSharedFeedCache([{ id: "link", name: "Link positions" }],
     { load: positionLoader, now, ttl: 15000, retryDelay: 15000, maxRetryDelay: 60000 });
   const enabledFeeds = feeds.filter(feed => feedIds.includes(feed.id));
   if (feedIds.some(id => !enabledFeeds.some(feed => feed.id === id))) throw new Error("Unknown shared feed ID");
   const cache = createSharedFeedCache(enabledFeeds, { load, now });
   return createHttpServer(async (request, response) => {
-    if (request.method !== "GET") return response.writeHead(405, { Allow: "GET" }).end();
     const pathname = new URL(request.url, "http://localhost").pathname;
+    if (pathname === "/api/route") return route(request, response);
+    if (request.method !== "GET") return response.writeHead(405, { Allow: "GET" }).end();
     if (pathname === "/api/link-positions.json") {
       const { record, error } = await positions.get("link");
       return response.writeHead(error ? 503 : 200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
@@ -76,7 +79,7 @@ export function createServer({ feedIds = [], load, now, positionLoader = loadPos
     }
     if (pathname === "/src/runtime-config.js") {
       return response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" })
-        .end("export const sharedFeedIds = " + JSON.stringify(enabledFeeds.map(feed => feed.id)) + ";\nexport const disabledOutageFeeds = [];\nexport const disabledBasemaps = [];");
+        .end("export const sharedFeedIds = " + JSON.stringify(enabledFeeds.map(feed => feed.id)) + ";\nexport const disabledOutageFeeds = [];\nexport const disabledBasemaps = [];\nexport const routingEnabled = " + Boolean(router) + ";");
     }
     if (pathname.startsWith("/api/reports/")) {
       const result = await cache.get(pathname.slice("/api/reports/".length));
@@ -102,7 +105,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const feedIds = (process.env.PLOWMAP_SHARED_FEEDS || "").split(",").map(id => id.trim()).filter(Boolean);
   const host = process.env.PLOWMAP_HOST || "127.0.0.1";
   const port = Number(process.env.PLOWMAP_PORT || 8765);
-  createServer({ feedIds }).listen(port, host, () => {
+  const router = process.env.PLOWMAP_ROUTING_URL ? createRouter(process.env.PLOWMAP_ROUTING_URL) : undefined;
+  createServer({ feedIds, router }).listen(port, host, () => {
     console.log("Cascade Watch listening at http://" + host + ":" + port);
     console.log("Shared feeds:", feedIds.join(", ") || "disabled");
   });
