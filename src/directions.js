@@ -106,6 +106,8 @@ export function createDirections(map) {
         choices.replaceChildren(...results.map(item => button(item.address, () => choose(item))));
       } catch {
         if (!signal.aborted) status.textContent = 'Address search unavailable. Try a map point.';
+      } finally {
+        if (!signal.aborted) go.disabled = !points.from || !points.to;
       }
     };
   }

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { chromium } = require('playwright-core');
 
-async function open(t, router) {
+async function open(t, router, setup) {
   const {createServer} = await import('../src/server.js');
   const server=createServer({router}).listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -15,6 +15,7 @@ async function open(t, router) {
   page.setDefaultTimeout(4000);
   await page.route('**/*', r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
   await page.addInitScript(()=>{navigator.geolocation.getCurrentPosition=cb=>{window.locationCallback=cb;};});
+  await setup?.(page);
   await page.goto(origin);
   await page.waitForSelector('.leaflet-control-zoom');
   if(router) await page.click('[data-tool=directions]');
@@ -71,6 +72,23 @@ test('mobile map picks, alternatives, swap, clear, close and Low data',async t=>
   assert.equal(await page.locator('[data-tool=directions]').isVisible(),false);
 });
 
+test('map pick suppresses advisory popup only while picking',async t=>{
+  const page=await open(t,async()=>result,async page=>{
+    await page.route('**/alerts/active?*',route=>route.fulfill({json:{features:[{
+      id:'https://api.weather.gov/alerts/urn:oid:1', properties:{event:'Wind Advisory',status:'Actual',areaDesc:'Eastside',expires:new Date(Date.now()+600000).toISOString()},
+      geometry:{type:'Polygon',coordinates:[[[-122.2,47.5],[-122,47.5],[-122,47.7],[-122.2,47.7],[-122.2,47.5]]]}
+    }]}}));
+  });
+  const tap=()=>page.evaluate(async()=>{
+    const {map}=await import('/src/app.js');
+    map.fire('click',{latlng:L.latLng(47.6,-122.1)});
+  });
+  await page.waitForFunction(()=>document.querySelector('#alert-count').textContent.includes('1 weather'));
+  await page.click('#pick-from'); await tap();
+  assert.equal(await page.locator('.leaflet-popup').count(),0);
+  await tap(); await page.waitForSelector('.leaflet-popup');
+});
+
 test('search and location respect edits; stale routes, failure and retry',async t=>{
   let count=0;
   const page=await open(t,async()=>{if(++count===1)throw Error('offline'); return result;});
@@ -83,6 +101,9 @@ test('search and location respect edits; stale routes, failure and retry',async 
   await page.route('**/findAddressCandidates*',r=>r.fulfill({json:{candidates}}));
   await page.click('#search-from'); await page.getByText('123 A',{exact:true}).click();
   await page.fill('#route-to','123'); await page.click('#search-to'); await page.getByText('123 B',{exact:true}).click();
+  await page.route('**/findAddressCandidates*',r=>r.fulfill({json:{candidates:[]}}));
+  await page.click('#search-from'); await page.waitForSelector('#route-status:text("No matching")');
+  assert.ok(await page.isEnabled('#route-go'));
   await page.click('#route-go'); await page.waitForSelector('#route-status:text("unavailable")');
   await page.click('#route-go'); await page.waitForSelector('#route-steps li');
   await page.evaluate(()=>{

@@ -37,11 +37,14 @@ function normalize(trip, id) {
   const { shape, maneuvers } = trip.legs[0];
   const coordinates = decode(shape);
   check(Array.isArray(maneuvers) && maneuvers.length > 0 && maneuvers.length <= 5000);
+  let cursor = 0;
   const steps = maneuvers.map(({ instruction, begin_shape_index: begin, end_shape_index: end }) => {
     check(typeof instruction === 'string' && instruction.trim() && Number.isInteger(begin) && Number.isInteger(end)
-      && begin >= 0 && begin <= end && end < coordinates.length);
+      && begin === cursor && begin <= end && end < coordinates.length);
+    cursor = end;
     return { instruction, begin, end };
   });
+  check(cursor === coordinates.length - 1);
   return { id, geometry: { type: 'LineString', coordinates }, snapped: [coordinates[0], coordinates.at(-1)],
     distanceMeters: Math.round(length * 1000), durationSeconds: time, steps };
 }

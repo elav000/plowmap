@@ -69,7 +69,9 @@ export function createServer({ feedIds = [], load, now, positionLoader = loadPos
   if (feedIds.some(id => !enabledFeeds.some(feed => feed.id === id))) throw new Error("Unknown shared feed ID");
   const cache = createSharedFeedCache(enabledFeeds, { load, now });
   return createHttpServer(async (request, response) => {
-    const pathname = new URL(request.url, "http://localhost").pathname;
+    let pathname;
+    try { pathname = new URL(request.url, "http://localhost").pathname; }
+    catch { return response.writeHead(400).end(); }
     if (pathname === "/api/route") return route(request, response);
     if (request.method !== "GET") return response.writeHead(405, { Allow: "GET" }).end();
     if (pathname === "/api/link-positions.json") {

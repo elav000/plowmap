@@ -723,7 +723,7 @@ export function createMapLayers(map, reports, { tilesEnabled = true, onAlertChan
   // Transparent pixels in a higher Leaflet canvas still intercept pointer events.
   // Only handle background clicks, never clicks on roads, trains or other features.
   map.on("click", event => {
-    if (event.sourceTarget !== map || event.layer) return;
+    if (event.sourceTarget !== map || event.layer || map.getContainer().classList.contains("route-picking")) return;
     const hit = alertItems.find(item => item.providerId === "nwsAlerts" && item.layer && layerVisibility[alertCategory(item)] &&
       distanceToAlert(item, event.latlng) === 0);
     if (hit) L.popup().setLatLng(event.latlng).setContent(hit.popup()).openOn(map);

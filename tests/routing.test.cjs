@@ -42,6 +42,26 @@ test('stable errors for no route, malformed replies and timeout',async t=>{
   const post=await serve(t,async()=>{if(replies.length)return replies.shift(); throw new DOMException('slow','TimeoutError');});
   for(const status of [422,502,502,504]) assert.equal((await post()).status,status);
 });
+test('rejects backward or incomplete maneuver coverage',async t=>{
+  const ranges=[[[1,1],[0,1]],[[0,0]]];
+  const post=await serve(t,async()=>Response.json({trip:{...trip,legs:[{shape:trip.legs[0].shape,
+    maneuvers:ranges.shift().map(([begin_shape_index,end_shape_index])=>({instruction:'Drive',begin_shape_index,end_shape_index}))}]}}));
+  for(let i=0;i<2;i++) assert.equal((await post()).status,502);
+});
+
+test('bad POST request target returns 400 and the server remains available',{timeout:3000},async t=>{
+  const {createServer}=await import('../src/server.js');
+  const server=createServer().listen(0,'127.0.0.1');
+  t.after(()=>{server.close();server.closeAllConnections();});
+  await once(server,'listening');
+  const req=require('node:http').request({host:'127.0.0.1',port:server.address().port,path:'//[',method:'POST'});
+  req.end();
+  const [reply]=await once(req,'response');
+  reply.resume();
+  assert.equal(reply.statusCode,400);
+  assert.equal((await fetch('http://127.0.0.1:'+server.address().port+'/')).status,200);
+});
+
 test('disconnect cancels work and frees a slot', {timeout:5000},async t=>{
   let started=0;
   const full=Promise.withResolvers(), released=Promise.withResolvers();
