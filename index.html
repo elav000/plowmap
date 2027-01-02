@@ -89,6 +89,7 @@
       </div>
       <nav id="tools" aria-label="Map tools">
         <button id="sidebar-toggle" data-tool="reports" aria-controls="dock" aria-expanded="false">Reports</button>
+        <button id="directions-tool" data-tool="directions" aria-controls="dock" aria-expanded="false" hidden>Directions</button>
         <button data-tool="layers" aria-controls="dock" aria-expanded="false">Layers</button>
         <button data-tool="legend" aria-controls="dock" aria-expanded="false">Legend</button>
         <button data-tool="weather" aria-controls="dock" aria-expanded="false">Weather</button>
@@ -97,6 +98,17 @@
     </div>
     <aside id="dock" aria-labelledby="dock-title" hidden>
       <div class="dock-bar"><h2 id="dock-title"></h2><button id="dock-close" aria-label="Close panel">×</button></div>
+      <section data-pane="directions" id="directions" hidden>
+        <form id="from-form"><label for="route-from">From</label><input id="route-from" placeholder="Street address" required autocomplete="off"><button id="search-from">Find</button><button type="button" id="pick-from" aria-label="Pick origin on map">Map</button></form>
+        <form id="to-form"><label for="route-to">To</label><input id="route-to" placeholder="Street address" required autocomplete="off"><button id="search-to">Find</button><button type="button" id="pick-to" aria-label="Pick destination on map">Map</button></form>
+        <div class="route-actions"><button id="route-locate">Use my location</button><button id="route-swap">Swap</button><button id="route-clear">Clear</button></div>
+        <div id="route-choices"></div>
+        <button id="route-go" disabled>Get directions</button>
+        <p id="route-status" role="status"></p>
+        <div id="route-options"></div>
+        <ol id="route-steps"></ol>
+        <small>Driving estimates exclude live closures and winter conditions. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</small>
+      </section>
       <div data-pane="layers" id="legend-panel" hidden>
         <div class="legend-body">
           <button id="legend-all" type="button">Hide all</button>

@@ -25,6 +25,14 @@
 - Low data mode shows nearby outages first, followed by road alerts sorted by distance from the saved view or map center. It skips map tiles and forecasts by default, includes an ASCII snowplow, and uses stored reports when offline. Individual outages can open their full details on the map. The Providers dialog saves separate source selections for low data and full map modes, and optional feeds load after priority outage and alert requests in low data mode.
 - Manual refresh and automatic polling in visible tabs every five minutes (weather forecast every 15 minutes). IndexedDB retains the most recent successful reports, including the forecast, across page loads. Cached reports are shown immediately while live updates run in the background; source errors identify the timestamp of a retained response.
 
+## Driving directions
+
+On a [routing-enabled Node server](README.md#optional-driving-directions-podman-cli), open **Directions** on the full map. For From and To, type a street address and press **Find**, or press **Map** and tap a point. **Use my location** requests device location for the start only. **Swap** reverses the endpoints. Press **Get directions**, then select a route for its steps. Closing the panel leaves the line visible; **Clear** removes it. Static sites and Low data don't offer routing.
+
+Find sends the typed address to King County. Get directions posts the two coordinates to this server, which uses its private Valhalla instance. Endpoint bounds are 47.05–47.83° N and 122.55–121.05° W. Routes may leave the area. The server limits requests to 2 KiB, four concurrent calculations and a 15-second engine timeout. No route history is stored by the app. Maps and address services still require network access.
+
+These are ordinary driving estimates using a snapshot of OpenStreetMap, not live navigation. Alternatives aren't guaranteed. Check current closures and winter conditions separately; routes do not account for them.
+
 ## Architecture
 
 `cities.js` defines the coverage region, city bounds, and default place. The map owns the startup location and hands its selected center to `forecast.js`. The forecast panel can intentionally request a device location independently.

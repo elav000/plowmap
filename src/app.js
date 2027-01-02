@@ -1,3 +1,5 @@
+import { routingEnabled } from "./runtime-config.js?v=2";
+import { createDirections } from "./directions.js";
 import { $, stamp } from "./ui.js";
 import { reportCache } from "./cache.js?v=2";
 import { weatherForecast } from "./forecast.js?v=8";
@@ -193,9 +195,13 @@ $("mobile-report-back").addEventListener("click", () => {
 });
 let sidebarScrollTop = Number(pendingSidebarView?.top) || 0;
 let activeTool = null;
+const directions = routingEnabled ? createDirections(map) : null;
+if (directions) $("directions-tool").hidden = false;
+else $("directions-tool").remove();
 const tools = [...document.querySelectorAll("[data-tool]")];
 function selectTool(name) {
   const previous = activeTool;
+  if (previous === "directions") directions.close();
   if (sidebarVisible) sidebarScrollTop = $("sidebar").scrollTop;
   activeTool = name;
   sidebarVisible = name === "reports";
@@ -409,6 +415,7 @@ function applyProviderSettings() {
 function setLowDataMode(enabled, persist = true) {
   if (lowDataMode === enabled) return;
   lowDataMode = enabled;
+  if (enabled) directions?.clear();
   if (persist) {
     try { localStorage.setItem(LOW_DATA_KEY, String(enabled)); }
     catch { /* Keep the selection for this session. */ }

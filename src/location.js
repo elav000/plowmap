@@ -2,6 +2,19 @@ import { $ } from "./ui.js";
 import { cityViews, defaultPlaceName, regionView } from "./cities.js?v=3";
 import { weatherForecast } from "./forecast.js?v=8";
 
+export async function lookupAddresses(term, signal) {
+  const params = new URLSearchParams({ SingleLine: term, outSR: "4326", maxLocations: "5", f: "json" });
+  const locator = "https://gismaps.kingcounty.gov/arcgis/rest/services/Address/Address_Points_locator/GeocodeServer";
+  const response = await fetch(locator + "/findAddressCandidates?" + params, { signal, cache: "no-store" });
+  if (!response.ok) throw new Error("Address service unavailable");
+  const result = await response.json();
+  if (!Array.isArray(result.candidates)) throw new Error("Invalid address response");
+  const region = L.latLngBounds(regionView.bounds);
+  return result.candidates.filter(candidate =>
+    candidate.address && candidate.score >= 85 && Number.isFinite(candidate.location?.x) &&
+    Number.isFinite(candidate.location?.y) && region.contains([candidate.location.y, candidate.location.x]));
+}
+
 export function createLocationControls(map, onChange, lowData) {
   let selectedPlace = defaultPlaceName;
   const VIEW_STORAGE_KEY = "eastside-winter-roads-view-v1";
@@ -268,19 +281,8 @@ export function createLocationControls(map, onChange, lowData) {
   }
 
   async function searchAddress(term, request, signal) {
-    const params = new URLSearchParams({ SingleLine: term, outSR: "4326", maxLocations: "5", f: "json" });
-    const locator = "https://gismaps.kingcounty.gov/arcgis/rest/services/Address/Address_Points_locator/GeocodeServer";
-    const response = await fetch(locator + "/findAddressCandidates?" + params, {
-      signal, cache: "no-store"
-    });
-    if (!response.ok) throw new Error("Address service unavailable");
-    const result = await response.json();
+    const candidates = await lookupAddresses(term, signal);
     if (request !== locationRequest) return;
-    if (!Array.isArray(result.candidates)) throw new Error("Invalid address response");
-    const region = L.latLngBounds(regionView.bounds);
-    const candidates = result.candidates.filter(candidate =>
-      candidate.address && candidate.score >= 85 && Number.isFinite(candidate.location?.x) &&
-      Number.isFinite(candidate.location?.y) && region.contains([candidate.location.y, candidate.location.x]));
     if (!candidates.length) {
       offerCities("No matching address. Check the street number, city and ZIP code.");
       return;

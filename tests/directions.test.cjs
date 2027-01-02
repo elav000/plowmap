@@ -1,0 +1,99 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { chromium } = require('playwright-core');
+
+async function open(t, router) {
+  const {createServer} = await import('../src/server.js');
+  const server=createServer({router}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>{server.close(); server.closeAllConnections();});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  page.setDefaultTimeout(4000);
+  await page.route('**/*', r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+  await page.addInitScript(()=>{navigator.geolocation.getCurrentPosition=cb=>{window.locationCallback=cb;};});
+  await page.goto(origin);
+  await page.waitForSelector('.leaflet-control-zoom');
+  if(router) await page.click('[data-tool=directions]');
+  return page;
+}
+const result = {routes:['Head east','Turn left'].map((instruction,id)=>({id,distanceMeters:12500,durationSeconds:900,
+  geometry:{type:'LineString',coordinates:[[-122.33,47.606],[-122.26,47.6+id/100],[-122.2,47.61]]}, steps:[{instruction,begin:0,end:2}]}))};
+
+if (process.env.PLOWMAP_TEST_ROUTING_URL) test('Seattle to Bellevue through real Valhalla',async t=>{
+  const {createRouter}=await import('../src/routing.js');
+  const page=await open(t,createRouter(process.env.PLOWMAP_TEST_ROUTING_URL));
+  for(const [id,lat,lng] of [['from',47.6062,-122.3321],['to',47.6101,-122.2015]]) {
+    await page.click('#pick-'+id);
+    await page.evaluate(async ({lat,lng})=>{
+      const {map}=await import('/src/app.js');
+      map.fire('click',{latlng:L.latLng(lat,lng)});
+    },{lat,lng});
+  }
+  await page.click('#route-go');
+  await page.waitForSelector('#route-steps li');
+  assert.ok(await page.locator('#route-steps li').count()>1);
+  assert.ok(await page.locator('.leaflet-directions-pane path').count()>0);
+  console.log(await page.innerText('#route-options'));
+});
+
+test('no Directions tool without routing',async t=>{
+  const page=await open(t);
+  assert.equal(await page.locator('[data-tool=directions]').isVisible(),false);
+});
+
+test('mobile map picks, alternatives, swap, clear, close and Low data',async t=>{
+  const requests=[];
+  const page=await open(t,async points=>{requests.push(points);return result;});
+  for(const [id,x] of [['from',110],['to',200]]) {
+    await page.click('#pick-'+id);
+    await page.locator('#map').click({position:{x,y:130}});
+  }
+  await page.click('#route-go');
+  await page.waitForSelector('#route-steps li');
+  assert.match(await page.innerText('#route-options'),/7.8 mi.*15 min/);
+  assert.equal(await page.locator('.leaflet-directions-pane path').count(),2);
+  await page.locator('#route-options button').last().click();
+  assert.equal(await page.innerText('#route-steps li'),'Turn left');
+  await page.click('#route-swap'); await page.click('#route-go');
+  await page.waitForSelector('#route-steps li');
+  assert.deepEqual(requests[1].from,requests[0].to);
+  await page.click('#route-clear');
+  assert.equal(await page.locator('.leaflet-directions-pane path').count(),0);
+  await page.click('#pick-from'); await page.click('#dock-close');
+  await page.evaluate(async()=>{const {map}=await import('/src/app.js'); L.marker(map.getCenter()).addTo(map).bindPopup('Report');});
+  await page.click('.leaflet-marker-icon'); await page.waitForSelector('.leaflet-popup');
+  assert.equal(await page.inputValue('#route-from'),'');
+  await page.evaluate(()=>document.querySelector('#low-data-toggle').click());
+  assert.equal(await page.locator('[data-tool=directions]').isVisible(),false);
+});
+
+test('search and location respect edits; stale routes, failure and retry',async t=>{
+  let count=0;
+  const page=await open(t,async()=>{if(++count===1)throw Error('offline'); return result;});
+  assert.equal(await page.evaluate(()=>!!window.locationCallback),false);
+  await page.click('#route-locate');
+  await page.fill('#route-from','123');
+  await page.evaluate(()=>window.locationCallback({coords:{latitude:47.5,longitude:-122.3}}));
+  assert.equal(await page.inputValue('#route-from'),'123');
+  const candidates=['123 A','123 B'].map((address,i)=>({address,score:99,location:{x:-122.33+i/10,y:47.606}}));
+  await page.route('**/findAddressCandidates*',r=>r.fulfill({json:{candidates}}));
+  await page.click('#search-from'); await page.getByText('123 A',{exact:true}).click();
+  await page.fill('#route-to','123'); await page.click('#search-to'); await page.getByText('123 B',{exact:true}).click();
+  await page.click('#route-go'); await page.waitForSelector('#route-status:text("unavailable")');
+  await page.click('#route-go'); await page.waitForSelector('#route-steps li');
+  await page.evaluate(()=>{
+    const real=window.fetch;
+    window.fetch=(url,opts)=>new Promise(resolve=>{window.finish=()=>resolve(Response.json(url==='/api/route'?{routes:[]}:{candidates:[{address:'Late',score:99,location:{x:-122.3,y:47.6}}]}));});
+    window.restore=()=>{window.fetch=real;};
+  });
+  await page.click('#route-go'); await page.fill('#route-to','456');
+  await page.evaluate(()=>window.finish());
+  assert.equal(await page.innerText('#route-status'),'');
+  await page.click('#search-to'); await page.fill('#route-to','789'); await page.evaluate(()=>{window.finish();window.restore();});
+  assert.equal(await page.inputValue('#route-to'),'789');
+  assert.equal(await page.locator('#route-steps li').count(),0);
+});
