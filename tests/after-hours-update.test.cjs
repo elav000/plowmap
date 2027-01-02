@@ -25,6 +25,9 @@ test('After Hours updater copies only the requested commit and leaves the pin in
   git('init', '-q');
   for (const file of files) writeFileSync(join(source, 'game', file), `original ${file}`);
   const original = commit('original distribution');
+  writeFileSync(join(source, 'game', 'index.html'), 'replacement HTML');
+  const replacement = commit('replacement tree');
+  git('replace', original, replacement);
   rmSync(join(source, 'game', 'LICENSE'));
   const incomplete = commit('missing license');
   writeFileSync(join(source, 'game', 'index.html'), 'dirty HTML');

@@ -2045,6 +2045,8 @@ test('After Hours is isolated behind both garage secrets and supports local play
   assert.equal(await page.locator('#standings li').count(),1);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.locator('#resume').waitFor();
+  await page.getByRole('link', { name: /Back to map/ }).click();
+  await page.waitForURL(origin + '/', { timeout: 4000 });
 });
 
 test('After Hours bookmark preserves the static mount, theme and fragment', async t => {
@@ -2052,12 +2054,16 @@ test('After Hours bookmark preserves the static mount, theme and fragment', asyn
   t.after(() => { server.close(); server.closeAllConnections(); });
   const browser = await chromium.launch({ executablePath: process.env.PLOWMAP_BROWSER || undefined });
   t.after(() => browser.close());
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  await mockPublicServices(context, origin, []);
+  const page = await context.newPage();
   const suffix = '?scoutTheme=dark#bookmark';
   await page.goto(origin + '/plowmap/after-hours.html' + suffix);
   await page.waitForURL(origin + '/plowmap/vendor/after-hours/game/index.html' + suffix, { timeout: 4000 });
   assert.equal(await page.locator('#circuit option').count(), 20);
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await page.getByRole('link', { name: /Back to map/ }).click();
+  await page.waitForURL(origin + '/plowmap/', { timeout: 4000 });
 });
 
 test('garage collections preview and apply unique local sprites, icons and ASCII without changing the parked truck on cancel', async t => {

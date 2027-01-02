@@ -9,7 +9,7 @@ const [checkout, ref, ...extra] = process.argv.slice(2);
 
 try {
   if (!checkout || !ref || extra.length) throw new Error('Usage: node scripts/update-after-hours.mjs <checkout> <ref>');
-  const git = (...args) => execFileSync('git', ['-C', checkout, ...args], { maxBuffer: 32 * 1024 * 1024 });
+  const git = (...args) => execFileSync('git', ['--no-replace-objects', '-C', checkout, ...args], { maxBuffer: 32 * 1024 * 1024 });
   const commit = git('rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`).toString().trim();
   const entries = files.map(file => {
     const source = `game/${file}`;

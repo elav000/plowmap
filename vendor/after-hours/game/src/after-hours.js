@@ -3,6 +3,12 @@ import { tracks, cups, stats, startRace, resetCar, step, dt, lapCount, ranking, 
 import { scenery, paint, paintBay, markers } from './race-art.js';
 
 const $ = id => document.getElementById(id);
+// Plowmap serves the unmodified distribution in this reserved directory.
+if (location.pathname.endsWith('/vendor/after-hours/game/index.html')) {
+  const backToMap = $('back-to-map');
+  backToMap.href = '../../../';
+  backToMap.hidden = false;
+}
 const context = document.querySelector('canvas').getContext('2d');
 const cars = new Map(collections.flatMap(([,entries]) => entries.map(([id,name,,image]) => [id,{name,image}])));
 const controls = [
