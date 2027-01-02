@@ -169,6 +169,32 @@ test('conditions follow selected alternative, refresh and inspect without rerout
   assert.equal(await panel.textContent(),'');
 });
 
+test('winter preference refresh moves the badge but not selection, order or turns',async t=>{
+  let winner=1,calls=0;
+  const page=await open(t,async()=>{calls++;return result;},async page=>{
+    await page.route('**/AVL_LiGOplowdata/MapServer/*/query?*',r=>r.fulfill({json:{type:'FeatureCollection',features:[]}}));
+    await page.route('**/SnowRoutes/MapServer/1/query?*',r=>r.fulfill({json:{type:'FeatureCollection',features:result.routes.map((route,i)=>{
+      const [a,b]=route.geometry.coordinates;
+      const end=a.map((n,j)=>n+(b[j]-n)*(i===winner ? 1 : .3));
+      return {type:'Feature',geometry:{type:'LineString',coordinates:[a,end]},properties:{StreetName:'Lane '+i,HoursSincePlowed:1}};
+    })}}));
+  });
+  await page.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+  await page.click('#routing-trip summary');
+  await page.selectOption('#routing-trip [name=primary]','winter');
+  await page.uncheck('#routing-trip [name=conditions]');
+  await drive(page);
+  const options=page.locator('#route-options button');
+  assert.match(await options.first().innerText(),/Winter preferred/);
+  assert.equal(await page.innerText('#route-steps li'),'Turn left');
+  winner=0;
+  await page.click('#refresh');
+  await page.waitForFunction(()=>document.querySelector('#route-options button:last-child').textContent.includes('Winter preferred'));
+  assert.equal(await options.first().getAttribute('aria-pressed'),'true');
+  assert.equal(await page.innerText('#route-steps li'),'Turn left');
+  assert.equal(calls,1);
+});
+
 test('analysis failure leaves turns and selection usable',async t=>{
   const page=await open(t,async()=>result, page=>page.route('**/routing/conditions.js',r=>r.fulfill({
     contentType:'text/javascript',body:'export function summarizeRoute(){throw Error("analysis failed");}'
@@ -244,7 +270,9 @@ test('search and location respect edits; stale routes, failure and retry',async 
     window.fetch=(url,opts)=>new Promise(resolve=>{window.finish=()=>resolve(Response.json(url==='/api/route'?{routes:[]}:{candidates:[{address:'Late',score:99,location:{x:-122.3,y:47.6}}]}));});
     window.restore=()=>{window.fetch=real;};
   });
-  await page.click('#route-go'); await page.fill('#route-to','456');
+  await page.click('#route-go');
+  await page.waitForFunction(()=>typeof window.finish==='function');
+  await page.fill('#route-to','456');
   await page.evaluate(()=>window.finish());
   assert.equal(await page.innerText('#route-status'),'');
   await page.click('#search-to'); await page.fill('#route-to','789'); await page.evaluate(()=>{window.finish();window.restore();});

@@ -1,4 +1,4 @@
-import { loadProfiles, chooseRoutes } from './choices.js';
+import { loadProfiles, chooseRoutes, requested } from './choices.js';
 import { labels } from './preferences.js';
 import { $ } from '../ui.js';
 import { lookupAddresses } from '../location.js?v=7';
@@ -18,7 +18,7 @@ function button(label, select) {
   return element;
 }
 
-export function createDirections(map, onRoute, preferences) {
+export function createDirections(map, onRoute, preferences, readReports) {
   const status = $('route-status'), choices = $('route-choices'), go = $('route-go');
   const options = $('route-options'), steps = $('route-steps');
   const from = $('route-from'), to = $('route-to');
@@ -28,7 +28,12 @@ export function createDirections(map, onRoute, preferences) {
   pane.style.zIndex = '430';
   pane.style.pointerEvents = 'none';
   const renderer = L.svg({ pane: 'directions' });
-  let pending, picking;
+  const winterNote = $('route-winter');
+  let pending, picking, rerank, timer, scheduled;
+  function refresh() {
+    if (!rerank || scheduled) return;
+    scheduled = setTimeout(()=>{ scheduled = null; rerank?.(); },180);
+  }
 
   function close() {
     pending?.abort();
@@ -45,6 +50,10 @@ export function createDirections(map, onRoute, preferences) {
   function resetResults() {
     close();
     onRoute(null);
+    clearInterval(timer);
+    clearTimeout(scheduled);
+    scheduled = rerank = null;
+    winterNote.textContent = '';
     lines.clearLayers();
     options.replaceChildren();
     steps.replaceChildren();
@@ -135,7 +144,7 @@ export function createDirections(map, onRoute, preferences) {
   };
   $('route-clear').onclick = clear;
 
-  function tripView(prefs) {
+  function tripView(prefs, winterEvidence) {
     const routes = [], paths = [];
     let selectedId;
     function select(index) {
@@ -154,11 +163,17 @@ export function createDirections(map, onRoute, preferences) {
         return li;
       }));
     }
-    return (candidates,failures,done) => {
-      const {choices,all} = chooseRoutes(candidates,prefs);
+    function render(candidates,failures,done,refreshOnly=false) {
+      const now = Date.now();
+      const {choices,all,ranking} = chooseRoutes(candidates,prefs,route=>winterEvidence(route,readReports(),now,prefs.freshness));
+      if (ranking) {
+        const hiddenWinner = refreshOnly && ranking.winter && !routes.includes(ranking.winter);
+        winterNote.textContent = hiddenWinner ? 'Winter comparison changed. Get directions again to compare.' :
+          `Winter ${ranking.winter ? 'preferred' : 'unavailable'} (${prefs.freshness} h): ${ranking.reason}`;
+      }
       const fastest = Math.min(...all.map(r=>r.durationSeconds));
       for (const route of choices.keys()) {
-        if (routes.includes(route)) continue;
+        if (refreshOnly || routes.includes(route)) continue;
         const index = routes.length;
         routes.push(route);
         paths.push(L.geoJSON(route.geometry, { renderer, interactive:false,
@@ -170,7 +185,7 @@ export function createDirections(map, onRoute, preferences) {
       routes.forEach((route,i)=>{
         const name = choices.get(route)?.join(' / ') || 'Alternative';
         const miles = (route.distanceMeters/1609.344).toFixed(1);
-        const extra = Math.round((route.durationSeconds-fastest)/60);
+        const extra = Math.ceil(route.durationSeconds/60)-Math.ceil(fastest/60);
         options.children[i].textContent = `${name} · ${miles} mi · ${Math.ceil(route.durationSeconds/60)} min${extra ? ` (+${extra} min)` : ''}`;
       });
       if (routes.length && selectedId == null) {
@@ -178,9 +193,15 @@ export function createDirections(map, onRoute, preferences) {
         map.fitBounds(paths.reduce((bounds,path)=>bounds.extend(path.getBounds()),L.latLngBounds([])),
           {paddingTopLeft:[38,28],paddingBottomRight:[96,32],maxZoom:17,animate:false});
       }
+      if (refreshOnly) return;
+      if (done && ranking) {
+        rerank = () => render(candidates,failures,true,true);
+        timer = setInterval(refresh,60000);
+      }
       const notes = failures.map(({profile,error})=>`${labels[profile]}: ${messages[error] || 'Routing unavailable.'}`);
       status.textContent = [done ? (routes.length ? 'Driving directions' : 'Routing unavailable.') : 'Comparing routes…',...notes].join(' ');
-    };
+    }
+    return render;
   }
 
   go.onclick = async () => {
@@ -188,7 +209,8 @@ export function createDirections(map, onRoute, preferences) {
     const signal = start('Finding routes…');
     try {
       const prefs = preferences.get();
-      await loadProfiles(points,prefs,signal,tripView(prefs));
+      const analysis = requested(prefs).includes('winter') ? await import('./conditions.js').catch(()=>null) : null;
+      if (!signal.aborted) await loadProfiles(points,prefs,signal,tripView(prefs,analysis?.winterEvidence));
     } catch {
       if (!signal.aborted) status.textContent = 'Routing unavailable. Try again.';
     } finally {
@@ -199,5 +221,5 @@ export function createDirections(map, onRoute, preferences) {
     clear();
     pins.remove(); lines.remove(); renderer.remove();
   }
-  return { close, clear, destroy, resetResults, get picking() { return Boolean(picking); } };
+  return { close, clear, destroy, resetResults, refresh, get picking() { return Boolean(picking); } };
 }

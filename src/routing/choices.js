@@ -33,8 +33,25 @@ export async function loadProfiles(points, prefs, signal, progress) {
   }
 }
 
+export function rankWinter(all, detour, evidence) {
+  const unavailable = reason => ({winter:null,reason});
+  if (!all.some(r=>r.profile === 'fastest')) return unavailable('Standard comparison unavailable.');
+  const fastest = Math.min(...all.map(r=>r.durationSeconds));
+  const eligible = all.filter(r=>r.durationSeconds*100 <= fastest*(100+detour));
+  if (eligible.length < 2) return unavailable(`No distinct comparison within ${detour}% extra time.`);
+  const scores = eligible.map(route=>({route,...evidence(route)}));
+  const missing = scores.find(score=>score.reason || !Number.isFinite(score.fraction));
+  if (missing) return unavailable(missing.reason || 'Insufficient maintenance evidence.');
+  scores.sort((a,b)=>b.fraction-a.fraction || a.route.durationSeconds-b.route.durationSeconds);
+  const [best,next] = scores;
+  // A conservative display threshold, not a statistical confidence interval.
+  if (best.fraction-next.fraction < .05) return unavailable('Track coverage differs by less than 5 percentage points.');
+  const minutes = Math.ceil(best.route.durationSeconds/60)-Math.ceil(fastest/60);
+  return {winter:best.route,reason:`${Math.round(best.fraction*100)}% estimated track overlap vs ${Math.round(next.fraction*100)}% next best · oldest match ~${Math.ceil(best.oldestMatchAgeMs/60000)} min · +${minutes} min vs fastest. Not a safety rating.`};
+}
+
 // Preserve the first candidate ID even when several profiles take the same road.
-export function chooseRoutes(candidates,prefs) {
+export function chooseRoutes(candidates,prefs,evidence) {
   const unique = new Map(), byProfile = new Map();
   for (const route of candidates) {
     const key = JSON.stringify(route.geometry.coordinates);
@@ -44,11 +61,17 @@ export function chooseRoutes(candidates,prefs) {
   const all = [...unique.values()];
   const choices = new Map();
   const best = metric => all.reduce((a,b)=>a[metric] <= b[metric] ? a : b);
-  for (const name of requested(prefs)) {
-    if (!byProfile.has(name)) continue;
-    const route = name === 'fastest' ? best('durationSeconds') : name === 'shortest' ? best('distanceMeters') : byProfile.get(name);
+  const names = requested(prefs);
+  let ranking;
+  if (names.includes('winter')) {
+    try { ranking = rankWinter(all,prefs.detour,evidence); }
+    catch { ranking = {winter:null,reason:'Analysis unavailable.'}; }
+  }
+  for (const name of names) {
+    if (name === 'winter' ? !ranking.winter : !byProfile.has(name)) continue;
+    const route = name === 'winter' ? ranking.winter : name === 'fastest' ? best('durationSeconds') : name === 'shortest' ? best('distanceMeters') : byProfile.get(name);
     if (!choices.has(route)) choices.set(route,[]);
     choices.get(route).push(labels[name]);
   }
-  return {choices,all};
+  return {choices,all,ranking};
 }

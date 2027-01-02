@@ -176,5 +176,5 @@ export function indexRoute(coordinates) {
     }
     return union(runs);
   }
-  return { distance, match };
+  return { distance, match, routeMeters:start };
 }

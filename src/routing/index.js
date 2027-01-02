@@ -30,6 +30,7 @@ export async function mountRouting({ map, bindTool, readReports, inspect }) {
     <button id="route-go" disabled>Get directions</button>
     <p id="route-status" role="status"></p>
     <div id="route-options"></div>
+    <p id="route-winter" role="status"></p>
     <section id="route-conditions" aria-label="Route conditions" hidden></section>
     <ol id="route-steps"></ol>
     <small>Driving estimates exclude live closures and winter conditions. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</small>`;
@@ -50,11 +51,11 @@ export async function mountRouting({ map, bindTool, readReports, inspect }) {
     document.getElementById('sidebar-toggle').after(button);
     const conditions = createConditionsView(panel.querySelector('#route-conditions'), readReports, inspect);
     preferences = mountPreferences(document.getElementById('settings'), panel, () => controls?.resetResults());
-    controls = createDirections(map, conditions.select, preferences);
+    controls = createDirections(map, conditions.select, preferences, readReports);
     return {
       get picking() { return controls.picking; },
       close: controls.close, clear: controls.clear, destroy,
-      refresh: conditions.refresh
+      refresh() { conditions.refresh(); controls.refresh(); }
     };
   } catch (error) {
     destroy();

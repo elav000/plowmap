@@ -78,6 +78,21 @@ test('reported overlap excludes invalid, expired, unknown and GPS-only observati
   assert.equal(result.sources.some(s=>s.id==='redmondPositions'),false);
 });
 
+test('winter evidence filters age before union and never promotes nearby or stale reports',async()=>{
+  const {winterEvidence}=await import('../src/routing/conditions.js');
+  const fresh=record(track(0,300));
+  const s=snapshot({tracks:[fresh,fresh,record(track(300,600),{Label:'Sand',EndTime:now-4*hour}),record(track(600,900,8))],redmondRoutes:[]});
+  const result=winterEvidence(route,s,now,3);
+  assert.ok(Math.abs(result.fraction-.3)<.001);
+  assert.equal(result.oldestMatchAgeMs,hour);
+  assert.ok(Math.abs(winterEvidence(route,s,now,6).fraction-.6)<.001);
+  s.fetched.set('redmondRoutes',now-hour);
+  assert.ok(winterEvidence(route,s,now,6).reason);
+  s.fetched.set('redmondRoutes',now);
+  s.data.tracks=[record(track(600,900,8))];
+  assert.equal(winterEvidence(route,s,now,6).fraction,null);
+});
+
 test('empty is distinct from paused, stale, disabled, failed and missing',async()=>{
   const {summarizeRoute}=await import('../src/routing/conditions.js');
   assert.equal(summarizeRoute(route,snapshot(),now).matchedMeters,0);

@@ -27,10 +27,7 @@ function activity(id, properties, fetchedAt) {
   return { time: properties.EndTime, label };
 }
 
-export function summarizeRoute(route, snapshot, now) {
-  const path = indexRoute(route.geometry.coordinates);
-  const sources = sourcesFor(snapshot, now);
-  const byId = new Map(sources.map(source => [source.id,source]));
+function winterTracks(path, snapshot, byId, now, ageLimit) {
   const maintenance = [], intervals = [], seen = new Set();
   let reliable = false;
   for (const id of winter) {
@@ -39,7 +36,7 @@ export function summarizeRoute(route, snapshot, now) {
     reliable = true;
     for (const {geometry,properties} of snapshot.data[id]) {
       const report = activity(id,properties,source.at);
-      if (!report || !Number.isFinite(report.time) || report.time > now || now-report.time > 12*HOUR) continue;
+      if (!report || !Number.isFinite(report.time) || report.time > now || now-report.time > ageLimit*HOUR) continue;
       const matches = path.match(geometry);
       if (!matches.length && !Number.isFinite(path.distance(geometry,30))) continue;
       const key = JSON.stringify([id,properties.UserID,report.time,report.label,geometry]);
@@ -51,6 +48,26 @@ export function summarizeRoute(route, snapshot, now) {
   }
   maintenance.sort((a,b)=>b.time-a.time);
 
+  return { maintenance, matchedMeters:reliable ? unionMeters(intervals) : null };
+}
+
+export function winterEvidence(route, snapshot, now, freshness) {
+  const byId = new Map(sourcesFor(snapshot,now).map(source=>[source.id,source]));
+  const path = indexRoute(route.geometry.coordinates);
+  const {routeMeters} = path;
+  const {maintenance,matchedMeters} = winterTracks(path,snapshot,byId,now,freshness);
+  const oldest = maintenance.findLast(row=>row.meters > 0);
+  const reason = winter.some(id=>byId.get(id)?.state !== 'current') ? 'Maintenance feeds incomplete or stale.' :
+    !oldest || !routeMeters ? 'Not enough recent matching tracks.' : null;
+  return {routeMeters,matchedMeters,fraction:reason ? null : matchedMeters/routeMeters,
+    oldestMatchAgeMs:oldest ? now-oldest.time : null,reason};
+}
+
+export function summarizeRoute(route, snapshot, now) {
+  const path = indexRoute(route.geometry.coordinates);
+  const sources = sourcesFor(snapshot, now);
+  const byId = new Map(sources.map(source => [source.id,source]));
+  const tracks = winterTracks(path,snapshot,byId,now,12);
   let unlocatedWarnings = 0;
   function nearby(items, radius) {
     const result = [];
@@ -70,8 +87,7 @@ export function summarizeRoute(route, snapshot, now) {
   }
   const closest = (a,b) => a.distance-b.distance;
   return {
-    matchedMeters: reliable ? unionMeters(intervals) : null,
-    maintenance, sources, unlocatedWarnings,
+    ...tracks, sources, unlocatedWarnings,
     alerts: nearby(snapshot.alerts,100),
     stations: nearby(snapshot.stations,3000).sort(closest),
     cameras: nearby(snapshot.cameras,400).sort(closest)
