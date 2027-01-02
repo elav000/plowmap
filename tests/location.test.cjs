@@ -1909,9 +1909,11 @@ test('header starts with one centered, stationary vehicle and moves only on clic
   const page = await context.newPage();
   await page.goto(origin);
   const truck = page.locator('#pixel-plow');
-  const center = () => truck.evaluate(el => {
+  // The feed status can resize the lane between Playwright calls.
+  const offsetFromCenter = () => truck.evaluate(el => {
     const box = el.getBoundingClientRect();
-    return box.x + box.width / 2;
+    const lane = el.closest('.plow-lane').getBoundingClientRect();
+    return box.x + box.width / 2 - (lane.x + lane.width / 2);
   });
   assert.equal(await truck.getAttribute('aria-pressed'), 'true');
   assert.equal(await truck.locator('.plow-unit').count(), 1);
@@ -1922,7 +1924,7 @@ test('header starts with one centered, stationary vehicle and moves only on clic
       ['header','header h1','.plow-lane','#refresh','#health'].map(selector => page.locator(selector).boundingBox()));
     assert.ok(title.x + title.width <= lane.x && lane.x + lane.width <= refresh.x, 'lane fits between title and Refresh');
     assert.ok(title.y >= lane.y && title.y + title.height <= lane.y + lane.height);
-    assert.ok(Math.abs(await center() - (lane.x + lane.width / 2)) < 1);
+    assert.ok(Math.abs(await offsetFromCenter()) < 1);
     assert.ok(header.height <= 106 && tools.height <= 44, JSON.stringify({width,header,tools}));
   }
   const skyline = page.locator('.plow-lane canvas');
