@@ -1,3 +1,4 @@
+import { autocomplete } from './autocomplete.js';
 import { loadProfiles, chooseRoutes, requested } from './choices.js';
 import { labels } from './preferences.js';
 import { $ } from '../ui.js';
@@ -23,6 +24,7 @@ export function createDirections(map, onRoute, preferences, readReports) {
   const options = $('route-options'), steps = $('route-steps');
   const from = $('route-from'), to = $('route-to');
   const points = { from: null, to: null };
+  const suggestions = [];
   const pins = L.layerGroup().addTo(map), lines = L.layerGroup().addTo(map);
   const pane = map.getPane('directions') || map.createPane('directions');
   pane.style.zIndex = '430';
@@ -36,6 +38,7 @@ export function createDirections(map, onRoute, preferences, readReports) {
   }
 
   function close() {
+    for (const field of suggestions) field.cancel();
     pending?.abort();
     pending = null;
     picking = null;
@@ -94,9 +97,12 @@ export function createDirections(map, onRoute, preferences, readReports) {
 
   for (const key of Object.keys(points)) {
     const input = $('route-' + key);
-    input.oninput = () => {
+    const field = autocomplete(input,status,(...args)=>setPoint(key,...args));
+    suggestions.push(field);
+    input.oninput = event => {
       points[key] = null;
       resetResults();
+      if (!event.isComposing && preferences.get().autocomplete) field.schedule();
     };
     $('pick-' + key).onclick = () => {
       if (picking === key) return close();

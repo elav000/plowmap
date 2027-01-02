@@ -11,7 +11,7 @@ async function open(t, router, setup, expectTool=true) {
   const origin='http://127.0.0.1:'+server.address().port;
   const browser=await chromium.launch({executablePath:process.env.PLOWMAP_BROWSER || undefined});
   t.after(()=>browser.close());
-  const page=await browser.newPage({viewport:{width:390,height:844}});
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
   page.setDefaultTimeout(4000);
   await page.route('**/*', r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
   await page.addInitScript(()=>{navigator.geolocation.getCurrentPosition=cb=>{window.locationCallback=cb;};});
@@ -40,6 +40,30 @@ if (process.env.PLOWMAP_TEST_ROUTING_URL) test('Seattle to Bellevue through real
   assert.ok(await page.locator('.leaflet-directions-pane path').count()>0);
   await page.waitForSelector('#route-conditions summary');
   console.log(await page.innerText('#route-options'));
+});
+
+if (process.env.PLOWMAP_TEST_LOCATOR && process.env.PLOWMAP_TEST_ROUTING_URL) test('live county suggestions to all local engine profiles by touch',async t=>{
+  const {createRouter}=await import('../src/routing/server.js');
+  const calls=[];
+  const router=createRouter(process.env.PLOWMAP_TEST_ROUTING_URL, (url,opts)=>{
+    calls.push(JSON.parse(opts.body).costing_options.auto); return fetch(url,opts);
+  });
+  const page=await open(t,router,page=>page.route('https://gismaps.kingcounty.gov/**/Address_Points_locator/**',r=>r.continue()));
+  page.setDefaultTimeout(15000);
+  for(const [key,query] of [['from','400 Broa'],['to','600 4th Ave']]) {
+    await page.fill('#route-'+key,query);
+    await page.locator(`#route-${key}-suggestions [role=option]`).filter({hasText:/Seattle/i}).first().tap();
+    await page.waitForFunction(key=>document.querySelector('#route-'+key).value.includes('Seattle'),key);
+  }
+  await page.click('#routing-trip summary');
+  for(const id of ['highways','tolls','ferries']) await page.check(`#routing-trip [name=${id}]`);
+  await page.click('#route-go');
+  await page.waitForSelector('#route-steps li');
+  await page.waitForFunction(()=>!document.querySelector('#route-go').disabled);
+  assert.equal(calls.length,5);
+  const options=await page.innerText('#route-options');
+  for(const label of ['Fastest','Shortest','Avoid freeways','Avoid tolls','Avoid ferries']) assert.ok(options.includes(label));
+  console.log(options);
 });
 
 test('missing routing entry cannot break reports or local search',async t=>{
@@ -246,6 +270,69 @@ test('map pick suppresses advisory popup only while picking',async t=>{
   await page.click('#pick-from'); await tap();
   assert.equal(await page.locator('.leaflet-popup').count(),0);
   await tap(); await page.waitForSelector('.leaflet-popup');
+});
+
+test('autocomplete supports keyboard, Escape, selection, disabled mode and manual fallback',async t=>{
+  let calls=0, fail=false;
+  const keys=[];
+  const page=await open(t,async()=>result,async page=>{
+    await page.route('**/suggest?*',r=>{
+      calls++;
+      return fail ? r.abort() : r.fulfill({json:{suggestions:[{text:'400 Broad St',magicKey:'a'},{text:'400 Broadway',magicKey:'b'}]}});
+    });
+    await page.route('**/findAddressCandidates?*',r=>{
+      const key=new URL(r.request().url()).searchParams.get('magicKey'); keys.push(key);
+      return r.fulfill({json:{candidates:[{address:key==='a'?'400 Broad St':'400 Broadway',score:100,location:{x:-122.3,y:47.62}}]}});
+    });
+  });
+  const from=page.locator('#route-from'),to=page.locator('#route-to');
+  await from.fill('400'); await from.fill('400 Br');
+  await page.waitForSelector('[role=option]');
+  assert.equal(calls,1);
+  await from.press('Escape');
+  assert.ok(await from.isVisible());
+  assert.equal(await from.getAttribute('aria-expanded'),'false');
+  await from.fill('400 Bro'); await page.waitForSelector('[role=option]');
+  await from.press('ArrowDown'); await from.press('ArrowDown'); await from.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#route-from').value==='400 Broadway');
+  await to.fill('400 Br'); await page.getByRole('option',{name:'400 Broad St'}).click();
+  await page.waitForFunction(()=>!document.querySelector('#route-go').disabled);
+  assert.deepEqual(keys,['b','a']);
+  fail=true;
+  await to.fill('400 B'); await page.waitForSelector('#route-status:text("Suggestions unavailable")');
+  await page.click('#search-to'); await page.waitForFunction(()=>!document.querySelector('#route-go').disabled);
+  assert.equal(keys.at(-1),null);
+  await page.click('#routing-trip summary'); await page.uncheck('#routing-trip [name=autocomplete]');
+  const before=calls;
+  await to.fill('123 Main'); await page.waitForTimeout(400);
+  assert.equal(calls,before);
+});
+
+test('late suggestions and address resolutions cannot undo edit, swap, clear or Low data',async t=>{
+  const page=await open(t,async()=>result);
+  await page.evaluate(()=>{
+    const real=window.fetch;
+    window.deferred=[];
+    window.fetch=(url,opts)=>/\/(suggest|findAddressCandidates)\?/.test(url) ? new Promise(resolve=>{
+      window.deferred.push(()=>resolve(Response.json({suggestions:[{text:'Late address',magicKey:'late'}],candidates:[{address:'Late address',score:100,location:{x:-122.3,y:47.6}}]})));
+    }):real(url,opts);
+  });
+  for(const [i,action] of ['edit','swap','clear','low'].entries()) {
+    const count=await page.evaluate(()=>window.deferred.length);
+    await page.fill('#route-from','123 Main '+i);
+    await page.waitForFunction(n=>window.deferred.length>n,count);
+    if(i) {
+      await page.evaluate(()=>window.deferred.at(-1)());
+      await page.getByRole('option',{name:'Late address'}).click();
+      await page.waitForFunction(n=>window.deferred.length>n+1,count);
+    }
+    if(action==='edit') await page.fill('#route-from','x');
+    else if(action==='low') await page.evaluate(()=>document.querySelector('#low-data-toggle').click());
+    else await page.click('#route-'+action);
+    await page.evaluate(()=>window.deferred.at(-1)());
+    assert.notEqual(await page.inputValue('#route-from'),'Late address');
+    assert.equal(await page.locator('#directions [role=option]').count(),0);
+  }
 });
 
 test('search and location respect edits; stale routes, failure and retry',async t=>{

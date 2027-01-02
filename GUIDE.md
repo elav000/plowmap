@@ -29,9 +29,18 @@
 
 On a [routing-enabled Node server](README.md#optional-driving-directions-podman-cli), open **Directions** on the full map. For From and To, type a street address and press **Find**, or press **Map** and tap a point. **Use my location** requests device location for the start only. **Swap** reverses the endpoints. Press **Get directions**, then select a route for its steps. Closing the panel leaves the line visible; **Clear** removes it. Static sites and Low data don't offer routing.
 
-Find sends the typed address to King County. Get directions posts the two coordinates to this server, which uses its private Valhalla instance. Endpoint bounds are 47.05–47.83° N and 122.55–121.05° W. Routes may leave the area. The server limits requests to 2 KiB, four concurrent calculations and a 15-second engine timeout. No route history is stored by the app. Maps and address services still require network access.
+Address autocomplete sends partial addresses to King County after three non-space characters and a 300 ms pause. Select one of up to five suggestions by tapping it or using the arrow keys and Enter. Escape dismisses suggestions. Turn off autocomplete in Routing settings to send an address only when you press **Find**. Get directions posts the two coordinates to this server, which uses its private Valhalla instance. Endpoint bounds are 47.05–47.83° N and 122.55–121.05° W. Routes may leave the area. The server limits requests to 2 KiB, four concurrent calculations and a 15-second engine timeout. No route history is stored by the app. Maps and address services still require network access.
 
 These are ordinary driving estimates using a snapshot of OpenStreetMap, not live navigation. Alternatives aren't guaranteed. Check current closures and winter conditions separately; routes do not account for them.
+
+### Routing preferences
+
+**Settings → Routing** saves defaults in this browser, not your addresses or trips. **Directions → Route preferences** overrides them until you clear the trip or choose **Use saved defaults**. Changing a routing preference clears the old results, not the endpoints. Get directions again to apply changes. Low data cancels lookups and hides Directions.
+
+- Choose a primary route and which other choices to compare. Turn off alternatives to request only your primary and any required comparison data. Fastest and Shortest describe the best time and distance among returned candidates, not a global optimum. Identical paths share one button.
+- Avoid freeways, tolls and ferries are separate preferences, not bans. Prefer paved roads excludes unpaved through roads where supported; endpoints may require them. Shortest uses distance rather than ordinary avoidance penalties. Failed or unavailable choices are identified separately. Up to five engine calculations share a 15-second trip budget.
+- **Winter preferred** compares recent reported track overlap as a fraction of each drive, within a configurable 0–50% detour (default 20%) from the fastest candidate. Its age limit defaults to 6 h (1, 3, 6 or 12 h). Both maintenance feeds must be current, and at least two eligible drives must have matching evidence, with every eligible drive represented. The leader must beat the runner-up by at least five percentage points. This conservative display threshold is not a safety rating. Missing evidence does not imply an untreated road. Neither closures nor current traffic automatically change the route. Refreshed reports can change badges, never the selected drive. If the new winner is not displayed, request directions again.
+- **Show conditions** controls the detail panel independently. The panel uses its own 12-hour window, even when the winter comparison is more restrictive.
 
 ### Conditions along route
 
