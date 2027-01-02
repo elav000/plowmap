@@ -44,6 +44,7 @@ If you lose internet access, keep the local server running and use the same brow
 
 ## Learn more
 
+- [Project roadmap](docs/ROADMAP.md)
 - [Features and map controls](GUIDE.md#features)
 - [Architecture](GUIDE.md#architecture), [testing](GUIDE.md#development-and-testing) and [optional shared caching](GUIDE.md#optional-shared-feed-cache)
 - [Data sources](GUIDE.md#public-sources) and [third-party terms](GUIDE.md#license-and-data-terms)
